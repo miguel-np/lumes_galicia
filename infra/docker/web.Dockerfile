@@ -1,5 +1,5 @@
 # Stage 1: Install dependencies
-FROM node:20-alpine AS deps
+FROM node:26-alpine AS deps
 
 RUN apk add --no-cache libc6-compat
 
@@ -15,7 +15,7 @@ RUN \
     fi
 
 # Stage 2: Build Next.js
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 
@@ -32,7 +32,7 @@ RUN \
     fi
 
 # Stage 3: Production runner
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
