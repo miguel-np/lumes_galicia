@@ -248,7 +248,7 @@ jobs:
     if: failure()
     steps:
       - name: Create security findings issue
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { data: issues } = await github.rest.issues.listForRepo({
