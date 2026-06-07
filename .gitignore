@@ -105,3 +105,9 @@ __pycache__/
 
 # Local development
 .docker/
+
+# OpenCode project config (local only, not for repo)
+.opencode/
+
+# Local pricing/billing docs (not for public repo)
+docs/estimacion-costes.md
