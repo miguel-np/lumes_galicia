@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_PRODUCTION_ACCOUNT_ID }}:role/github-actions-oidc-prod
           role-session-name: lume-prod-deploy
@@ -129,7 +129,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_PRODUCTION_ACCOUNT_ID }}:role/github-actions-oidc-prod
           role-session-name: lume-prod-ecs-deploy
