@@ -1,0 +1,11 @@
+framework:
+    cache:
+        app: cache.adapter.redis
+        default_redis_provider: '%env(REDIS_CACHE_URL)%'
+        pools:
+            cache.reputation:
+                adapter: cache.adapter.redis
+            cache.irdi:
+                adapter: cache.adapter.redis
+            cache.perceptual_hash:
+                adapter: cache.adapter.redis

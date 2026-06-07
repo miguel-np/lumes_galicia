@@ -1,0 +1,33 @@
+framework:
+    messenger:
+        failure_transport: failed
+        transports:
+            scoring_high_priority:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: scoring_high_priority
+                    table_name: messenger_messages
+            scoring_standard:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: scoring_standard
+                    table_name: messenger_messages
+            post_publication_watcher:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: post_publication_watcher
+                    table_name: messenger_messages
+            failed:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: failed
+                    table_name: messenger_messages
+        routing:
+            'App\Message\Command\ScoreReportCommand': [scoring_high_priority, scoring_standard]
+            'App\Message\Command\PostPublicationWatchCommand': post_publication_watcher
+        buses:
+            messenger.bus.default:
+                middleware:
+                    - 'App\Message\Middleware\AuditMiddleware'
+                    - 'Symfony\Component\Messenger\Middleware\ValidationMiddleware'
+                    - 'Symfony\Component\Messenger\Middleware\HandleMessageMiddleware'

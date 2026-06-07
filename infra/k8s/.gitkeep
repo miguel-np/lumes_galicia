@@ -1,0 +1,18 @@
+# Kubernetes (K8s)
+
+## Deferred post-MVP
+
+Kubernetes manifests for lume-galicia will be created after the initial MVP
+deployment on ECS Fargate is stable and the workload demands orchestration
+complexity beyond what ECS provides.
+
+Planned resources:
+- Deployment + HPA for API (Symfony)
+- Deployment + HPA for Web (Next.js)
+- Deployment for ML model (FastAPI/ONNX)
+- Deployment for Workers (Messenger consumers)
+- StatefulSet + PVC for PostgreSQL (or continue using RDS)
+- CronJobs for scheduled tasks
+
+Migration trigger: when we need multi-cloud portability or the ECS bill
+exceeds the operational overhead of managing a cluster.

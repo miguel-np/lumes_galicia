@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-forest-600: #2d702d;
+  --color-forest-700: #265a25;
+  --color-forest-800: #214821;
+  --color-forest-900: #1c3b1c;
+  --color-danger-500: #f53f3f;
+  --color-danger-600: #e32424;
+  --color-danger-700: #bf1a1a;
+  --color-heat-500: #ff6f0f;
+  --color-heat-600: #f05305;
+  --severity-bajo: #22c55e;
+  --severity-moderado: #eab308;
+  --severity-alto: #f97316;
+  --severity-extremo: #ef4444;
+  --severity-critico: #7c0000;
+}
+
+@layer base {
+  body {
+    @apply bg-gray-950 text-gray-100 antialiased;
+    font-family:
+      "Inter",
+      system-ui,
+      -apple-system,
+      sans-serif;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #374151 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #374151;
+    border-radius: 3px;
+  }
+}
+
+@layer components {
+  .leaflet-container {
+    @apply bg-gray-900;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .severity-dot {
+    @apply inline-block h-3 w-3 rounded-full;
+  }
+
+  .severity-dot-bajo {
+    background-color: var(--severity-bajo);
+  }
+
+  .severity-dot-moderado {
+    background-color: var(--severity-moderado);
+  }
+
+  .severity-dot-alto {
+    background-color: var(--severity-alto);
+  }
+
+  .severity-dot-extremo {
+    background-color: var(--severity-extremo);
+    animation: pulse 1.5s infinite;
+  }
+
+  .severity-dot-critico {
+    background-color: var(--severity-critico);
+    animation: pulse 1s infinite;
+  }
+
+  .glass-panel {
+    @apply rounded-xl border border-gray-700/50 bg-gray-900/80 backdrop-blur-md;
+  }
+
+  .glass-panel-solid {
+    @apply rounded-xl border border-gray-700/50 bg-gray-900/95 backdrop-blur-md;
+  }
+
+  .focus-ring {
+    @apply focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 focus:ring-offset-gray-950;
+  }
+
+  .animate-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+
+  .marker-cluster-custom {
+    background-color: rgba(45, 112, 45, 0.6);
+    border: 2px solid rgba(45, 112, 45, 0.8);
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 13px;
+  }
+}
+
+@layer utilities {
+  .text-shadow {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  }
+
+  .text-shadow-lg {
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

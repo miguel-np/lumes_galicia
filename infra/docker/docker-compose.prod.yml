@@ -1,0 +1,163 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: lume-postgres-prod
+    environment:
+      POSTGRES_DB: ${DB_NAME:-lume_galicia}
+      POSTGRES_USER: ${DB_USERNAME:-lume}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-lume} -d ${DB_NAME:-lume_galicia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - lume-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  redis:
+    image: redis:7-alpine
+    container_name: lume-redis-prod
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - lume-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
+
+  api:
+    build:
+      context: ../../apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+      target: runtime
+    container_name: lume-api-prod
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: 0
+      DATABASE_URL: "postgresql://${DB_USERNAME:-lume}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-lume_galicia}?serverVersion=16&charset=utf8"
+      REDIS_URL: "redis://default:${REDIS_PASSWORD}@redis:6379"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:-https://lume-galicia.example.com}
+      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY}
+      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY}
+      AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
+    ports:
+      - "9000:9000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - lume-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  api-worker:
+    build:
+      context: ../../apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+      target: runtime
+    container_name: lume-api-worker-prod
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: 0
+      DATABASE_URL: "postgresql://${DB_USERNAME:-lume}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-lume_galicia}?serverVersion=16&charset=utf8"
+      REDIS_URL: "redis://default:${REDIS_PASSWORD}@redis:6379"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:-https://lume-galicia.example.com}
+      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY}
+      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY}
+      AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
+      MESSENGER_TRANSPORT_DSN: "redis://default:${REDIS_PASSWORD}@redis:6379/messages"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - lume-net
+    restart: unless-stopped
+    command: php bin/console messenger:consume async --time-limit=3600 --memory-limit=256M
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+        reservations:
+          memory: 512M
+
+  web:
+    build:
+      context: ../../apps/web
+      dockerfile: ../../infra/docker/web.Dockerfile
+      target: runner
+    container_name: lume-web-prod
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:-https://api.lume-galicia.example.com}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - lume-net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  wiremock:
+    image: wiremock/wiremock:3.3.1
+    container_name: lume-wiremock
+    ports:
+      - "8090:8080"
+    volumes:
+      - ../../apps/api/tests/integration/wiremock:/home/wiremock
+    networks:
+      - lume-net
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  lume-net:
+    driver: bridge
+    name: lume-net

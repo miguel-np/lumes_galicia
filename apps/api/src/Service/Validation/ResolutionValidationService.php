@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Validation;
+
+use Psr\Log\LoggerInterface;
+
+readonly class ResolutionValidationService
+{
+    public function __construct(
+        private int $minWidth = 640,
+        private int $minHeight = 480,
+        private int $maxSizeBytes = 10485760,
+        private ?LoggerInterface $logger = null,
+    ) {}
+
+    public function validate(string $imageBytes): ResolutionValidationResult
+    {
+        $result = new ResolutionValidationResult();
+
+        $size = strlen($imageBytes);
+
+        if ($size > $this->maxSizeBytes) {
+            $result->addError(sprintf(
+                'ResolutionValidationService: file size %d bytes exceeds maximum %d bytes',
+                $size,
+                $this->maxSizeBytes
+            ));
+            $result->sizeExceeded = true;
+        }
+
+        $image = @imagecreatefromstring($imageBytes);
+
+        if ($image === false) {
+            $result->addError('ResolutionValidationService: unable to decode image');
+
+            return $result;
+        }
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+        imagedestroy($image);
+
+        $result->width = $width;
+        $result->height = $height;
+        $result->fileSizeBytes = $size;
+
+        if ($width < $this->minWidth) {
+            $result->addError(sprintf(
+                'ResolutionValidationService: width %d is below minimum %d',
+                $width,
+                $this->minWidth
+            ));
+        }
+
+        if ($height < $this->minHeight) {
+            $result->addError(sprintf(
+                'ResolutionValidationService: height %d is below minimum %d',
+                $height,
+                $this->minHeight
+            ));
+        }
+
+        $aspectRatio = $height > 0 ? $width / $height : 0;
+
+        if ($aspectRatio < 0.25 || $aspectRatio > 4.0) {
+            $result->addWarning(sprintf(
+                'ResolutionValidationService: unusual aspect ratio %.4f',
+                $aspectRatio
+            ));
+        }
+
+        $result->aspectRatio = $aspectRatio;
+        $result->isValid = empty($result->getErrors()) && !$result->sizeExceeded;
+
+        $this->logger?->debug('ResolutionValidationService: validation complete', [
+            'is_valid' => $result->isValid,
+            'width' => $width,
+            'height' => $height,
+            'size' => $size,
+        ]);
+
+        return $result;
+    }
+
+    public function validateFromPath(string $filePath): ResolutionValidationResult
+    {
+        if (!file_exists($filePath) || !is_readable($filePath)) {
+            $result = new ResolutionValidationResult();
+            $result->addError('ResolutionValidationService: file not found or not readable: ' . $filePath);
+
+            return $result;
+        }
+
+        $imageBytes = file_get_contents($filePath);
+
+        if ($imageBytes === false) {
+            $result = new ResolutionValidationResult();
+            $result->addError('ResolutionValidationService: unable to read file: ' . $filePath);
+
+            return $result;
+        }
+
+        return $this->validate($imageBytes);
+    }
+}

@@ -1,0 +1,168 @@
+name: Integration Tests
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+concurrency:
+  group: integration-tests-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  integration-tests:
+    name: 'Run Integration Tests'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: lume_galicia_staging
+          POSTGRES_USER: lume
+          POSTGRES_PASSWORD: staging_secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lume -d lume_galicia_staging"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+          --health-start-period 10s
+      redis:
+        image: redis:7-alpine
+        env:
+          REDIS_PASSWORD: staging_secret
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, redis, gd, exif, intl, opcache, zip
+          coverage: xdebug
+          tools: composer:v2
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+        working-directory: apps/api
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: |
+          pip install --no-cache-dir \
+            torch==2.3.0 \
+            onnxruntime==1.18.0 \
+            fastapi==0.111.0 \
+            uvicorn==0.29.0 \
+            pillow==10.3.0 \
+            numpy==1.26.4
+        working-directory: packages/ml-models
+
+      - name: Start WireMock for external API mocking
+        run: |
+          docker run -d --name wiremock \
+            --network ${{ job.services.postgres.network }} \
+            -p 8090:8080 \
+            -v ${{ github.workspace }}/apps/api/tests/integration/wiremock:/home/wiremock \
+            wiremock/wiremock:3.3.1
+        continue-on-error: true
+
+      - name: Start ML model service
+        run: |
+          mkdir -p packages/ml-models/models
+          cd packages/ml-models
+          uvicorn src.main:app --host 0.0.0.0 --port 8001 --workers 1 --log-level error &
+          echo "ML_PID=$!" >> $GITHUB_ENV
+          sleep 5
+          curl -s --retry 10 --retry-delay 3 --retry-connrefused http://localhost:8001/health || echo "ML health check failed"
+
+      - name: Run database migrations
+        env:
+          DATABASE_URL: postgresql://lume:staging_secret@127.0.0.1:5432/lume_galicia_staging?serverVersion=16&charset=utf8
+          APP_ENV: test
+          APP_DEBUG: 0
+        run: php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+        working-directory: apps/api
+
+      - name: Run integration test suite
+        env:
+          DATABASE_URL: postgresql://lume:staging_secret@127.0.0.1:5432/lume_galicia_staging?serverVersion=16&charset=utf8
+          REDIS_URL: redis://127.0.0.1:6379
+          ML_MODEL_URL: http://localhost:8001
+          APP_ENV: test
+          APP_DEBUG: 0
+          APP_SECRET: test-secret-key
+          CORS_ALLOW_ORIGIN: 'http://localhost:3000'
+          GOOGLE_VISION_API_KEY: wiremock-fake-key
+          HIVE_MODERATION_API_KEY: wiremock-fake-key
+          AWS_REKOGNITION_REGION: eu-west-1
+        run: |
+          echo "=== Running integration tests covering 14 acceptance criteria ==="
+          echo "1. Photo upload and EXIF validation"
+          echo "2. AI scoring pipeline (mocked via WireMock)"
+          echo "3. Identity validation"
+          echo "4. Human moderation flow"
+          echo "5. Post-publication monitoring"
+          echo "6. Rate limiting"
+          echo "7. Reputation system"
+          echo "8. Audit logging"
+          echo "9. Circuit breaker activation"
+          echo "10. GDPR data separation"
+          echo "11. Perceptual hash duplicate detection"
+          echo "12. Resolution validation"
+          echo "13. Moderation queue prioritization"
+          echo "14. Health endpoint reporting"
+          vendor/bin/phpunit --testsuite=integration --log-junit=test-results-integration.xml --verbose --testdox
+        working-directory: apps/api
+
+      - name: Stop ML model service
+        if: always()
+        run: kill $ML_PID 2>/dev/null || true
+
+      - name: Stop WireMock
+        if: always()
+        run: docker stop wiremock 2>/dev/null && docker rm wiremock 2>/dev/null || true
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-test-results
+          path: |
+            apps/api/test-results-*.xml
+            apps/api/var/log/
+          retention-days: 14
+
+      - name: Upload wiremock logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wiremock-logs
+          path: apps/api/tests/integration/wiremock/**/__files/
+          retention-days: 7

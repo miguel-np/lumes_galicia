@@ -1,0 +1,17 @@
+parameters:
+    level: 8
+    paths:
+        - src/
+    excludePaths:
+        - src/Kernel.php
+    bootstrapFiles:
+        - vendor/autoload.php
+    tmpDir: var/cache/phpstan
+    checkMissingIterableValueType: false
+    checkGenericClassInNonGenericObjectType: false
+    treatPhpDocTypesAsCertain: true
+    ignoreErrors:
+        - identifier: missingType.iterableValue
+    doctrine:
+        objectManagerLoader: tests/phpstan/object-manager.php
+        repositoriesServiceId: doctrine.orm.entity_manager

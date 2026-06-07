@@ -1,0 +1,402 @@
+name: Deploy to Production
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_API_REPOSITORY: lume-galicia-prod-api
+  ECR_WORKER_REPOSITORY: lume-galicia-prod-worker
+  ECR_ML_REPOSITORY: lume-galicia-prod-ml-model
+  ECS_CLUSTER: lume-galicia-prod
+  ECS_API_SERVICE: lume-galicia-prod-api-web
+  ECS_WORKER_SERVICE: lume-galicia-prod-api-worker
+  ECS_ML_SERVICE: lume-galicia-prod-ml-model
+  ECS_TASK_FAMILY_API: lume-galicia-prod-api-web
+  ECS_TASK_FAMILY_WORKER: lume-galicia-prod-api-worker
+  ECS_TASK_FAMILY_ML: lume-galicia-prod-ml-model
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  approval-gate:
+    name: 'Approval Gate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    environment: production
+    steps:
+      - name: Deployment approved
+        run: |
+          echo "======================================"
+          echo "  Production deployment approved"
+          echo "  Version: ${{ github.ref_name }}"
+          echo "  Triggered by: ${{ github.actor }}"
+          echo "  Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "======================================"
+
+  build-and-push-production:
+    name: 'Build & Push Production Images'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: approval-gate
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PRODUCTION_ACCOUNT_ID }}:role/github-actions-oidc-prod
+          role-session-name: lume-prod-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image tags
+        id: tags
+        run: |
+          SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)
+          VERSION_TAG=${{ github.ref_name }}
+          echo "sha=$SHORT_SHA" >> $GITHUB_OUTPUT
+          echo "version=$VERSION_TAG" >> $GITHUB_OUTPUT
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: infra/docker/api.Dockerfile
+          target: runtime
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_API_REPOSITORY }}:${{ steps.tags.outputs.version }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_API_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_API_REPOSITORY }}:latest
+          build-args: |
+            APP_ENV=prod
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: infra/docker/api.Dockerfile
+          target: runtime
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WORKER_REPOSITORY }}:${{ steps.tags.outputs.version }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WORKER_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WORKER_REPOSITORY }}:latest
+          build-args: |
+            APP_ENV=prod
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push ML Model image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/ml-model.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_ML_REPOSITORY }}:${{ steps.tags.outputs.version }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_ML_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_ML_REPOSITORY }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+    outputs:
+      sha: ${{ steps.tags.outputs.sha }}
+      version: ${{ steps.tags.outputs.version }}
+      registry: ${{ steps.login-ecr.outputs.registry }}
+
+  deploy-production:
+    name: 'Deploy ECS Production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build-and-push-production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PRODUCTION_ACCOUNT_ID }}:role/github-actions-oidc-prod
+          role-session-name: lume-prod-ecs-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Download current API task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_FAMILY_API }} \
+            --query 'taskDefinition' \
+            --output json > api-task-definition.json
+
+      - name: Download current Worker task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_FAMILY_WORKER }} \
+            --query 'taskDefinition' \
+            --output json > worker-task-definition.json
+
+      - name: Download current ML Model task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_FAMILY_ML }} \
+            --query 'taskDefinition' \
+            --output json > ml-task-definition.json
+
+      - name: Render new API task definition
+        id: api-td
+        run: |
+          REGISTRY=${{ needs.build-and-push-production.outputs.registry }}
+          VERSION=${{ needs.build-and-push-production.outputs.version }}
+          IMAGE_API="${REGISTRY}/${{ env.ECR_API_REPOSITORY }}:${VERSION}"
+          jq --arg IMAGE "$IMAGE_API" \
+             'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
+              .containerDefinitions[0].image = $IMAGE' \
+             api-task-definition.json > new-api-task-definition.json
+          echo "definition=$(cat new-api-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
+
+      - name: Render new Worker task definition
+        id: worker-td
+        run: |
+          REGISTRY=${{ needs.build-and-push-production.outputs.registry }}
+          VERSION=${{ needs.build-and-push-production.outputs.version }}
+          IMAGE_WORKER="${REGISTRY}/${{ env.ECR_WORKER_REPOSITORY }}:${VERSION}"
+          jq --arg IMAGE "$IMAGE_WORKER" \
+             'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
+              .containerDefinitions[0].image = $IMAGE' \
+             worker-task-definition.json > new-worker-task-definition.json
+          echo "definition=$(cat new-worker-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
+
+      - name: Render new ML Model task definition
+        id: ml-td
+        run: |
+          REGISTRY=${{ needs.build-and-push-production.outputs.registry }}
+          VERSION=${{ needs.build-and-push-production.outputs.version }}
+          IMAGE_ML="${REGISTRY}/${{ env.ECR_ML_REPOSITORY }}:${VERSION}"
+          jq --arg IMAGE "$IMAGE_ML" \
+             'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
+              .containerDefinitions[0].image = $IMAGE' \
+             ml-task-definition.json > new-ml-task-definition.json
+          echo "definition=$(cat new-ml-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
+
+      - name: Deploy API service (rolling update)
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.api-td.outputs.definition }}
+          service: ${{ env.ECS_API_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 15
+
+      - name: Deploy Worker service (rolling update)
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.worker-td.outputs.definition }}
+          service: ${{ env.ECS_WORKER_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 15
+
+      - name: Deploy ML Model service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.ml-td.outputs.definition }}
+          service: ${{ env.ECS_ML_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 15
+
+      - name: API health endpoint smoke test
+        env:
+          PRODUCTION_API_URL: ${{ secrets.PRODUCTION_API_URL }}
+        run: |
+          echo "=== Production API Health Check ==="
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" ${PRODUCTION_API_URL}/api/health || echo "000")
+            echo "Attempt ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ]; then
+              echo "=== Health response ==="
+              curl -s ${PRODUCTION_API_URL}/api/health | python3 -m json.tool
+              echo "=== All services healthy ==="
+              break
+            fi
+            sleep 6
+          done
+          [ "$STATUS" = "200" ] || { echo "Production health check failed"; exit 1; }
+
+      - name: Symfony Messenger transport check
+        env:
+          PRODUCTION_API_URL: ${{ secrets.PRODUCTION_API_URL }}
+        run: |
+          echo "=== Queue Consumer Check ==="
+          HEALTH=$(curl -s ${PRODUCTION_API_URL}/api/health)
+          echo "$HEALTH" | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          services = data.get('services', {})
+          if isinstance(services, dict):
+              messenger_ok = any('messenger' in str(k).lower() or 'queue' in str(k).lower() for k in services)
+          elif isinstance(services, list):
+              messenger_ok = any('messenger' in str(s).lower() or 'queue' in str(s).lower() for s in services)
+          else:
+              messenger_ok = 'messenger' in str(services).lower() or 'queue' in str(services).lower()
+          if messenger_ok:
+              print('Messenger transport confirmed available')
+          else:
+              print('WARNING: Messenger transport status not explicitly returned')
+          "
+
+      - name: S3 bucket accessibility test
+        run: |
+          echo "=== S3 Bucket Access Check ==="
+          aws s3api head-bucket --bucket ${{ secrets.PRODUCTION_S3_BUCKET }} 2>/dev/null && \
+            echo "S3 bucket accessible" || \
+            echo "WARNING: S3 bucket head check failed"
+
+      - name: CloudFront distribution serving check
+        env:
+          CLOUDFRONT_URL: ${{ secrets.CLOUDFRONT_URL }}
+        run: |
+          echo "=== CloudFront Distribution Check ==="
+          for i in $(seq 1 5); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" ${CLOUDFRONT_URL} || echo "000")
+            echo "Attempt ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "404" ]; then
+              echo "CloudFront is serving responses"
+              break
+            fi
+            sleep 3
+          done
+
+      - name: ML model endpoint check
+        env:
+          PRODUCTION_ML_URL: ${{ secrets.PRODUCTION_ML_URL }}
+        run: |
+          echo "=== ML Model Endpoint Check ==="
+          for i in $(seq 1 5); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" ${PRODUCTION_ML_URL}/health || echo "000")
+            echo "Attempt ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ]; then
+              echo "ML model endpoint healthy"
+              curl -s ${PRODUCTION_ML_URL}/health
+              break
+            fi
+            sleep 3
+          done
+          [ "$STATUS" = "200" ] || { echo "ML model health check failed"; exit 1; }
+
+  deploy-frontend-production:
+    name: 'Deploy Production Frontend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    needs: build-and-push-production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Build Next.js for production
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.PRODUCTION_API_URL }}
+          NEXT_PUBLIC_S3_BUCKET: ${{ secrets.PRODUCTION_S3_BUCKET }}
+          NEXT_TELEMETRY_DISABLED: 1
+          NODE_ENV: production
+        run: npm run build
+
+      - name: Deploy to Vercel (production)
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID_PRODUCTION }}
+          vercel-args: '--prod'
+          scope: ${{ secrets.VERCEL_ORG_ID }}
+          working-directory: apps/web
+
+      - name: Frontend smoke test
+        env:
+          PRODUCTION_FRONTEND_URL: ${{ secrets.PRODUCTION_FRONTEND_URL }}
+        run: |
+          echo "=== Production Frontend Smoke Test ==="
+          for i in $(seq 1 6); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" ${PRODUCTION_FRONTEND_URL} || echo "000")
+            echo "Attempt ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ]; then
+              echo "=== Production frontend is serving ==="
+              break
+            fi
+            sleep 5
+          done
+          [ "$STATUS" = "200" ] || { echo "Production frontend smoke test failed"; exit 1; }
+
+  notify:
+    name: 'Notify Deployment Summary'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    needs: [deploy-production, deploy-frontend-production]
+    if: always()
+    steps:
+      - name: Calculate deployment duration
+        id: duration
+        run: |
+          STARTED=$(date -u -d "${{ github.event.repository.pushed_at || github.event.workflow_run.created_at || env.GITHUB_JOB_STARTED_AT }}" +%s 2>/dev/null || date -u +%s)
+          NOW=$(date -u +%s)
+          DURATION=$(( (NOW - STARTED + 59) / 60 ))
+          echo "minutes=${DURATION}" >> $GITHUB_OUTPUT
+
+      - name: Notify Slack
+        if: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DEPLOY_STATUS: ${{ needs.deploy-production.result == 'success' && needs.deploy-frontend-production.result == 'success' && 'success' || 'failure' }}
+          VERSION: ${{ needs.build-and-push-production.outputs.version || github.ref_name }}
+          SHA: ${{ needs.build-and-push-production.outputs.sha || github.sha }}
+          ACTOR: ${{ github.triggering_actor || github.actor }}
+          DURATION: ${{ steps.duration.outputs.minutes }}
+        run: |
+          COLOR=$([ "$DEPLOY_STATUS" = "success" ] && echo "good" || echo "danger")
+          MESSAGE=$([ "$DEPLOY_STATUS" = "success" ] && echo ":white_check_mark: Production deployment succeeded" || echo ":x: Production deployment failed")
+          curl -s -X POST -H 'Content-type: application/json' \
+            --data "{\"attachments\":[{\"color\":\"${COLOR}\",\"title\":\"Lume Galicia - Production Deploy\",\"fields\":[{\"title\":\"Status\",\"value\":\"${MESSAGE}\",\"short\":false},{\"title\":\"Version\",\"value\":\"${VERSION}\",\"short\":true},{\"title\":\"Commit\",\"value\":\"${SHA}\",\"short\":true},{\"title\":\"Deployer\",\"value\":\"${ACTOR}\",\"short\":true},{\"title\":\"Duration\",\"value\":\"~${DURATION} min\",\"short\":true}]}]}" \
+            ${SLACK_WEBHOOK_URL}
+
+      - name: Send Discord notification
+        if: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DEPLOY_STATUS: ${{ needs.deploy-production.result == 'success' && needs.deploy-frontend-production.result == 'success' && 'success' || 'failure' }}
+          VERSION: ${{ needs.build-and-push-production.outputs.version || github.ref_name }}
+          SHA: ${{ needs.build-and-push-production.outputs.sha || github.sha }}
+          ACTOR: ${{ github.triggering_actor || github.actor }}
+          DURATION: ${{ steps.duration.outputs.minutes }}
+        run: |
+          STATUS_EMOJI=$([ "$DEPLOY_STATUS" = "success" ] && echo "✅" || echo "❌")
+          curl -s -X POST -H 'Content-type: application/json' \
+            --data "{\"embeds\":[{\"title\":\"Lume Galicia - Production Deploy\",\"description\":\"${STATUS_EMOJI} Production deploy **${DEPLOY_STATUS}**\nVersion: \`${VERSION}\`\nCommit: \`${SHA}\`\nDeployer: ${ACTOR}\nDuration: ~${DURATION} min\",\"color\":$([ "$DEPLOY_STATUS" = "success" ] && echo "3066993" || echo "15158332")}]}" \
+            ${DISCORD_WEBHOOK_URL}

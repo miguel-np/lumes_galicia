@@ -1,0 +1,39 @@
+import { withAuth } from "next-auth/middleware";
+import { NextResponse } from "next/server";
+import type { NextRequestWithAuth } from "next-auth/middleware";
+
+export default withAuth(
+  function middleware(req: NextRequestWithAuth) {
+    const { pathname } = req.nextUrl;
+    const token = req.nextauth.token;
+
+    if (pathname.startsWith("/moderacion")) {
+      const roles = (token?.roles as string[]) || [];
+      if (!roles.includes("ROLE_MODERATOR")) {
+        return NextResponse.redirect(new URL("/", req.url));
+      }
+    }
+
+    return NextResponse.next();
+  },
+  {
+    callbacks: {
+      authorized: ({ token, req }) => {
+        const { pathname } = req.nextUrl;
+
+        if (pathname.startsWith("/moderacion") || pathname.startsWith("/api/admin")) {
+          return !!token;
+        }
+
+        return true;
+      },
+    },
+    pages: {
+      signIn: "/auth/login",
+    },
+  }
+);
+
+export const config = {
+  matcher: ["/moderacion/:path*", "/api/admin/:path*"],
+};

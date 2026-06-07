@@ -1,0 +1,10 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+pillow==10.4.0
+numpy==1.26.4
+onnxruntime==1.18.0
+torch==2.4.0
+torchvision==0.19.0
+httpx==0.27.0
+huggingface_hub==0.24.0
+python-dotenv==1.0.1

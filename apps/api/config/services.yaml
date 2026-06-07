@@ -1,0 +1,27 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/DependencyInjection/'
+            - '../src/Entity/'
+            - '../src/Kernel.php'
+    App\Entity\:
+        resource: '../src/Entity/'
+    App\Service\Scoring\ImageScoringService:
+        arguments:
+            $circuitBreakerThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'
+            $circuitBreakerWindow: '%env(int:CIRCUIT_BREAKER_WINDOW)%'
+            $circuitBreakerCooldown: '%env(int:CIRCUIT_BREAKER_COOLDOWN)%'
+    App\Service\Validation\ResolutionValidationService:
+        arguments:
+            $minWidth: '%env(int:IMAGE_MIN_WIDTH)%'
+            $minHeight: '%env(int:IMAGE_MIN_HEIGHT)%'
+            $maxSizeBytes: '%env(int:IMAGE_MAX_SIZE_BYTES)%'
+    App\Service\CircuitBreakerService:
+        arguments:
+            $failureThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'
+            $windowSeconds: '%env(int:CIRCUIT_BREAKER_WINDOW)%'
+            $cooldownSeconds: '%env(int:CIRCUIT_BREAKER_COOLDOWN)%'

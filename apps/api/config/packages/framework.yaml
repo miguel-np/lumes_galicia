@@ -1,0 +1,21 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    http_method_override: false
+    handle_all_throwables: true
+    session:
+        enabled: false
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-host']
+    php_errors:
+        log: true
+    serializer:
+        default_context:
+            json_encode_options: !php/const JSON_UNESCAPED_UNICODE | !php/const JSON_UNESCAPED_SLASHES | !php/const JSON_PRESERVE_ZERO_FRACTION
+    uid:
+        default_uuid_version: 7
+        name_based_uuid_version: 5
+        name_based_uuid_namespace: '2c8e1e52-4e5f-4e82-9a5e-5a5e5a5e5a5e'
+
+when@test:
+    framework:
+        test: true

@@ -1,0 +1,5 @@
+MODEL_PATH=./models/mobilenetv3_smoke_fire_quantized.onnx
+LOG_LEVEL=INFO
+CONFIDENCE_THRESHOLD=0.6
+MAX_IMAGE_SIZE_MB=10
+PORT=8000

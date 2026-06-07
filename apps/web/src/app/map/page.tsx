@@ -1,0 +1,576 @@
+"use client";
+
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import toast from "react-hot-toast";
+import { useSession, signOut } from "next-auth/react";
+import Button from "@/components/ui/Button";
+import SeverityBadge from "@/components/ui/SeverityBadge";
+import Modal from "@/components/ui/Modal";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { useFireReports } from "@/hooks/useFireReports";
+import { api, type FireReport } from "@/lib/api";
+
+const FireMap = dynamic(() => import("@/components/map/FireMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-gray-900">
+      <LoadingSpinner size="lg" />
+    </div>
+  ),
+});
+
+type SeverityFilter = "" | "bajo" | "moderado" | "alto" | "extremo" | "critico";
+type StatusFilter = "" | "pendiente" | "verificado" | "rechazado" | "atendido";
+
+interface ReportFormData {
+  latitude: number;
+  longitude: number;
+  description: string;
+  reporterName: string;
+  reporterEmail: string;
+  reporterPhone: string;
+  photo: File | null;
+}
+
+export default function MapPage() {
+  const searchParams = useSearchParams();
+  const showReport = searchParams.get("report") === "true";
+  const { data: session } = useSession();
+
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [selectedReport, setSelectedReport] = useState<FireReport | null>(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(showReport);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  const [reportForm, setReportForm] = useState<ReportFormData>({
+    latitude: 42.8,
+    longitude: -7.8,
+    description: "",
+    reporterName: "",
+    reporterEmail: "",
+    reporterPhone: "",
+    photo: null,
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { reports, loading, error, totalPages, page, setPage } =
+    useFireReports({
+      limit: 20,
+      severity: severityFilter || undefined,
+      status: statusFilter || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      pollInterval: 30000,
+    });
+
+  const handleReportClick = useCallback((report: FireReport) => {
+    setSelectedReport(report);
+    setDetailModalOpen(true);
+  }, []);
+
+  const handleSubmitReport = async () => {
+    if (!reportForm.photo) {
+      toast.error("Selecciona unha foto para o reporte");
+      return;
+    }
+    if (!reportForm.description.trim()) {
+      toast.error("Engade unha descrición do incendio");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await api.submitReport({
+        latitude: reportForm.latitude,
+        longitude: reportForm.longitude,
+        description: reportForm.description,
+        photo: reportForm.photo,
+        reporterName: reportForm.reporterName || undefined,
+        reporterEmail: reportForm.reporterEmail || undefined,
+        reporterPhone: reportForm.reporterPhone || undefined,
+      });
+      toast.success("Reporte enviado correctamente!");
+      setReportModalOpen(false);
+      setReportForm({
+        latitude: 42.8,
+        longitude: -7.8,
+        description: "",
+        reporterName: "",
+        reporterEmail: "",
+        reporterPhone: "",
+        photo: null,
+      });
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Erro ao enviar o reporte"
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleMapClick = useCallback(
+    (e: { latlng: { lat: number; lng: number } }) => {
+      if (reportModalOpen) {
+        setReportForm((prev) => ({
+          ...prev,
+          latitude: e.latlng.lat,
+          longitude: e.latlng.lng,
+        }));
+      }
+    },
+    [reportModalOpen]
+  );
+
+  useEffect(() => {
+    if (showReport) setReportModalOpen(true);
+  }, [showReport]);
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-gray-950">
+      <nav className="relative z-50 flex-shrink-0 border-b border-gray-800 bg-gray-950/90 px-4 py-2.5 backdrop-blur-md">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Link
+              href="/"
+              className="flex items-center gap-2 text-sm text-gray-400 transition-colors hover:text-white"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-4 w-4"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              Voltar
+            </Link>
+            <h1 className="text-lg font-bold text-white">Mapa de incendios</h1>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setReportModalOpen(true)}
+              leftIcon={
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.55 10.89 20.5C12.5 20.45 14.05 19.4 14.78 17.95C15.24 17.05 15.38 16.04 15.5 15.05C15.62 14.06 15.72 13.06 16.08 12.13C16.5 11.04 17.24 10.41 17.66 11.2Z" />
+                </svg>
+              }
+            >
+              Reportar incendio
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                {sidebarOpen ? (
+                  <path
+                    fillRule="evenodd"
+                    d="M4.293 15.707a1 1 0 010-1.414l5-5a1 1 0 011.414 0l5 5a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414 0z"
+                    clipRule="evenodd"
+                  />
+                ) : (
+                  <path
+                    fillRule="evenodd"
+                    d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                    clipRule="evenodd"
+                  />
+                )}
+              </svg>
+            </Button>
+          </div>
+        </div>
+      </nav>
+
+      <div className="flex flex-1 overflow-hidden">
+        {sidebarOpen && (
+          <aside className="w-80 flex-shrink-0 overflow-y-auto border-r border-gray-800 bg-gray-950">
+            <div className="space-y-4 p-4">
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-gray-200">
+                  Filtros
+                </h3>
+                <div className="space-y-2">
+                  <select
+                    value={severityFilter}
+                    onChange={(e) =>
+                      setSeverityFilter(e.target.value as SeverityFilter)
+                    }
+                    className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                  >
+                    <option value="">Todas as severidades</option>
+                    <option value="bajo">Baixo</option>
+                    <option value="moderado">Moderado</option>
+                    <option value="alto">Alto</option>
+                    <option value="extremo">Extremo</option>
+                    <option value="critico">Crítico</option>
+                  </select>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as StatusFilter)
+                    }
+                    className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                  >
+                    <option value="">Todos os estados</option>
+                    <option value="pendiente">Pendente</option>
+                    <option value="verificado">Verificado</option>
+                    <option value="rechazado">Rexeitado</option>
+                    <option value="atendido">Atendido</option>
+                  </select>
+
+                  <div>
+                    <label className="mb-1 block text-xs text-gray-500">
+                      Data inicio
+                    </label>
+                    <input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs text-gray-500">
+                      Data fin
+                    </label>
+                    <input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-gray-200">
+                  Reportes ({reports.length})
+                </h3>
+                {loading && reports.length === 0 ? (
+                  <div className="flex justify-center py-8">
+                    <LoadingSpinner />
+                  </div>
+                ) : error ? (
+                  <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
+                    {error}
+                  </div>
+                ) : reports.length === 0 ? (
+                  <div className="py-8 text-center text-sm text-gray-500">
+                    Non se atoparon reportes
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      {reports.map((report) => (
+                        <button
+                          key={report.id}
+                          onClick={() => handleReportClick(report)}
+                          className={`w-full rounded-lg border border-gray-800 p-3 text-left transition-colors hover:border-gray-600 ${
+                            selectedReport?.id === report.id
+                              ? "border-forest-600 bg-forest-500/10"
+                              : ""
+                          }`}
+                        >
+                          <div className="mb-1 flex items-center justify-between">
+                            <SeverityBadge
+                              severity={report.severity}
+                              size="sm"
+                            />
+                            <span className="text-xs text-gray-500">
+                              {new Date(report.createdAt).toLocaleDateString(
+                                "gl-ES",
+                                { day: "numeric", month: "short" }
+                              )}
+                            </span>
+                          </div>
+                          <div className="text-xs text-gray-400">
+                            {report.municipality}, {report.province}
+                          </div>
+                          {report.description && (
+                            <p className="mt-1 line-clamp-2 text-xs text-gray-500">
+                              {report.description}
+                            </p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+
+                    {totalPages > 1 && (
+                      <div className="mt-4 flex items-center justify-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={page <= 1}
+                          onClick={() => setPage(page - 1)}
+                        >
+                          Anterior
+                        </Button>
+                        <span className="text-xs text-gray-500">
+                          {page} / {totalPages}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={page >= totalPages}
+                          onClick={() => setPage(page + 1)}
+                        >
+                          Seguinte
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </aside>
+        )}
+
+        <div className="relative flex-1">
+          <FireMap
+            reports={reports}
+            onReportClick={handleReportClick}
+            showFilters={false}
+            centerOnGalicia={true}
+          />
+        </div>
+      </div>
+
+      <Modal
+        isOpen={detailModalOpen}
+        onClose={() => setDetailModalOpen(false)}
+        title="Detalles do incendio"
+        size="lg"
+      >
+        {selectedReport && (
+          <div className="space-y-4">
+            {selectedReport.photoUrl && (
+              <img
+                src={selectedReport.photoUrl}
+                alt="Foto do incendio"
+                className="max-h-64 w-full rounded-lg object-cover"
+              />
+            )}
+            <div className="flex items-center gap-3">
+              <SeverityBadge severity={selectedReport.severity} />
+              <span className="rounded-full bg-gray-800 px-2.5 py-0.5 text-xs text-gray-400">
+                {selectedReport.status}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <span className="text-gray-500">Concello:</span>
+                <span className="ml-2 text-gray-200">
+                  {selectedReport.municipality}
+                </span>
+              </div>
+              <div>
+                <span className="text-gray-500">Provincia:</span>
+                <span className="ml-2 text-gray-200">
+                  {selectedReport.province}
+                </span>
+              </div>
+              <div>
+                <span className="text-gray-500">Latitude:</span>
+                <span className="ml-2 text-gray-200">
+                  {selectedReport.latitude.toFixed(4)}
+                </span>
+              </div>
+              <div>
+                <span className="text-gray-500">Lonxitude:</span>
+                <span className="ml-2 text-gray-200">
+                  {selectedReport.longitude.toFixed(4)}
+                </span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-gray-500">Data:</span>
+                <span className="ml-2 text-gray-200">
+                  {new Date(selectedReport.createdAt).toLocaleDateString(
+                    "gl-ES",
+                    {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }
+                  )}
+                </span>
+              </div>
+            </div>
+            {selectedReport.description && (
+              <div>
+                <span className="text-sm text-gray-500">Descrición:</span>
+                <p className="mt-1 text-sm text-gray-300">
+                  {selectedReport.description}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        title="Reportar incendio forestal"
+        size="lg"
+        footer={
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => setReportModalOpen(false)}
+              disabled={submitting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleSubmitReport}
+              isLoading={submitting}
+            >
+              Enviar reporte
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="mb-1 block text-sm text-gray-400">
+              Localización (fai clic no mapa)
+            </label>
+            <div className="flex gap-3">
+              <input
+                type="number"
+                step="any"
+                value={reportForm.latitude}
+                onChange={(e) =>
+                  setReportForm((prev) => ({
+                    ...prev,
+                    latitude: parseFloat(e.target.value) || 0,
+                  }))
+                }
+                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                placeholder="Latitude"
+              />
+              <input
+                type="number"
+                step="any"
+                value={reportForm.longitude}
+                onChange={(e) =>
+                  setReportForm((prev) => ({
+                    ...prev,
+                    longitude: parseFloat(e.target.value) || 0,
+                  }))
+                }
+                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                placeholder="Lonxitude"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm text-gray-400">
+              Foto do incendio <span className="text-danger-500">*</span>
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                setReportForm((prev) => ({ ...prev, photo: file }));
+              }}
+              className="block w-full text-sm text-gray-400 file:mr-4 file:rounded-lg file:border-0 file:bg-gray-800 file:px-4 file:py-2 file:text-sm file:text-gray-200 hover:file:bg-gray-700"
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              Formatos aceptados: JPEG, PNG, WebP. Máx 10MB.
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm text-gray-400">
+              Descrición <span className="text-danger-500">*</span>
+            </label>
+            <textarea
+              value={reportForm.description}
+              onChange={(e) =>
+                setReportForm((prev) => ({
+                  ...prev,
+                  description: e.target.value,
+                }))
+              }
+              rows={4}
+              className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-gray-200 focus-ring"
+              placeholder="Describe o que ves: magnitude do lume, proximidade a vivendas, fume, etc."
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-sm text-gray-400">
+                Nome (opcional)
+              </label>
+              <input
+                type="text"
+                value={reportForm.reporterName}
+                onChange={(e) =>
+                  setReportForm((prev) => ({
+                    ...prev,
+                    reporterName: e.target.value,
+                  }))
+                }
+                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm text-gray-400">
+                Teléfono (opcional)
+              </label>
+              <input
+                type="tel"
+                value={reportForm.reporterPhone}
+                onChange={(e) =>
+                  setReportForm((prev) => ({
+                    ...prev,
+                    reporterPhone: e.target.value,
+                  }))
+                }
+                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+              />
+            </div>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,37 @@
+api_health:
+    path: /health
+    controller: App\Controller\Api\HealthController::check
+    methods: GET
+
+api_auth_login:
+    path: /auth/login
+    methods: POST
+
+api_auth_refresh:
+    path: /auth/refresh
+    methods: POST
+
+api_reports_submit:
+    path: /reports
+    controller: App\Controller\Api\CitizenReportController::submit
+    methods: POST
+
+api_reports_status:
+    path: /reports/{id}/status
+    controller: App\Controller\Api\CitizenReportController::status
+    methods: GET
+
+api_moderator_queue:
+    path: /moderator/queue
+    controller: App\Controller\Api\ModerationController::queue
+    methods: GET
+
+api_moderator_review:
+    path: /moderator/queue/{id}/review
+    controller: App\Controller\Api\ModerationController::review
+    methods: POST
+
+api_moderator_queue_item:
+    path: /moderator/queue/{id}
+    controller: App\Controller\Api\ModerationController::queueItem
+    methods: GET

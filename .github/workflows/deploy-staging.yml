@@ -1,0 +1,324 @@
+name: Deploy to Staging
+
+on:
+  workflow_run:
+    workflows: ['Integration Tests']
+    branches: [develop]
+    types:
+      - completed
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_API_REPOSITORY: lume-galicia-staging-api
+  ECR_WORKER_REPOSITORY: lume-galicia-staging-worker
+  ECR_ML_REPOSITORY: lume-galicia-staging-ml-model
+  ECS_CLUSTER: lume-galicia-staging
+  ECS_API_SERVICE: lume-galicia-staging-api-web
+  ECS_WORKER_SERVICE: lume-galicia-staging-api-worker
+  ECS_TASK_FAMILY_API: lume-galicia-staging-api-web
+  ECS_TASK_FAMILY_WORKER: lume-galicia-staging-api-worker
+  ECS_TASK_FAMILY_ML: lume-galicia-staging-ml-model
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-push-api:
+    name: 'Build & Push Docker Images'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-oidc-staging
+          role-session-name: lume-staging-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image tags
+        id: tags
+        run: |
+          SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)
+          echo "sha=$SHORT_SHA" >> $GITHUB_OUTPUT
+          echo "ts=$(date +%s)" >> $GITHUB_OUTPUT
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: infra/docker/api.Dockerfile
+          target: runtime
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_API_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_API_REPOSITORY }}:latest
+          build-args: |
+            APP_ENV=staging
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: infra/docker/api.Dockerfile
+          target: runtime
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WORKER_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WORKER_REPOSITORY }}:latest
+          build-args: |
+            APP_ENV=staging
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push ML Model image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/ml-model.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_ML_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_ML_REPOSITORY }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+    outputs:
+      sha: ${{ steps.tags.outputs.sha }}
+      registry: ${{ steps.login-ecr.outputs.registry }}
+
+  deploy-ecs:
+    name: 'Deploy to ECS Fargate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: build-and-push-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-oidc-staging
+          role-session-name: lume-staging-ecs-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Download current API task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_FAMILY_API }} \
+            --query 'taskDefinition' \
+            --output json > api-task-definition.json
+
+      - name: Download current Worker task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_FAMILY_WORKER }} \
+            --query 'taskDefinition' \
+            --output json > worker-task-definition.json
+
+      - name: Download current ML Model task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_FAMILY_ML }} \
+            --query 'taskDefinition' \
+            --output json > ml-task-definition.json
+
+      - name: Render new API task definition
+        id: api-td
+        run: |
+          REGISTRY=${{ needs.build-and-push-api.outputs.registry }}
+          SHA=${{ needs.build-and-push-api.outputs.sha }}
+          IMAGE_API="${REGISTRY}/${{ env.ECR_API_REPOSITORY }}:${SHA}"
+          jq --arg IMAGE "$IMAGE_API" \
+             'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
+              .containerDefinitions[0].image = $IMAGE' \
+             api-task-definition.json > new-api-task-definition.json
+          echo "definition=$(cat new-api-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
+
+      - name: Render new Worker task definition
+        id: worker-td
+        run: |
+          REGISTRY=${{ needs.build-and-push-api.outputs.registry }}
+          SHA=${{ needs.build-and-push-api.outputs.sha }}
+          IMAGE_WORKER="${REGISTRY}/${{ env.ECR_WORKER_REPOSITORY }}:${SHA}"
+          jq --arg IMAGE "$IMAGE_WORKER" \
+             'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
+              .containerDefinitions[0].image = $IMAGE' \
+             worker-task-definition.json > new-worker-task-definition.json
+          echo "definition=$(cat new-worker-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
+
+      - name: Render new ML Model task definition
+        id: ml-td
+        run: |
+          REGISTRY=${{ needs.build-and-push-api.outputs.registry }}
+          SHA=${{ needs.build-and-push-api.outputs.sha }}
+          IMAGE_ML="${REGISTRY}/${{ env.ECR_ML_REPOSITORY }}:${SHA}"
+          jq --arg IMAGE "$IMAGE_ML" \
+             'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
+              .containerDefinitions[0].image = $IMAGE' \
+             ml-task-definition.json > new-ml-task-definition.json
+          echo "definition=$(cat new-ml-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
+
+      - name: Deploy API service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.api-td.outputs.definition }}
+          service: ${{ env.ECS_API_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 10
+
+      - name: Deploy Worker service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.worker-td.outputs.definition }}
+          service: ${{ env.ECS_WORKER_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 10
+
+      - name: Deploy ML Model service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.ml-td.outputs.definition }}
+          service: ${{ env.ECS_TASK_FAMILY_ML }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+          wait-for-minutes: 10
+
+      - name: Post-deploy API smoke test
+        env:
+          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+        run: |
+          echo "=== API Health Check ==="
+          for i in $(seq 1 10); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" ${STAGING_API_URL}/api/health || echo "000")
+            echo "Attempt ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ]; then
+              echo "=== API health response ==="
+              curl -s ${STAGING_API_URL}/api/health | python3 -m json.tool
+              echo "=== Health check passed ==="
+              break
+            fi
+            sleep 5
+          done
+          [ "$STATUS" = "200" ] || { echo "Health check failed after 10 attempts"; exit 1; }
+
+      - name: Post-deploy worker smoke test
+        env:
+          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+        run: |
+          echo "=== Worker Process Check ==="
+          curl -s ${STAGING_API_URL}/api/health | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          worker_healthy = any('worker' in str(c).lower() or 'messenger' in str(c).lower() or 'queue' in str(c).lower() for c in data.get('services', []))
+          if not worker_healthy:
+              print('WARNING: Worker service not confirmed in health response')
+          print('Worker health check complete')
+          "
+
+  deploy-frontend:
+    name: 'Deploy Frontend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    needs: build-and-push-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Build Next.js
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.STAGING_API_URL }}
+          NEXT_TELEMETRY_DISABLED: 1
+          NODE_ENV: production
+        run: npm run build
+
+      - name: Deploy to Vercel (staging)
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          vercel-args: '--prod'
+          scope: ${{ secrets.VERCEL_ORG_ID }}
+          working-directory: apps/web
+
+      - name: Frontend smoke test
+        env:
+          STAGING_FRONTEND_URL: ${{ secrets.STAGING_FRONTEND_URL }}
+        run: |
+          echo "=== Frontend Smoke Test ==="
+          for i in $(seq 1 6); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" ${STAGING_FRONTEND_URL} || echo "000")
+            echo "Attempt ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ]; then
+              echo "=== Frontend is serving ==="
+              break
+            fi
+            sleep 5
+          done
+          [ "$STATUS" = "200" ] || { echo "Frontend smoke test failed"; exit 1; }
+
+  notify:
+    name: 'Notify Deployment Status'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    needs: [deploy-ecs, deploy-frontend]
+    if: always()
+    steps:
+      - name: Notify Slack on status
+        if: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DEPLOY_STATUS: ${{ needs.deploy-ecs.result == 'success' && needs.deploy-frontend.result == 'success' && 'success' || 'failure' }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          SHA: ${{ needs.build-and-push-api.outputs.sha || github.sha }}
+          ACTOR: ${{ github.triggering_actor || github.actor }}
+        run: |
+          COLOR=$([ "$DEPLOY_STATUS" = "success" ] && echo "good" || echo "danger")
+          MESSAGE=$([ "$DEPLOY_STATUS" = "success" ] && echo ":white_check_mark: Staging deployment succeeded" || echo ":x: Staging deployment failed")
+          curl -s -X POST -H 'Content-type: application/json' \
+            --data "{\"attachments\":[{\"color\":\"${COLOR}\",\"title\":\"Lume Galicia - Staging Deploy\",\"fields\":[{\"title\":\"Status\",\"value\":\"${MESSAGE}\",\"short\":true},{\"title\":\"Commit\",\"value\":\"${SHA}\",\"short\":true},{\"title\":\"Deployer\",\"value\":\"${ACTOR}\",\"short\":true},{\"title\":\"Message\",\"value\":\"${COMMIT_MSG:-Manual dispatch}\",\"short\":true}]}]}" \
+            ${SLACK_WEBHOOK_URL}
+
+      - name: Send Discord notification
+        if: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DEPLOY_STATUS: ${{ needs.deploy-ecs.result == 'success' && needs.deploy-frontend.result == 'success' && 'success' || 'failure' }}
+          SHA: ${{ needs.build-and-push-api.outputs.sha || github.sha }}
+          ACTOR: ${{ github.triggering_actor || github.actor }}
+        run: |
+          STATUS_EMOJI=$([ "$DEPLOY_STATUS" = "success" ] && echo "✅" || echo "❌")
+          curl -s -X POST -H 'Content-type: application/json' \
+            --data "{\"embeds\":[{\"title\":\"Lume Galicia - Staging Deploy\",\"description\":\"${STATUS_EMOJI} Staging deploy **${DEPLOY_STATUS}**\nCommit: \`${SHA}\`\nDeployer: ${ACTOR}\",\"color\":$([ "$DEPLOY_STATUS" = "success" ] && echo "3066993" || echo "15158332")}]}" \
+            ${DISCORD_WEBHOOK_URL}

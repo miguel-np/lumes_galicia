@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Entity\MunicipalityRisk;
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\Persistence\ManagerRegistry;
+
+class MunicipalityRiskRepository extends ServiceEntityRepository
+{
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, MunicipalityRisk::class);
+    }
+
+    public function findByCode(string $municipalityCode): ?MunicipalityRisk
+    {
+        return $this->findOneBy(['municipalityCode' => $municipalityCode]);
+    }
+
+    /**
+     * @return MunicipalityRisk[]
+     */
+    public function findByHighRisk(float $threshold = 0.7): array
+    {
+        return $this->createQueryBuilder('m')
+            ->where('m.irdiScore >= :threshold')
+            ->setParameter('threshold', $threshold)
+            ->orderBy('m.irdiScore', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return MunicipalityRisk[]
+     */
+    public function findAllOrderedByRisk(): array
+    {
+        return $this->createQueryBuilder('m')
+            ->orderBy('m.irdiScore', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function updateOrCreate(string $code, string $name, float $irdiScore, float $fireHistory, float $vegetation, float $climate): MunicipalityRisk
+    {
+        $risk = $this->findByCode($code);
+
+        if ($risk === null) {
+            $risk = new MunicipalityRisk();
+            $risk->setMunicipalityCode($code);
+        }
+
+        $risk->setMunicipalityName($name);
+        $risk->setIrdiScore($irdiScore);
+        $risk->setFireHistoryScore($fireHistory);
+        $risk->setVegetationScore($vegetation);
+        $risk->setClimateScore($climate);
+        $risk->setLastUpdated(new \DateTimeImmutable());
+
+        $this->getEntityManager()->persist($risk);
+        $this->getEntityManager()->flush();
+
+        return $risk;
+    }
+}

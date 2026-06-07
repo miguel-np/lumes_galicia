@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Api;
+
+use App\Entity\CitizenReport;
+use App\Entity\Enum\ModerationStatus;
+use App\Entity\Enum\ValidationStatus;
+use App\Repository\ModerationQueueRepository;
+use App\Entity\ModerationQueue;
+use App\Entity\User;
+use App\Service\Reputation\ReputationService;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Uid\Uuid;
+
+class ModerationController
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ModerationQueueRepository $moderationQueueRepository,
+        private readonly ReputationService $reputationService,
+        private readonly RateLimiterFactory $moderatorActionsLimiter,
+        private readonly ?LoggerInterface $logger = null,
+    ) {}
+
+    #[Route('/api/moderator/queue', methods: ['GET'])]
+    public function queue(#[CurrentUser] ?User $user, Request $request): JsonResponse
+    {
+        if ($user === null) {
+            return new JsonResponse(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $status = $request->query->get('status', 'pending');
+        $limit = min((int) $request->query->get('limit', '20'), 100);
+
+        $queueItems = match ($status) {
+            'pending' => $this->moderationQueueRepository->findPendingByPriority($limit),
+            'in_review' => $this->moderationQueueRepository->findAssignedToUser($user->getId()),
+            default => $this->moderationQueueRepository->findPendingByPriority($limit),
+        };
+
+        $items = array_map(function (ModerationQueue $item) {
+            $report = $item->getReport();
+
+            return [
+                'id' => $item->getId()->toRfc4122(),
+                'report_id' => $report->getId()->toRfc4122(),
+                'status' => $item->getStatus()->value,
+                'priority' => $item->getPriority(),
+                'severity' => $report->getSeverityLevel()->value,
+                'photo_url' => $report->getPhotoUrl(),
+                'description' => $report->getReportDescription(),
+                'latitude' => $report->getReportedLatitude(),
+                'longitude' => $report->getReportedLongitude(),
+                'ai_score' => $report->getAiScore(),
+                'technical_score' => $report->getTechnicalScore(),
+                'assigned_to' => $item->getAssignedTo()?->getEmail(),
+                'created_at' => $item->getCreatedAt()->format('c'),
+            ];
+        }, $queueItems);
+
+        $counts = $this->moderationQueueRepository->countByStatus();
+
+        return new JsonResponse([
+            'items' => $items,
+            'counts' => $counts,
+            'total' => count($items),
+        ]);
+    }
+
+    #[Route('/api/moderator/queue/{id}', methods: ['GET'])]
+    public function queueItem(#[CurrentUser] ?User $user, string $id): JsonResponse
+    {
+        if ($user === null) {
+            return new JsonResponse(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $uuid = Uuid::fromString($id);
+        $item = $this->moderationQueueRepository->find($uuid);
+
+        if ($item === null) {
+            throw new NotFoundHttpException('Queue item not found');
+        }
+
+        $report = $item->getReport();
+
+        return new JsonResponse([
+            'id' => $item->getId()->toRfc4122(),
+            'report_id' => $report->getId()->toRfc4122(),
+            'status' => $item->getStatus()->value,
+            'priority' => $item->getPriority(),
+            'report' => [
+                'severity' => $report->getSeverityLevel()->value,
+                'photo_url' => $report->getPhotoUrl(),
+                'description' => $report->getReportDescription(),
+                'latitude' => $report->getReportedLatitude(),
+                'longitude' => $report->getReportedLongitude(),
+                'exif_latitude' => $report->getExifLatitude(),
+                'exif_longitude' => $report->getExifLongitude(),
+                'exif_timestamp' => $report->getExifTimestamp()?->format('c'),
+                'device_info' => $report->getDeviceInfo(),
+                'ai_score' => $report->getAiScore(),
+                'technical_score' => $report->getTechnicalScore(),
+                'ai_labels' => $report->getAiLabels(),
+            ],
+            'review_notes' => $item->getReviewNotes(),
+            'assigned_to' => $item->getAssignedTo()?->getEmail(),
+            'created_at' => $item->getCreatedAt()->format('c'),
+            'updated_at' => $item->getUpdatedAt()->format('c'),
+            'reviewed_at' => $item->getReviewedAt()?->format('c'),
+        ]);
+    }
+
+    #[Route('/api/moderator/queue/{id}/review', methods: ['POST'])]
+    public function review(#[CurrentUser] ?User $user, string $id, Request $request): JsonResponse
+    {
+        if ($user === null) {
+            return new JsonResponse(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $limiter = $this->moderatorActionsLimiter->create($user->getUserIdentifier());
+        $limit = $limiter->consume();
+
+        if (!$limit->isAccepted()) {
+            return new JsonResponse(
+                ['error' => 'Too many moderation actions', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
+                Response::HTTP_TOO_MANY_REQUESTS
+            );
+        }
+
+        $uuid = Uuid::fromString($id);
+        $item = $this->moderationQueueRepository->find($uuid);
+
+        if ($item === null) {
+            throw new NotFoundHttpException('Queue item not found');
+        }
+
+        $data = json_decode($request->getContent(), true);
+
+        if (!is_array($data)) {
+            throw new BadRequestHttpException('Invalid JSON body');
+        }
+
+        $action = $data['action'] ?? null;
+        $notes = $data['notes'] ?? null;
+
+        if (!in_array($action, ['approve', 'reject'], true)) {
+            return new JsonResponse(['error' => 'Action must be "approve" or "reject"'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $report = $item->getReport();
+
+        if ($action === 'approve') {
+            $item->approve($notes);
+            $report->setValidationStatus(ValidationStatus::VALIDATED);
+            $report->setModerator($user);
+            $report->setPublishedAt(new \DateTimeImmutable());
+            $report->setModerationNotes($notes);
+        } else {
+            if ($notes === null || trim($notes) === '') {
+                return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
+            }
+
+            $item->reject($notes);
+            $report->setValidationStatus(ValidationStatus::REJECTED);
+            $report->setModerator($user);
+            $report->setModerationNotes($notes);
+        }
+
+        $report->setUpdatedAt(new \DateTimeImmutable());
+        $this->entityManager->persist($item);
+        $this->entityManager->persist($report);
+        $this->entityManager->flush();
+
+        $this->logger?->info('ModerationController: report {action}d by {moderator}', [
+            'action' => $action,
+            'moderator' => $user->getUserIdentifier(),
+            'report_id' => $report->getId()->toRfc4122(),
+        ]);
+
+        return new JsonResponse([
+            'id' => $item->getId()->toRfc4122(),
+            'report_id' => $report->getId()->toRfc4122(),
+            'status' => $item->getStatus()->value,
+            'action' => $action,
+            'reviewed_at' => $item->getReviewedAt()?->format('c'),
+        ]);
+    }
+}

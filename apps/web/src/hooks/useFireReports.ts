@@ -1,0 +1,109 @@
+"use client";
+
+import { useState, useEffect, useCallback, useRef } from "react";
+import { api, type FireReport } from "@/lib/api";
+
+interface UseFireReportsOptions {
+  page?: number;
+  limit?: number;
+  severity?: string;
+  status?: string;
+  municipality?: string;
+  province?: string;
+  startDate?: string;
+  endDate?: string;
+  pollInterval?: number;
+  enabled?: boolean;
+}
+
+interface UseFireReportsReturn {
+  reports: FireReport[];
+  total: number;
+  totalPages: number;
+  page: number;
+  loading: boolean;
+  error: string | null;
+  setPage: (page: number) => void;
+  refetch: () => Promise<void>;
+}
+
+export function useFireReports(
+  options: UseFireReportsOptions = {}
+): UseFireReportsReturn {
+  const {
+    page: initialPage = 1,
+    limit = 50,
+    severity,
+    status,
+    municipality,
+    province,
+    startDate,
+    endDate,
+    pollInterval = 60000,
+    enabled = true,
+  } = options;
+
+  const [reports, setReports] = useState<FireReport[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [page, setPage] = useState(initialPage);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const fetchReports = useCallback(async () => {
+    if (!enabled) return;
+
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    abortRef.current = new AbortController();
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const data = await api.getFireIncidents({
+        page,
+        limit,
+        severity: severity || undefined,
+        status: status || undefined,
+        municipality: municipality || undefined,
+        province: province || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      });
+      setReports(data.items);
+      setTotal(data.total);
+      setTotalPages(data.totalPages);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Erro ao cargar os datos";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, limit, severity, status, municipality, province, startDate, endDate, enabled]);
+
+  useEffect(() => {
+    fetchReports();
+  }, [fetchReports]);
+
+  useEffect(() => {
+    if (!pollInterval || !enabled) return;
+
+    const interval = setInterval(fetchReports, pollInterval);
+    return () => clearInterval(interval);
+  }, [fetchReports, pollInterval, enabled]);
+
+  return {
+    reports,
+    total,
+    totalPages,
+    page,
+    loading,
+    error,
+    setPage,
+    refetch: fetchReports,
+  };
+}

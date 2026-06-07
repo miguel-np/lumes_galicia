@@ -1,0 +1,29 @@
+{
+  "name": "lume-galicia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Wildfire monitoring platform for Galicia — monorepo root",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean && rm -rf node_modules",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "prettier": "^3.2.5",
+    "turbo": "^2.0.6"
+  },
+  "engines": {
+    "node": ">=20.0.0 <23.0.0"
+  },
+  "packageManager": "npm@10.2.0"
+}

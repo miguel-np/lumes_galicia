@@ -1,0 +1,126 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: lume-postgres
+    environment:
+      POSTGRES_DB: lume_galicia
+      POSTGRES_USER: lume
+      POSTGRES_PASSWORD: lume_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lume -d lume_galicia"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - lume-net
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: lume-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - lume-net
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../../apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+      target: builder
+    container_name: lume-api
+    environment:
+      APP_ENV: dev
+      APP_DEBUG: 1
+      DATABASE_URL: "postgresql://lume:lume_dev@postgres:5432/lume_galicia?serverVersion=16&charset=utf8"
+      REDIS_URL: "redis://redis:6379"
+      JWT_SECRET_KEY: dev-secret-key-change-in-production
+      CORS_ALLOW_ORIGIN: "http://localhost:3000"
+      GOOGLE_VISION_API_KEY: ""
+      HIVE_MODERATION_API_KEY: ""
+      AWS_REKOGNITION_REGION: "eu-west-1"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../../apps/api:/var/www/html
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - lume-net
+    restart: unless-stopped
+    command: >
+      sh -c "composer install --no-interaction &&
+             php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration &&
+             php -S 0.0.0.0:8000 -t public"
+    working_dir: /var/www/html
+
+  web:
+    image: node:20-alpine
+    container_name: lume-web
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+      NODE_ENV: development
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../../apps/web:/app
+    working_dir: /app
+    command: >
+      sh -c "npm install --legacy-peer-deps &&
+             npm run dev -- -p 3000"
+    depends_on:
+      - api
+    networks:
+      - lume-net
+    restart: unless-stopped
+
+  ml-model:
+    build:
+      context: ../../
+      dockerfile: infra/docker/ml-model.Dockerfile
+    container_name: lume-ml
+    ports:
+      - "8001:8001"
+    environment:
+      MODEL_PATH: "/app/models/emergency_mobilenet.onnx"
+      LOG_LEVEL: "info"
+    volumes:
+      - ../../ml/models:/app/models:ro
+    networks:
+      - lume-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  lume-net:
+    driver: bridge
+    name: lume-net

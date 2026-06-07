@@ -1,0 +1,134 @@
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /apps/api/
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Europe/Madrid
+    versioning-strategy: auto
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - php
+      - automerge
+    groups:
+      symfony:
+        patterns:
+          - 'symfony/*'
+        update-types:
+          - minor
+          - patch
+      doctrine:
+        patterns:
+          - 'doctrine/*'
+        update-types:
+          - minor
+          - patch
+      php-dev:
+        patterns:
+          - 'phpunit/*'
+          - 'phpstan/*'
+          - 'friendsofphp/*'
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: 'php'
+        versions: ['>=8.4']
+    reviewers:
+      - 'backend-team'
+
+  - package-ecosystem: npm
+    directory: /apps/web/
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Europe/Madrid
+    versioning-strategy: auto
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - javascript
+      - automerge
+    groups:
+      nextjs:
+        patterns:
+          - 'next'
+          - 'eslint-config-next'
+          - '@next/*'
+        update-types:
+          - minor
+          - patch
+      react:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - '@types/react'
+          - '@types/react-dom'
+        update-types:
+          - minor
+          - patch
+      types:
+        patterns:
+          - '@types/*'
+        update-types:
+          - minor
+          - patch
+      linters:
+        patterns:
+          - 'eslint'
+          - 'prettier'
+          - '@typescript-eslint/*'
+        update-types:
+          - minor
+          - patch
+      tailwind:
+        patterns:
+          - 'tailwindcss'
+          - 'postcss'
+          - 'autoprefixer'
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: 'next'
+        versions: ['>=15.0.0']
+    reviewers:
+      - 'frontend-team'
+
+  - package-ecosystem: docker
+    directory: /infra/docker/
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: '09:00'
+      timezone: Europe/Madrid
+    labels:
+      - dependencies
+      - docker
+    reviewers:
+      - 'infra-team'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: '09:00'
+      timezone: Europe/Madrid
+    labels:
+      - dependencies
+      - ci-cd
+      - automerge
+    groups:
+      actions:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+    reviewers:
+      - 'infra-team'

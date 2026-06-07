@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Api;
+
+use App\Entity\CitizenReport;
+use App\Entity\Enum\SeverityLevel;
+use App\Message\Command\ScoreReportCommand;
+use App\Service\Reputation\ReputationService;
+use App\Service\Validation\ExifValidationService;
+use App\Service\Validation\PerceptualHashService;
+use App\Service\Validation\ResolutionValidationService;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+
+class CitizenReportController
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ValidatorInterface $validator,
+        private readonly MessageBusInterface $bus,
+        private readonly ExifValidationService $exifValidationService,
+        private readonly PerceptualHashService $perceptualHashService,
+        private readonly ResolutionValidationService $resolutionValidationService,
+        private readonly ReputationService $reputationService,
+        private readonly RateLimiterFactory $anonymousReportLimiter,
+        private readonly RateLimiterFactory $authenticatedReportLimiter,
+        private readonly ?LoggerInterface $logger = null,
+    ) {}
+
+    #[Route('/api/reports', methods: ['POST'])]
+    public function submit(Request $request): JsonResponse
+    {
+        $limiter = $this->anonymousReportLimiter->create($request->getClientIp());
+        $limit = $limiter->consume();
+
+        if (!$limit->isAccepted()) {
+            return new JsonResponse(
+                ['error' => 'Too many reports', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
+                Response::HTTP_TOO_MANY_REQUESTS,
+                ['Retry-After' => $limit->getRetryAfter()->getTimestamp(), 'X-RateLimit-RetryAfter' => $limit->getRetryAfter()->getTimestamp()]
+            );
+        }
+
+        $data = json_decode($request->getContent(), true);
+
+        if (!is_array($data)) {
+            throw new BadRequestHttpException('Invalid JSON body');
+        }
+
+        $latitude = $data['latitude'] ?? null;
+        $longitude = $data['longitude'] ?? null;
+        $phoneHash = $data['phone_hash'] ?? null;
+        $severity = $data['severity'] ?? 'low';
+        $description = $data['description'] ?? null;
+        $photoUrl = $data['photo_url'] ?? null;
+        $exifData = $data['exif_data'] ?? [];
+
+        if ($latitude === null || $longitude === null) {
+            return new JsonResponse(['error' => 'Latitude and longitude are required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($phoneHash === null) {
+            return new JsonResponse(['error' => 'Phone hash is required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $severityEnum = SeverityLevel::tryFrom($severity) ?? SeverityLevel::LOW;
+
+        $report = new CitizenReport();
+        $report->setReporterPhoneHash(hash('sha256', (string) $phoneHash));
+        $report->setReportedLatitude((float) $latitude);
+        $report->setReportedLongitude((float) $longitude);
+        $report->setSeverityLevel($severityEnum);
+
+        if ($description !== null) {
+            $report->setReportDescription($description);
+        }
+
+        if ($photoUrl !== null) {
+            $report->setPhotoUrl($photoUrl);
+
+            try {
+                $imageBytes = @file_get_contents($photoUrl);
+
+                if ($imageBytes !== false) {
+                    $resolutionResult = $this->resolutionValidationService->validate($imageBytes);
+
+                    if (!$resolutionResult->isValid) {
+                        return new JsonResponse([
+                            'error' => 'Image does not meet quality requirements',
+                            'details' => $resolutionResult->getErrors(),
+                        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                    }
+
+                    $perceptualHash = $this->perceptualHashService->generateFromBytes($imageBytes);
+
+                    if ($perceptualHash !== null) {
+                        $report->setPerceptualHash($perceptualHash);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger?->warning('CitizenReportController: image processing failed: {message}', [
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (!empty($exifData)) {
+            $exifResult = $this->exifValidationService->validate($exifData, (float) $latitude, (float) $longitude);
+
+            if ($exifResult->exifLatitude !== null) {
+                $report->setExifLatitude($exifResult->exifLatitude);
+            }
+
+            if ($exifResult->exifLongitude !== null) {
+                $report->setExifLongitude($exifResult->exifLongitude);
+            }
+
+            if ($exifResult->exifTimestamp !== null) {
+                $report->setExifTimestamp($exifResult->exifTimestamp);
+            }
+
+            $report->setDeviceInfo($exifResult->deviceInfo);
+            $report->setTechnicalScore($exifResult->confidence);
+        }
+
+        $violations = $this->validator->validate($report);
+
+        if (count($violations) > 0) {
+            $errors = [];
+
+            foreach ($violations as $violation) {
+                $errors[] = [
+                    'property' => $violation->getPropertyPath(),
+                    'message' => $violation->getMessage(),
+                ];
+            }
+
+            return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
+        }
+
+        $this->entityManager->persist($report);
+        $this->entityManager->flush();
+
+        $this->bus->dispatch(new ScoreReportCommand($report->getId()));
+
+        $this->logger?->info('CitizenReportController: report submitted', [
+            'report_id' => $report->getId()->toRfc4122(),
+        ]);
+
+        return new JsonResponse([
+            'id' => $report->getId()->toRfc4122(),
+            'status' => $report->getValidationStatus()->value,
+            'created_at' => $report->getCreatedAt()->format('c'),
+        ], Response::HTTP_CREATED);
+    }
+
+    #[Route('/api/reports/{id}/status', methods: ['GET'])]
+    public function status(string $id): JsonResponse
+    {
+        $uuid = Uuid::fromString($id);
+        $report = $this->entityManager->getRepository(CitizenReport::class)->find($uuid);
+
+        if ($report === null) {
+            throw new NotFoundHttpException('Report not found');
+        }
+
+        return new JsonResponse([
+            'id' => $report->getId()->toRfc4122(),
+            'status' => $report->getValidationStatus()->value,
+            'severity' => $report->getSeverityLevel()->value,
+            'scores' => [
+                'technical' => $report->getTechnicalScore(),
+                'ai' => $report->getAiScore(),
+                'combined' => $report->getCombinedScore(),
+            ],
+            'ai_labels' => $report->getAiLabels(),
+            'created_at' => $report->getCreatedAt()->format('c'),
+            'updated_at' => $report->getUpdatedAt()->format('c'),
+        ]);
+    }
+}
