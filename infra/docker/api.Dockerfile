@@ -1,5 +1,5 @@
 # Stage 1: Build PHP dependencies
-FROM php:8.3-fpm AS builder
+FROM php:8.5-fpm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
@@ -44,7 +44,7 @@ RUN mkdir -p var/cache var/log var/sessions \
     && php bin/console cache:warmup --env=prod --no-debug
 
 # Stage 2: Minimal runtime
-FROM php:8.3-fpm-alpine AS runtime
+FROM php:8.5-fpm-alpine AS runtime
 
 RUN apk add --no-cache \
     postgresql-dev \
