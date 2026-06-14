@@ -6,9 +6,9 @@ namespace App\Service\Validation;
 
 class ResolutionValidationResult
 {
-    public bool $isValid = false;
-    public int $width = 0;
-    public int $height = 0;
+    public bool $isValid      = false;
+    public int $width         = 0;
+    public int $height        = 0;
     public int $fileSizeBytes = 0;
     public float $aspectRatio = 0.0;
     public bool $sizeExceeded = false;
@@ -51,14 +51,14 @@ class ResolutionValidationResult
     public function toArray(): array
     {
         return [
-            'is_valid' => $this->isValid,
-            'width' => $this->width,
-            'height' => $this->height,
+            'is_valid'        => $this->isValid,
+            'width'           => $this->width,
+            'height'          => $this->height,
             'file_size_bytes' => $this->fileSizeBytes,
-            'aspect_ratio' => $this->aspectRatio,
-            'size_exceeded' => $this->sizeExceeded,
-            'errors' => $this->errors,
-            'warnings' => $this->warnings,
+            'aspect_ratio'    => $this->aspectRatio,
+            'size_exceeded'   => $this->sizeExceeded,
+            'errors'          => $this->errors,
+            'warnings'        => $this->warnings,
         ];
     }
 }

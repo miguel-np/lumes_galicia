@@ -4,13 +4,13 @@ framework:
     handle_all_throwables: true
     session:
         enabled: false
-    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_proxies: '%env(default::TRUSTED_PROXIES)%'
     trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-host']
     php_errors:
         log: true
     serializer:
         default_context:
-            json_encode_options: !php/const JSON_UNESCAPED_UNICODE | !php/const JSON_UNESCAPED_SLASHES | !php/const JSON_PRESERVE_ZERO_FRACTION
+            json_encode_options: 1344
     uid:
         default_uuid_version: 7
         name_based_uuid_version: 5

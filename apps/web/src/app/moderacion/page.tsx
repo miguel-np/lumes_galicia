@@ -157,7 +157,7 @@ export default function ModeracionPage() {
               </svg>
             </button>
 
-            {(session?.user as Record<string, unknown>)?.roles && (
+            {Array.isArray(((session?.user as unknown as Record<string, unknown> | undefined))?.roles) && (
               <div className="rounded-full bg-forest-500/10 px-2.5 py-0.5 text-xs font-medium text-forest-400">
                 Moderador
               </div>

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Scoring;
 
+use function count;
+use function in_array;
+use function is_string;
+
 readonly class AggregatedScore
 {
     public function __construct(
@@ -20,7 +24,8 @@ readonly class AggregatedScore
         public ?string $decision = null,
         public array $flags = [],
         public ?float $combinedScore = null,
-    ) {}
+    ) {
+    }
 
     public function hasSmokeOrFire(): bool
     {
@@ -69,7 +74,7 @@ readonly class AggregatedScore
             $this->awsRekognitionScore,
             $this->hiveModerationScore,
             $this->localModelScore,
-        ], fn ($s) => $s !== null);
+        ], static fn ($s) => $s !== null);
 
         if (count($scores) === 0) {
             return 0.0;
@@ -81,19 +86,19 @@ readonly class AggregatedScore
     public function toArray(): array
     {
         return [
-            'google_vision_score' => $this->googleVisionScore,
-            'google_vision_labels' => $this->googleVisionLabels,
-            'aws_rekognition_score' => $this->awsRekognitionScore,
-            'aws_rekognition_labels' => $this->awsRekognitionLabels,
-            'hive_moderation_score' => $this->hiveModerationScore,
-            'hive_moderation_flags' => $this->hiveModerationFlags,
+            'google_vision_score'        => $this->googleVisionScore,
+            'google_vision_labels'       => $this->googleVisionLabels,
+            'aws_rekognition_score'      => $this->awsRekognitionScore,
+            'aws_rekognition_labels'     => $this->awsRekognitionLabels,
+            'hive_moderation_score'      => $this->hiveModerationScore,
+            'hive_moderation_flags'      => $this->hiveModerationFlags,
             'hive_moderation_nsfw_score' => $this->hiveModerationNsfwScore,
-            'used_local_fallback' => $this->usedLocalFallback,
-            'local_model_score' => $this->localModelScore,
-            'local_model_labels' => $this->localModelLabels,
-            'decision' => $this->decision,
-            'flags' => $this->flags,
-            'combined_score' => $this->combinedScore,
+            'used_local_fallback'        => $this->usedLocalFallback,
+            'local_model_score'          => $this->localModelScore,
+            'local_model_labels'         => $this->localModelLabels,
+            'decision'                   => $this->decision,
+            'flags'                      => $this->flags,
+            'combined_score'             => $this->combinedScore,
         ];
     }
 }

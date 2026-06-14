@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Entity\CitizenReport;
-use App\Entity\Enum\ModerationStatus;
 use App\Entity\Enum\ValidationStatus;
-use App\Repository\ModerationQueueRepository;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
+use App\Repository\ModerationQueueRepository;
 use App\Service\Reputation\ReputationService;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,6 +22,10 @@ use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 
+use function count;
+use function in_array;
+use function is_array;
+
 class ModerationController
 {
     public function __construct(
@@ -31,7 +34,8 @@ class ModerationController
         private readonly ReputationService $reputationService,
         private readonly RateLimiterFactory $moderatorActionsLimiter,
         private readonly ?LoggerInterface $logger = null,
-    ) {}
+    ) {
+    }
 
     #[Route('/api/moderator/queue', methods: ['GET'])]
     public function queue(#[CurrentUser] ?User $user, Request $request): JsonResponse
@@ -41,40 +45,40 @@ class ModerationController
         }
 
         $status = $request->query->get('status', 'pending');
-        $limit = min((int) $request->query->get('limit', '20'), 100);
+        $limit  = min((int)$request->query->get('limit', '20'), 100);
 
         $queueItems = match ($status) {
-            'pending' => $this->moderationQueueRepository->findPendingByPriority($limit),
+            'pending'   => $this->moderationQueueRepository->findPendingByPriority($limit),
             'in_review' => $this->moderationQueueRepository->findAssignedToUser($user->getId()),
-            default => $this->moderationQueueRepository->findPendingByPriority($limit),
+            default     => $this->moderationQueueRepository->findPendingByPriority($limit),
         };
 
-        $items = array_map(function (ModerationQueue $item) {
+        $items = array_map(static function (ModerationQueue $item) {
             $report = $item->getReport();
 
             return [
-                'id' => $item->getId()->toRfc4122(),
-                'report_id' => $report->getId()->toRfc4122(),
-                'status' => $item->getStatus()->value,
-                'priority' => $item->getPriority(),
-                'severity' => $report->getSeverityLevel()->value,
-                'photo_url' => $report->getPhotoUrl(),
-                'description' => $report->getReportDescription(),
-                'latitude' => $report->getReportedLatitude(),
-                'longitude' => $report->getReportedLongitude(),
-                'ai_score' => $report->getAiScore(),
+                'id'              => $item->getId()->toRfc4122(),
+                'report_id'       => $report->getId()->toRfc4122(),
+                'status'          => $item->getStatus()->value,
+                'priority'        => $item->getPriority(),
+                'severity'        => $report->getSeverityLevel()->value,
+                'photo_url'       => $report->getPhotoUrl(),
+                'description'     => $report->getReportDescription(),
+                'latitude'        => $report->getReportedLatitude(),
+                'longitude'       => $report->getReportedLongitude(),
+                'ai_score'        => $report->getAiScore(),
                 'technical_score' => $report->getTechnicalScore(),
-                'assigned_to' => $item->getAssignedTo()?->getEmail(),
-                'created_at' => $item->getCreatedAt()->format('c'),
+                'assigned_to'     => $item->getAssignedTo()?->getEmail(),
+                'created_at'      => $item->getCreatedAt()->format('c'),
             ];
         }, $queueItems);
 
         $counts = $this->moderationQueueRepository->countByStatus();
 
         return new JsonResponse([
-            'items' => $items,
+            'items'  => $items,
             'counts' => $counts,
-            'total' => count($items),
+            'total'  => count($items),
         ]);
     }
 
@@ -95,29 +99,29 @@ class ModerationController
         $report = $item->getReport();
 
         return new JsonResponse([
-            'id' => $item->getId()->toRfc4122(),
+            'id'        => $item->getId()->toRfc4122(),
             'report_id' => $report->getId()->toRfc4122(),
-            'status' => $item->getStatus()->value,
-            'priority' => $item->getPriority(),
-            'report' => [
-                'severity' => $report->getSeverityLevel()->value,
-                'photo_url' => $report->getPhotoUrl(),
-                'description' => $report->getReportDescription(),
-                'latitude' => $report->getReportedLatitude(),
-                'longitude' => $report->getReportedLongitude(),
-                'exif_latitude' => $report->getExifLatitude(),
-                'exif_longitude' => $report->getExifLongitude(),
-                'exif_timestamp' => $report->getExifTimestamp()?->format('c'),
-                'device_info' => $report->getDeviceInfo(),
-                'ai_score' => $report->getAiScore(),
+            'status'    => $item->getStatus()->value,
+            'priority'  => $item->getPriority(),
+            'report'    => [
+                'severity'        => $report->getSeverityLevel()->value,
+                'photo_url'       => $report->getPhotoUrl(),
+                'description'     => $report->getReportDescription(),
+                'latitude'        => $report->getReportedLatitude(),
+                'longitude'       => $report->getReportedLongitude(),
+                'exif_latitude'   => $report->getExifLatitude(),
+                'exif_longitude'  => $report->getExifLongitude(),
+                'exif_timestamp'  => $report->getExifTimestamp()?->format('c'),
+                'device_info'     => $report->getDeviceInfo(),
+                'ai_score'        => $report->getAiScore(),
                 'technical_score' => $report->getTechnicalScore(),
-                'ai_labels' => $report->getAiLabels(),
+                'ai_labels'       => $report->getAiLabels(),
             ],
             'review_notes' => $item->getReviewNotes(),
-            'assigned_to' => $item->getAssignedTo()?->getEmail(),
-            'created_at' => $item->getCreatedAt()->format('c'),
-            'updated_at' => $item->getUpdatedAt()->format('c'),
-            'reviewed_at' => $item->getReviewedAt()?->format('c'),
+            'assigned_to'  => $item->getAssignedTo()?->getEmail(),
+            'created_at'   => $item->getCreatedAt()->format('c'),
+            'updated_at'   => $item->getUpdatedAt()->format('c'),
+            'reviewed_at'  => $item->getReviewedAt()?->format('c'),
         ]);
     }
 
@@ -129,7 +133,7 @@ class ModerationController
         }
 
         $limiter = $this->moderatorActionsLimiter->create($user->getUserIdentifier());
-        $limit = $limiter->consume();
+        $limit   = $limiter->consume();
 
         if (!$limit->isAccepted()) {
             return new JsonResponse(
@@ -152,7 +156,7 @@ class ModerationController
         }
 
         $action = $data['action'] ?? null;
-        $notes = $data['notes'] ?? null;
+        $notes  = $data['notes'] ?? null;
 
         if (!in_array($action, ['approve', 'reject'], true)) {
             return new JsonResponse(['error' => 'Action must be "approve" or "reject"'], Response::HTTP_BAD_REQUEST);
@@ -164,7 +168,7 @@ class ModerationController
             $item->approve($notes);
             $report->setValidationStatus(ValidationStatus::VALIDATED);
             $report->setModerator($user);
-            $report->setPublishedAt(new \DateTimeImmutable());
+            $report->setPublishedAt(new DateTimeImmutable());
             $report->setModerationNotes($notes);
         } else {
             if ($notes === null || trim($notes) === '') {
@@ -177,22 +181,22 @@ class ModerationController
             $report->setModerationNotes($notes);
         }
 
-        $report->setUpdatedAt(new \DateTimeImmutable());
+        $report->setUpdatedAt(new DateTimeImmutable());
         $this->entityManager->persist($item);
         $this->entityManager->persist($report);
         $this->entityManager->flush();
 
         $this->logger?->info('ModerationController: report {action}d by {moderator}', [
-            'action' => $action,
+            'action'    => $action,
             'moderator' => $user->getUserIdentifier(),
             'report_id' => $report->getId()->toRfc4122(),
         ]);
 
         return new JsonResponse([
-            'id' => $item->getId()->toRfc4122(),
-            'report_id' => $report->getId()->toRfc4122(),
-            'status' => $item->getStatus()->value,
-            'action' => $action,
+            'id'          => $item->getId()->toRfc4122(),
+            'report_id'   => $report->getId()->toRfc4122(),
+            'status'      => $item->getStatus()->value,
+            'action'      => $action,
             'reviewed_at' => $item->getReviewedAt()?->format('c'),
         ]);
     }

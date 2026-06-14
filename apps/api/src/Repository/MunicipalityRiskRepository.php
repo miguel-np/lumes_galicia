@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\MunicipalityRisk;
+use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -58,7 +59,7 @@ class MunicipalityRiskRepository extends ServiceEntityRepository
         $risk->setFireHistoryScore($fireHistory);
         $risk->setVegetationScore($vegetation);
         $risk->setClimateScore($climate);
-        $risk->setLastUpdated(new \DateTimeImmutable());
+        $risk->setLastUpdated(new DateTimeImmutable());
 
         $this->getEntityManager()->persist($risk);
         $this->getEntityManager()->flush();

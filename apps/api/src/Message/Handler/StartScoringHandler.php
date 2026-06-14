@@ -7,6 +7,7 @@ namespace App\Message\Handler;
 use App\Entity\CitizenReport;
 use App\Message\Command\ScoreReportCommand;
 use App\Service\Scoring\ImageScoringService;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -18,7 +19,8 @@ class StartScoringHandler
         private readonly EntityManagerInterface $entityManager,
         private readonly ImageScoringService $imageScoringService,
         private readonly ?LoggerInterface $logger = null,
-    ) {}
+    ) {
+    }
 
     public function __invoke(ScoreReportCommand $command): void
     {
@@ -50,15 +52,15 @@ class StartScoringHandler
 
         $report->setAiScore($score->combinedScore);
         $report->setAiLabels($score->toArray());
-        $report->setUpdatedAt(new \DateTimeImmutable());
+        $report->setUpdatedAt(new DateTimeImmutable());
 
         $this->entityManager->persist($report);
         $this->entityManager->flush();
 
         $this->logger?->info('StartScoringHandler: scoring complete for report {id}', [
-            'id' => $command->reportId->toRfc4122(),
+            'id'             => $command->reportId->toRfc4122(),
             'combined_score' => $score->combinedScore,
-            'decision' => $score->decision,
+            'decision'       => $score->decision,
         ]);
     }
 }

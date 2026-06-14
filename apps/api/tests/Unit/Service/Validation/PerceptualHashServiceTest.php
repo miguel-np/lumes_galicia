@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Service\Validation;
 use App\Service\Validation\PerceptualHashService;
 use PHPUnit\Framework\TestCase;
 
+use const PHP_INT_MAX;
+
 class PerceptualHashServiceTest extends TestCase
 {
     private PerceptualHashService $service;
@@ -105,9 +107,9 @@ class PerceptualHashServiceTest extends TestCase
     {
         $image = imagecreatetruecolor(128, 128);
 
-        $red = imagecolorallocate($image, 255, 0, 0);
+        $red   = imagecolorallocate($image, 255, 0, 0);
         $green = imagecolorallocate($image, 0, 255, 0);
-        $blue = imagecolorallocate($image, 0, 0, 255);
+        $blue  = imagecolorallocate($image, 0, 0, 255);
         $white = imagecolorallocate($image, 255, 255, 255);
 
         imagefilledrectangle($image, 0, 0, 43, 127, $red);

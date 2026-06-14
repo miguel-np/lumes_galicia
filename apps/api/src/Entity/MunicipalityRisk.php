@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\MunicipalityRiskRepository;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity(repositoryClass: MunicipalityRiskRepository::class)]
 #[ORM\Table(name: 'municipality_risks')]
@@ -14,9 +17,9 @@ use Doctrine\ORM\Mapping as ORM;
 class MunicipalityRisk
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: Types::INTEGER)]
-    private int $id;
+    #[ORM\Column(type: 'uuid', unique: true)]
+    #[ORM\GeneratedValue(strategy: 'NONE')]
+    private Uuid $id;
 
     #[ORM\Column(type: Types::STRING, length: 10)]
     private string $municipalityCode;
@@ -37,14 +40,15 @@ class MunicipalityRisk
     private float $climateScore = 0.0;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private \DateTimeInterface $lastUpdated;
+    private DateTimeInterface $lastUpdated;
 
     public function __construct()
     {
-        $this->lastUpdated = new \DateTimeImmutable();
+        $this->id          = Uuid::v7();
+        $this->lastUpdated = new DateTimeImmutable();
     }
 
-    public function getId(): int
+    public function getId(): Uuid
     {
         return $this->id;
     }
@@ -121,12 +125,12 @@ class MunicipalityRisk
         return $this;
     }
 
-    public function getLastUpdated(): \DateTimeInterface
+    public function getLastUpdated(): DateTimeInterface
     {
         return $this->lastUpdated;
     }
 
-    public function setLastUpdated(\DateTimeInterface $lastUpdated): self
+    public function setLastUpdated(DateTimeInterface $lastUpdated): self
     {
         $this->lastUpdated = $lastUpdated;
 

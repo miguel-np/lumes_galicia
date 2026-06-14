@@ -1,10 +1,26 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
+
+const loginSchema = z.object({
+  email: z
+    .string()
+    .min(1, "O correo electrónico é obrigatorio")
+    .email("O formato do correo non é válido"),
+  password: z
+    .string()
+    .min(1, "O contrasinal é obrigatorio")
+    .min(6, "O contrasinal debe ter polo menos 6 caracteres"),
+});
+
+type LoginFormData = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,24 +28,28 @@ export default function LoginPage() {
   const callbackUrl = searchParams.get("callbackUrl") || "/";
   const errorParam = searchParams.get("error");
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(
-    errorParam === "CredentialsSignin"
-      ? "Credenciais incorrectas"
-      : null
+    errorParam === "CredentialsSignin" ? "Credenciais incorrectas" : null,
   );
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginFormData>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  const onSubmit = async (data: LoginFormData) => {
     setError(null);
     setIsLoading(true);
 
     try {
       const result = await signIn("credentials", {
-        email,
-        password,
+        email: data.email,
+        password: data.password,
         redirect: false,
         callbackUrl,
       });
@@ -73,7 +93,7 @@ export default function LoginPage() {
             Iniciar sesión
           </h1>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <div>
               <label
                 htmlFor="email"
@@ -84,14 +104,17 @@ export default function LoginPage() {
               <input
                 id="email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
                 autoComplete="email"
                 autoFocus
                 className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500"
                 placeholder="correo@exemplo.gal"
+                {...register("email")}
               />
+              {errors.email && (
+                <p className="mt-1 text-xs text-red-400 animate-fade-in">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -104,13 +127,16 @@ export default function LoginPage() {
               <input
                 id="password"
                 type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
                 autoComplete="current-password"
                 className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500"
                 placeholder="••••••••"
+                {...register("password")}
               />
+              {errors.password && (
+                <p className="mt-1 text-xs text-red-400 animate-fade-in">
+                  {errors.password.message}
+                </p>
+              )}
             </div>
 
             {error && (
@@ -139,7 +165,6 @@ export default function LoginPage() {
               size="lg"
               className="w-full"
               isLoading={isLoading}
-              disabled={!email || !password}
             >
               Acceder
             </Button>

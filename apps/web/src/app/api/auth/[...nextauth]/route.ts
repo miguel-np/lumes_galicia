@@ -62,9 +62,10 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.accessToken = (user as Record<string, unknown>).accessToken as string;
-        token.refreshToken = (user as Record<string, unknown>).refreshToken as string;
-        token.roles = (user as Record<string, unknown>).roles as string[];
+        const u = user as unknown as Record<string, unknown>;
+        token.accessToken = u.accessToken as string;
+        token.refreshToken = u.refreshToken as string;
+        token.roles = u.roles as string[];
         token.sub = user.id;
       }
       return token;

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**Lume Galicia** (Galician for "Galician Fire") is an open-source wildfire monitoring and citizen reporting platform for the autonomous community of Galicia, Spain. The platform enables citizens to report wildfire sightings with geolocated photos, provides a public dashboard with real-time fire risk visualization via MapLibre, and integrates satellite fire detection data from NASA FIRMS. A core design goal is to complement — not replace — the emergency 112 system while prioritizing privacy by design through automated image anonymization and GDPR-compliant data handling.
+**Lume Galicia** (Galician for "Galician Fire") is an open-source wildfire monitoring and citizen reporting platform for the autonomous community of Galicia, Spain. The platform enables citizens to report wildfire sightings with geolocated photos, provides a public dashboard with real-time fire risk visualization via Leaflet + react-leaflet, and integrates satellite fire detection data from NASA FIRMS. A core design goal is to complement — not replace — the emergency 112 system while prioritizing privacy by design through automated image anonymization and GDPR-compliant data handling.
 
 The platform is being built for the Spanish Chapter of the Red Cross (Cruz Roja) as a pro-bono initiative.
 
@@ -20,7 +20,7 @@ The platform is being built for the Spanish Chapter of the Red Cross (Cruz Roja)
 
 **Key PHP Packages:** Doctrine ORM, API Platform, LexikJWTAuthenticationBundle, Flysystem (S3 adapter), Symfony Messenger, Google Cloud Vision, AWS SDK for PHP (Rekognition).
 
-**Key Node Packages:** Next.js, NextAuth.js, MapLibre GL JS, Zod, React Hook Form.
+**Key Node Packages:** Next.js, NextAuth.js, Leaflet + react-leaflet, Zod, React Hook Form, date-fns.
 
 ## Repository Structure
 
@@ -143,7 +143,7 @@ terraform apply            # Apply infrastructure changes
 - **State management:** Server Components + URL search params for server state. React Context for client-side global state (auth, map viewport). No Redux — too heavy for this app.
 - **Forms:** React Hook Form + Zod for validation.
 - **API calls:** Centralized fetch wrapper in `apps/web/src/lib/api.ts`. Handle loading, error, and empty states consistently.
-- **Maps:** MapLibre GL JS. Wrap in a client component. Free tile source (OpenStreetMap via Protomaps or similar — no Mapbox token required).
+- **Maps:** Leaflet + react-leaflet. Wrap in a client component. Free tile sources (OpenStreetMap, Esri satellite, OpenTopoMap).
 
 ### Testing
 

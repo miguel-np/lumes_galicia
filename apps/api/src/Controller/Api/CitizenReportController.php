@@ -16,7 +16,6 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -24,6 +23,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Throwable;
+
+use function count;
+use function is_array;
 
 class CitizenReportController
 {
@@ -38,13 +41,14 @@ class CitizenReportController
         private readonly RateLimiterFactory $anonymousReportLimiter,
         private readonly RateLimiterFactory $authenticatedReportLimiter,
         private readonly ?LoggerInterface $logger = null,
-    ) {}
+    ) {
+    }
 
     #[Route('/api/reports', methods: ['POST'])]
     public function submit(Request $request): JsonResponse
     {
         $limiter = $this->anonymousReportLimiter->create($request->getClientIp());
-        $limit = $limiter->consume();
+        $limit   = $limiter->consume();
 
         if (!$limit->isAccepted()) {
             return new JsonResponse(
@@ -60,13 +64,13 @@ class CitizenReportController
             throw new BadRequestHttpException('Invalid JSON body');
         }
 
-        $latitude = $data['latitude'] ?? null;
-        $longitude = $data['longitude'] ?? null;
-        $phoneHash = $data['phone_hash'] ?? null;
-        $severity = $data['severity'] ?? 'low';
+        $latitude    = $data['latitude'] ?? null;
+        $longitude   = $data['longitude'] ?? null;
+        $phoneHash   = $data['phone_hash'] ?? null;
+        $severity    = $data['severity'] ?? 'low';
         $description = $data['description'] ?? null;
-        $photoUrl = $data['photo_url'] ?? null;
-        $exifData = $data['exif_data'] ?? [];
+        $photoUrl    = $data['photo_url'] ?? null;
+        $exifData    = $data['exif_data'] ?? [];
 
         if ($latitude === null || $longitude === null) {
             return new JsonResponse(['error' => 'Latitude and longitude are required'], Response::HTTP_BAD_REQUEST);
@@ -79,9 +83,9 @@ class CitizenReportController
         $severityEnum = SeverityLevel::tryFrom($severity) ?? SeverityLevel::LOW;
 
         $report = new CitizenReport();
-        $report->setReporterPhoneHash(hash('sha256', (string) $phoneHash));
-        $report->setReportedLatitude((float) $latitude);
-        $report->setReportedLongitude((float) $longitude);
+        $report->setReporterPhoneHash(hash('sha256', (string)$phoneHash));
+        $report->setReportedLatitude((float)$latitude);
+        $report->setReportedLongitude((float)$longitude);
         $report->setSeverityLevel($severityEnum);
 
         if ($description !== null) {
@@ -99,7 +103,7 @@ class CitizenReportController
 
                     if (!$resolutionResult->isValid) {
                         return new JsonResponse([
-                            'error' => 'Image does not meet quality requirements',
+                            'error'   => 'Image does not meet quality requirements',
                             'details' => $resolutionResult->getErrors(),
                         ], Response::HTTP_UNPROCESSABLE_ENTITY);
                     }
@@ -110,7 +114,7 @@ class CitizenReportController
                         $report->setPerceptualHash($perceptualHash);
                     }
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $this->logger?->warning('CitizenReportController: image processing failed: {message}', [
                     'message' => $e->getMessage(),
                 ]);
@@ -118,7 +122,7 @@ class CitizenReportController
         }
 
         if (!empty($exifData)) {
-            $exifResult = $this->exifValidationService->validate($exifData, (float) $latitude, (float) $longitude);
+            $exifResult = $this->exifValidationService->validate($exifData, (float)$latitude, (float)$longitude);
 
             if ($exifResult->exifLatitude !== null) {
                 $report->setExifLatitude($exifResult->exifLatitude);
@@ -144,7 +148,7 @@ class CitizenReportController
             foreach ($violations as $violation) {
                 $errors[] = [
                     'property' => $violation->getPropertyPath(),
-                    'message' => $violation->getMessage(),
+                    'message'  => $violation->getMessage(),
                 ];
             }
 
@@ -161,8 +165,8 @@ class CitizenReportController
         ]);
 
         return new JsonResponse([
-            'id' => $report->getId()->toRfc4122(),
-            'status' => $report->getValidationStatus()->value,
+            'id'         => $report->getId()->toRfc4122(),
+            'status'     => $report->getValidationStatus()->value,
             'created_at' => $report->getCreatedAt()->format('c'),
         ], Response::HTTP_CREATED);
     }
@@ -170,7 +174,7 @@ class CitizenReportController
     #[Route('/api/reports/{id}/status', methods: ['GET'])]
     public function status(string $id): JsonResponse
     {
-        $uuid = Uuid::fromString($id);
+        $uuid   = Uuid::fromString($id);
         $report = $this->entityManager->getRepository(CitizenReport::class)->find($uuid);
 
         if ($report === null) {
@@ -178,15 +182,15 @@ class CitizenReportController
         }
 
         return new JsonResponse([
-            'id' => $report->getId()->toRfc4122(),
-            'status' => $report->getValidationStatus()->value,
+            'id'       => $report->getId()->toRfc4122(),
+            'status'   => $report->getValidationStatus()->value,
             'severity' => $report->getSeverityLevel()->value,
-            'scores' => [
+            'scores'   => [
                 'technical' => $report->getTechnicalScore(),
-                'ai' => $report->getAiScore(),
-                'combined' => $report->getCombinedScore(),
+                'ai'        => $report->getAiScore(),
+                'combined'  => $report->getCombinedScore(),
             ],
-            'ai_labels' => $report->getAiLabels(),
+            'ai_labels'  => $report->getAiLabels(),
             'created_at' => $report->getCreatedAt()->format('c'),
             'updated_at' => $report->getUpdatedAt()->format('c'),
         ]);

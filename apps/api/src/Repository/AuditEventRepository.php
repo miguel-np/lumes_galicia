@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\AuditEvent;
+use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -42,7 +43,7 @@ class AuditEventRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function deleteOlderThan(\DateTimeInterface $cutoff): int
+    public function deleteOlderThan(DateTimeInterface $cutoff): int
     {
         return $this->createQueryBuilder('a')
             ->delete()

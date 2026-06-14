@@ -6,7 +6,7 @@ namespace App\Entity\Enum;
 
 enum ValidationStatus: string
 {
-    case PENDING = 'pending';
+    case PENDING   = 'pending';
     case VALIDATED = 'validated';
-    case REJECTED = 'rejected';
+    case REJECTED  = 'rejected';
 }

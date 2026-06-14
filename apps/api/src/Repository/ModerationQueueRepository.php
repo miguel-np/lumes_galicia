@@ -74,7 +74,7 @@ class ModerationQueueRepository extends ServiceEntityRepository
             $statusName = $row['status'] instanceof ModerationStatus
                 ? $row['status']->value
                 : $row['status'];
-            $results[$statusName] = (int) $row['cnt'];
+            $results[$statusName] = (int)$row['cnt'];
         }
 
         return $results;

@@ -27,7 +27,6 @@ framework:
             'App\Message\Command\PostPublicationWatchCommand': post_publication_watcher
         buses:
             messenger.bus.default:
+                default_middleware: true
                 middleware:
                     - 'App\Message\Middleware\AuditMiddleware'
-                    - 'Symfony\Component\Messenger\Middleware\ValidationMiddleware'
-                    - 'Symfony\Component\Messenger\Middleware\HandleMessageMiddleware'

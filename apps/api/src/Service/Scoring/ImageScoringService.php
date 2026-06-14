@@ -8,15 +8,18 @@ use App\Service\CircuitBreakerService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Throwable;
+
+use function count;
+use function in_array;
+use function sprintf;
 
 class ImageScoringService
 {
     private HttpClientInterface $httpClient;
 
     public function __construct(
-        private readonly CircuitBreakerService $googleVisionBreaker,
-        private readonly CircuitBreakerService $awsRekognitionBreaker,
-        private readonly CircuitBreakerService $hiveModerationBreaker,
+        private readonly CircuitBreakerService $circuitBreaker,
         private readonly ?LoggerInterface $logger = null,
         private readonly string $googleVisionApiKey = '',
         private readonly string $googleVisionEndpoint = 'https://vision.googleapis.com/v1/images:annotate',
@@ -28,14 +31,14 @@ class ImageScoringService
         private readonly int $timeoutSeconds = 45,
     ) {
         $this->httpClient = HttpClient::create([
-            'timeout' => $this->timeoutSeconds,
+            'timeout'      => $this->timeoutSeconds,
             'max_duration' => $this->timeoutSeconds,
         ]);
     }
 
     public function score(string $imageUrl): AggregatedScore
     {
-        $score = new AggregatedScore();
+        $score      = new AggregatedScore();
         $imageBytes = $this->fetchImageBytes($imageUrl);
 
         if ($imageBytes === null) {
@@ -44,7 +47,7 @@ class ImageScoringService
             return $score;
         }
 
-        $scoringPromises = [];
+        $scoringPromises           = [];
         $scoringPromises['google'] = $this->canUseGoogleVision()
             ? $this->scoreWithGoogleVisionAsync($imageBytes)
             : null;
@@ -65,21 +68,21 @@ class ImageScoringService
 
                 match ($service) {
                     'google' => $this->processGoogleVisionResult($score, $result),
-                    'aws' => $this->processAwsRekognitionResult($score, $result),
-                    'hive' => $this->processHiveModerationResult($score, $result),
-                    default => null,
+                    'aws'    => $this->processAwsRekognitionResult($score, $result),
+                    'hive'   => $this->processHiveModerationResult($score, $result),
+                    default  => null,
                 };
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $this->logger?->warning('ImageScoringService: {service} scoring failed: {message}', [
                     'service' => $service,
                     'message' => $e->getMessage(),
                 ]);
 
                 match ($service) {
-                    'google' => $this->googleVisionBreaker->recordFailure(),
-                    'aws' => $this->awsRekognitionBreaker->recordFailure(),
-                    'hive' => $this->hiveModerationBreaker->recordFailure(),
-                    default => null,
+                    'google' => $this->circuitBreaker->recordFailure(),
+                    'aws'    => $this->circuitBreaker->recordFailure(),
+                    'hive'   => $this->circuitBreaker->recordFailure(),
+                    default  => null,
                 };
             }
         }
@@ -88,14 +91,14 @@ class ImageScoringService
 
         if ($scoringServicesUnavailable || $score->getDecisionConfidence() < 0.3) {
             $this->logger?->info('ImageScoringService: using local fallback model');
-            $localScore = $this->runLocalModel($imageBytes);
+            $localScore               = $this->runLocalModel($imageBytes);
             $score->usedLocalFallback = true;
-            $score->localModelScore = $localScore['score'];
-            $score->localModelLabels = $localScore['labels'];
+            $score->localModelScore   = $localScore['score'];
+            $score->localModelLabels  = $localScore['labels'];
         }
 
         $score->combinedScore = $score->getDecisionConfidence();
-        $score->decision = $this->determineDecision($score);
+        $score->decision      = $this->determineDecision($score);
 
         return $score;
     }
@@ -103,7 +106,7 @@ class ImageScoringService
     private function fetchImageBytes(string $imageUrl): ?string
     {
         try {
-            $response = $this->httpClient->request('GET', $imageUrl);
+            $response   = $this->httpClient->request('GET', $imageUrl);
             $statusCode = $response->getStatusCode();
 
             if ($statusCode !== 200) {
@@ -113,7 +116,7 @@ class ImageScoringService
             $content = $response->getContent(false);
 
             return $content !== '' ? $content : null;
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return null;
         }
     }
@@ -138,7 +141,7 @@ class ImageScoringService
                 ],
             ]);
 
-            $this->googleVisionBreaker->recordSuccess();
+            $this->circuitBreaker->recordSuccess();
 
             return $response->toArray();
         };
@@ -156,13 +159,13 @@ class ImageScoringService
                     'X-Amz-Target' => 'RekognitionService.DetectLabels',
                 ],
                 'body' => json_encode([
-                    'Image' => ['Bytes' => base64_encode($imageBytes)],
-                    'MaxLabels' => 20,
+                    'Image'         => ['Bytes' => base64_encode($imageBytes)],
+                    'MaxLabels'     => 20,
                     'MinConfidence' => 50,
                 ]),
             ]);
 
-            $this->awsRekognitionBreaker->recordSuccess();
+            $this->circuitBreaker->recordSuccess();
 
             return $response->toArray();
         };
@@ -174,14 +177,14 @@ class ImageScoringService
             $response = $this->httpClient->request('POST', $this->hiveModerationApiUrl, [
                 'headers' => [
                     'Authorization' => 'Token ' . $this->hiveModerationApiKey,
-                    'Content-Type' => 'application/json',
+                    'Content-Type'  => 'application/json',
                 ],
                 'json' => [
                     'url' => $imageUrl,
                 ],
             ]);
 
-            $this->hiveModerationBreaker->recordSuccess();
+            $this->circuitBreaker->recordSuccess();
 
             return $response->toArray();
         };
@@ -197,19 +200,19 @@ class ImageScoringService
 
         $response = $responses[0];
 
-        $labels = [];
+        $labels           = [];
         $labelAnnotations = $response['labelAnnotations'] ?? [];
 
         foreach ($labelAnnotations as $label) {
             $labels[] = [
-                'name' => $label['description'],
+                'name'       => $label['description'],
                 'confidence' => $label['score'],
             ];
         }
 
         $score->googleVisionLabels = $labels;
 
-        $relevantLabels = array_filter($labels, fn ($l) => $l['confidence'] >= 0.7);
+        $relevantLabels           = array_filter($labels, static fn ($l) => $l['confidence'] >= 0.7);
         $score->googleVisionScore = count($relevantLabels) > 0
             ? round(array_sum(array_column($relevantLabels, 'confidence')) / count($relevantLabels), 4)
             : 0.1;
@@ -217,7 +220,7 @@ class ImageScoringService
         $safeSearch = $response['safeSearchAnnotation'] ?? [];
 
         if (!empty($safeSearch)) {
-            $adult = $safeSearch['adult'] ?? 'UNKNOWN';
+            $adult    = $safeSearch['adult'] ?? 'UNKNOWN';
             $violence = $safeSearch['violence'] ?? 'UNKNOWN';
 
             if (in_array($adult, ['LIKELY', 'VERY_LIKELY'], true)) {
@@ -232,19 +235,19 @@ class ImageScoringService
 
     private function processAwsRekognitionResult(AggregatedScore $score, array $data): void
     {
-        $labels = [];
+        $labels    = [];
         $labelList = $data['Labels'] ?? [];
 
         foreach ($labelList as $label) {
             $labels[] = [
-                'name' => $label['Name'],
+                'name'       => $label['Name'],
                 'confidence' => $label['Confidence'] / 100.0,
             ];
         }
 
         $score->awsRekognitionLabels = $labels;
 
-        $relevantLabels = array_filter($labels, fn ($l) => $l['confidence'] >= 0.7);
+        $relevantLabels             = array_filter($labels, static fn ($l) => $l['confidence'] >= 0.7);
         $score->awsRekognitionScore = count($relevantLabels) > 0
             ? round(array_sum(array_column($relevantLabels, 'confidence')) / count($relevantLabels), 4)
             : 0.1;
@@ -259,10 +262,10 @@ class ImageScoringService
         }
 
         $classes = [];
-        $flags = [];
+        $flags   = [];
 
         foreach ($status as $item) {
-            $className = $item['response']['output'][0]['class'] ?? 'unknown';
+            $className  = $item['response']['output'][0]['class'] ?? 'unknown';
             $classScore = $item['response']['output'][0]['score'] ?? 0;
 
             $classes[] = [
@@ -280,11 +283,11 @@ class ImageScoringService
             ? round(array_sum(array_column($classes, 'score')) / count($classes), 4)
             : 0.1;
 
-        $nsfwScore = array_reduce($classes, function (float $carry, array $class) {
+        $nsfwScore = array_reduce($classes, static function (float $carry, array $class) {
             $nsfwClasses = ['general_nsfw', 'yes_nsfw', 'explicit_nudity', 'suggestive'];
 
             if (in_array(strtolower($class['class']), $nsfwClasses, true)) {
-                return max($carry, (float) $class['score']);
+                return max($carry, (float)$class['score']);
             }
 
             return $carry;
@@ -300,7 +303,7 @@ class ImageScoringService
     {
         $hash = md5($imageBytes);
 
-        $hasFirePattern = $this->detectFireColorPattern($imageBytes);
+        $hasFirePattern  = $this->detectFireColorPattern($imageBytes);
         $hasSmokePattern = $this->detectSmokeColorPattern($imageBytes);
 
         $labels = [];
@@ -322,7 +325,7 @@ class ImageScoringService
             : 0.0;
 
         return [
-            'score' => $score,
+            'score'  => $score,
             'labels' => $labels,
         ];
     }
@@ -376,16 +379,16 @@ class ImageScoringService
 
     private function canUseGoogleVision(): bool
     {
-        return $this->googleVisionApiKey !== '' && $this->googleVisionBreaker->isAvailable();
+        return $this->googleVisionApiKey !== '' && $this->circuitBreaker->isAvailable();
     }
 
     private function canUseAwsRekognition(): bool
     {
-        return $this->awsRekognitionKey !== '' && $this->awsRekognitionSecret !== '' && $this->awsRekognitionBreaker->isAvailable();
+        return $this->awsRekognitionKey !== '' && $this->awsRekognitionSecret !== '' && $this->circuitBreaker->isAvailable();
     }
 
     private function canUseHiveModeration(): bool
     {
-        return $this->hiveModerationApiKey !== '' && $this->hiveModerationBreaker->isAvailable();
+        return $this->hiveModerationApiKey !== '' && $this->circuitBreaker->isAvailable();
     }
 }

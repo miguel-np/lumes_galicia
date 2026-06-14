@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\UserReputationRepository;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity(repositoryClass: UserReputationRepository::class)]
 #[ORM\Table(name: 'user_reputations')]
 class UserReputation
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: Types::INTEGER)]
-    private int $id;
+    #[ORM\Column(type: 'uuid', unique: true)]
+    #[ORM\GeneratedValue(strategy: 'NONE')]
+    private Uuid $id;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
@@ -31,14 +34,15 @@ class UserReputation
     private int $reportCount = 0;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private \DateTimeInterface $lastUpdated;
+    private DateTimeInterface $lastUpdated;
 
     public function __construct()
     {
-        $this->lastUpdated = new \DateTimeImmutable();
+        $this->id          = Uuid::v7();
+        $this->lastUpdated = new DateTimeImmutable();
     }
 
-    public function getId(): int
+    public function getId(): Uuid
     {
         return $this->id;
     }
@@ -91,12 +95,12 @@ class UserReputation
         return $this;
     }
 
-    public function getLastUpdated(): \DateTimeInterface
+    public function getLastUpdated(): DateTimeInterface
     {
         return $this->lastUpdated;
     }
 
-    public function setLastUpdated(\DateTimeInterface $lastUpdated): self
+    public function setLastUpdated(DateTimeInterface $lastUpdated): self
     {
         $this->lastUpdated = $lastUpdated;
 

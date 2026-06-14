@@ -10,5 +10,6 @@ readonly class ScoreReportCommand
 {
     public function __construct(
         public Uuid $reportId,
-    ) {}
+    ) {
+    }
 }

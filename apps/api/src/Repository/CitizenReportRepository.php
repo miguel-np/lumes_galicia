@@ -24,11 +24,11 @@ class CitizenReportRepository extends ServiceEntityRepository
         $distanceMeters = $radiusKm * 1000.0;
 
         return $this->createQueryBuilder('r')
-            ->where("ST_DWithin(
+            ->where('ST_DWithin(
                 ST_MakePoint(r.reportedLongitude, r.reportedLatitude)::geography,
                 ST_MakePoint(:longitude, :latitude)::geography,
                 :distance
-            ) = true")
+            ) = true')
             ->setParameter('latitude', $latitude)
             ->setParameter('longitude', $longitude)
             ->setParameter('distance', $distanceMeters)
@@ -105,7 +105,7 @@ class CitizenReportRepository extends ServiceEntityRepository
             $statusName = $row['validationStatus'] instanceof ValidationStatus
                 ? $row['validationStatus']->value
                 : $row['validationStatus'];
-            $results[$statusName] = (int) $row['cnt'];
+            $results[$statusName] = (int)$row['cnt'];
         }
 
         return $results;

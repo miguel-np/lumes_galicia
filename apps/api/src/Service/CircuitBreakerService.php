@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
+
+use function count;
 
 class CircuitBreakerService
 {
-    private array $failureTimestamps = [];
-    private bool $isOpen = false;
-    private ?\DateTimeImmutable $openedAt = null;
+    private array $failureTimestamps     = [];
+    private bool $isOpen                 = false;
+    private ?DateTimeImmutable $openedAt = null;
 
     public function __construct(
         private readonly float $failureThreshold = 0.3,
         private readonly int $windowSeconds = 300,
         private readonly int $cooldownSeconds = 600,
         private readonly ?LoggerInterface $logger = null,
-    ) {}
+    ) {
+    }
 
     public function recordSuccess(): void
     {
@@ -73,13 +77,13 @@ class CircuitBreakerService
     {
         $this->logger?->info('Circuit breaker: resetting');
         $this->failureTimestamps = [];
-        $this->isOpen = false;
-        $this->openedAt = null;
+        $this->isOpen            = false;
+        $this->openedAt          = null;
     }
 
     private function shouldOpen(): bool
     {
-        $total = max($this->getTotalRequests(), 1);
+        $total       = max($this->getTotalRequests(), 1);
         $failureRate = count($this->failureTimestamps) / $total;
 
         return $failureRate >= $this->failureThreshold;
@@ -88,8 +92,8 @@ class CircuitBreakerService
     private function open(): void
     {
         $this->logger?->critical('Circuit breaker: opening circuit');
-        $this->isOpen = true;
-        $this->openedAt = new \DateTimeImmutable();
+        $this->isOpen   = true;
+        $this->openedAt = new DateTimeImmutable();
     }
 
     private function canAttemptReset(): bool
@@ -105,9 +109,9 @@ class CircuitBreakerService
 
     private function pruneOldFailures(): void
     {
-        $cutoff = time() - $this->windowSeconds;
+        $cutoff                  = time() - $this->windowSeconds;
         $this->failureTimestamps = array_values(
-            array_filter($this->failureTimestamps, fn (int $ts) => $ts >= $cutoff)
+            array_filter($this->failureTimestamps, static fn (int $ts) => $ts >= $cutoff)
         );
     }
 }

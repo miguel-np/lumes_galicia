@@ -10,11 +10,6 @@ services:
             - '../src/Kernel.php'
     App\Entity\:
         resource: '../src/Entity/'
-    App\Service\Scoring\ImageScoringService:
-        arguments:
-            $circuitBreakerThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'
-            $circuitBreakerWindow: '%env(int:CIRCUIT_BREAKER_WINDOW)%'
-            $circuitBreakerCooldown: '%env(int:CIRCUIT_BREAKER_COOLDOWN)%'
     App\Service\Validation\ResolutionValidationService:
         arguments:
             $minWidth: '%env(int:IMAGE_MIN_WIDTH)%'
