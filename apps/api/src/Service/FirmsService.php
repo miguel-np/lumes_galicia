@@ -17,7 +17,7 @@ use function sprintf;
 use function str_getcsv;
 use function trim;
 
-final readonly class FirmsService
+final readonly class FirmsService implements FirmsServiceInterface
 {
     private const string FIRMS_BASE_URL = 'https://firms.modaps.eosdis.nasa.gov/api/area';
 

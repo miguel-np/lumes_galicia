@@ -23,6 +23,7 @@ services:
             $meteoGaliciaApiKey: '%env(default::METEOGALICIA_API_KEY)%'
 
     App\Service\MeteoGaliciaServiceInterface: '@App\Service\MeteoGaliciaService'
+    App\Service\FirmsServiceInterface: '@App\Service\FirmsService'
 
     App\Service\CircuitBreakerService:
         arguments:

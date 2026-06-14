@@ -7,7 +7,7 @@ namespace App\EventSubscriber;
 use App\Entity\Enum\ValidationStatus;
 use App\Event\ReportModeratedEvent;
 use App\Message\Command\PostPublicationWatchCommand;
-use App\Service\Reputation\ReputationService;
+use App\Service\Reputation\ReputationServiceInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -20,7 +20,7 @@ final readonly class ReportModeratedSubscriber
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private ReputationService $reputationService,
+        private ReputationServiceInterface $reputationService,
         private MessageBusInterface $messageBus,
         private LoggerInterface $logger,
     ) {

@@ -10,7 +10,7 @@ use App\Entity\Enum\SeverityLevel;
 use App\Message\Command\ScoreReportCommand;
 use App\Service\Anonymization\AnonymizationServiceInterface;
 use App\Service\Geocoding\GeocodingServiceInterface;
-use App\Service\Reputation\ReputationService;
+use App\Service\Reputation\ReputationServiceInterface;
 use App\Service\Storage\S3StorageServiceInterface;
 use App\Service\Validation\ExifValidationService;
 use App\Service\Validation\PerceptualHashService;
@@ -40,7 +40,7 @@ class CitizenReportController
         private readonly ExifValidationService $exifValidationService,
         private readonly PerceptualHashService $perceptualHashService,
         private readonly ResolutionValidationService $resolutionValidationService,
-        private readonly ReputationService $reputationService,
+        private readonly ReputationServiceInterface $reputationService,
         private readonly RateLimiterFactory $anonymousReportLimiter,
         private readonly RateLimiterFactory $authenticatedReportLimiter,
         private readonly S3StorageServiceInterface $storageService,
@@ -52,8 +52,11 @@ class CitizenReportController
 
     public function submit(Request $request): JsonResponse
     {
-        $limiter = $this->anonymousReportLimiter->create($request->getClientIp());
-        $limit   = $limiter->consume();
+        $hasAuth = $request->headers->has('Authorization');
+        $limiter = $hasAuth
+            ? $this->authenticatedReportLimiter->create($request->getClientIp())
+            : $this->anonymousReportLimiter->create($request->getClientIp());
+        $limit = $limiter->consume();
 
         if (!$limit->isAccepted()) {
             return new JsonResponse(

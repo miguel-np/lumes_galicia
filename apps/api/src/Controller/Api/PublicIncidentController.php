@@ -11,6 +11,8 @@ use App\Service\Geocoding\GeocodingServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 final readonly class PublicIncidentController
 {
@@ -52,11 +54,21 @@ final readonly class PublicIncidentController
     public function __construct(
         private EntityManagerInterface $entityManager,
         private GeocodingServiceInterface $geocodingService,
+        private RateLimiterFactory $apiGlobalLimiter,
     ) {
     }
 
     public function list(Request $request): JsonResponse
     {
+        $limiter = $this->apiGlobalLimiter->create($request->getClientIp());
+        $limit = $limiter->consume();
+        if (!$limit->isAccepted()) {
+            return new JsonResponse(
+                ['error' => 'Demasiadas solicitudes', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
+                Response::HTTP_TOO_MANY_REQUESTS
+            );
+        }
+
         $page       = max(1, (int) $request->query->get('page', '1'));
         $limit      = min(max(1, (int) $request->query->get('limit', '20')), 100);
         $severity   = $request->query->get('severity');

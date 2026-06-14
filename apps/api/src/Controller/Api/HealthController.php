@@ -8,7 +8,9 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Redis;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Throwable;
 
@@ -17,12 +19,22 @@ class HealthController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly HttpClientInterface $httpClient,
+        private readonly RateLimiterFactory $apiGlobalLimiter,
         private readonly string $redisUrl = 'redis://127.0.0.1:6379',
     ) {
     }
 
-    public function check(): JsonResponse
+    public function check(Request $request): JsonResponse
     {
+        $limiter = $this->apiGlobalLimiter->create($request->getClientIp());
+        $limit = $limiter->consume();
+        if (!$limit->isAccepted()) {
+            return new JsonResponse(
+                ['error' => 'Demasiadas solicitudes', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
+                Response::HTTP_TOO_MANY_REQUESTS
+            );
+        }
+
         $services = [
             'database'        => $this->checkDatabase(),
             'redis'           => $this->checkRedis(),

@@ -9,7 +9,7 @@ use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
 use App\Repository\ModerationQueueRepository;
-use App\Service\Reputation\ReputationService;
+use App\Service\Reputation\ReputationServiceInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -31,7 +31,7 @@ class ModerationController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ModerationQueueRepository $moderationQueueRepository,
-        private readonly ReputationService $reputationService,
+        private readonly ReputationServiceInterface $reputationService,
         private readonly ValidatorInterface $validator,
         private readonly RateLimiterFactory $moderatorActionsLimiter,
         private readonly ?LoggerInterface $logger = null,

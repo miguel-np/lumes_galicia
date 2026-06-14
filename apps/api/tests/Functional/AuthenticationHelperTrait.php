@@ -35,9 +35,9 @@ trait AuthenticationHelperTrait
         return $user;
     }
 
-    protected function authenticateAsModerator(KernelBrowser $client, string $email = 'moderator@test.lumesgalicia.local', string $password = 'moderator123'): string
+    protected function authenticateAsModerator(KernelBrowser $client, string $email = 'moderator@test.lumesgalicia.local', string $password = 'moderator123', array $roles = ['ROLE_MODERATOR']): string
     {
-        $this->createModeratorUser($email, $password);
+        $this->createModeratorUser($email, $password, $roles);
 
         $client->request('POST', '/api/auth/login', [], [], [
             'CONTENT_TYPE' => 'application/json',
