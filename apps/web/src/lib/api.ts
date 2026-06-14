@@ -18,7 +18,7 @@ export type {
   SubmitReportResponse,
 };
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export class ApiError extends Error {
   status: number;
@@ -129,7 +129,7 @@ export const api = {
       latitude: payload.latitude,
       longitude: payload.longitude,
       phone_hash: payload.reporterPhone ?? "anonymous",
-      severity: "low",
+      severity: payload.reporterPhone ? undefined : "low",
       description: payload.description,
       photo_base64: photoBase64,
     });
@@ -201,6 +201,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  async getUserStats(userId: string): Promise<{ totalReports: number; validatedReports: number; rejectedReports: number; reputationScore: number }> {
+    return fetchApi(`/users/${userId}/stats`);
   },
 
   async getMunicipalityRisks(): Promise<MunicipalityRisk[]> {

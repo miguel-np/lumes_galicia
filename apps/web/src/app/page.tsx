@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import Button from "@/components/ui/Button";
 import SeverityBadge from "@/components/ui/SeverityBadge";
+import { api } from "@/lib/api";
 
 const FireMap = dynamic(
   () => import("@/components/map/FireMap"),
@@ -22,6 +23,34 @@ const FireMap = dynamic(
 export default function HomePage() {
   const { data: session } = useSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [severityCounts, setSeverityCounts] = useState<Record<string, number>>({});
+  const severityLegend = [
+    { label: "Baixo", color: "bg-green-500", key: "bajo" },
+    { label: "Moderado", color: "bg-yellow-500", key: "moderado" },
+    { label: "Alto", color: "bg-orange-500", key: "alto" },
+    { label: "Extremo", color: "bg-red-500", key: "extremo" },
+    { label: "Crítico", color: "bg-red-700", key: "critico" },
+  ];
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const severities = ["bajo", "moderado", "alto", "extremo", "critico"];
+        const counts: Record<string, number> = {};
+        await Promise.all(
+          severities.map(async (sev) => {
+            const res = await api.getFireIncidents({ severity: sev, limit: 1 });
+            if (!cancelled) counts[sev] = res.total;
+          })
+        );
+        if (!cancelled) setSeverityCounts(counts);
+      } catch {
+        // Keep empty counts on error
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden">
@@ -201,20 +230,13 @@ export default function HomePage() {
             Incendios activos
           </h2>
           <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { label: "Baixo", color: "bg-green-500", count: 12 },
-                { label: "Moderado", color: "bg-yellow-500", count: 5 },
-                { label: "Alto", color: "bg-orange-500", count: 3 },
-                { label: "Extremo", color: "bg-red-500", count: 1 },
-              ] as const
-            ).map(({ label, color, count }) => (
+            {severityLegend.map(({ label, color, key }) => (
               <div
                 key={label}
                 className="flex items-center gap-1.5 rounded-full bg-gray-800/50 px-2.5 py-1 text-xs text-gray-300"
               >
                 <span className={`h-2 w-2 rounded-full ${color}`} />
-                {label}: {count}
+                {label}: {severityCounts[key] ?? "—"}
               </div>
             ))}
           </div>

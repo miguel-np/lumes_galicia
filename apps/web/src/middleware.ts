@@ -21,7 +21,11 @@ export default withAuth(
       authorized: ({ token, req }) => {
         const { pathname } = req.nextUrl;
 
-        if (pathname.startsWith("/moderacion") || pathname.startsWith("/api/admin")) {
+        if (
+          pathname.startsWith("/moderacion") ||
+          pathname.startsWith("/perfil") ||
+          pathname.startsWith("/api/admin")
+        ) {
           return !!token;
         }
 
@@ -35,5 +39,5 @@ export default withAuth(
 );
 
 export const config = {
-  matcher: ["/moderacion/:path*", "/api/admin/:path*"],
+  matcher: ["/moderacion/:path*", "/perfil/:path*", "/api/admin/:path*"],
 };

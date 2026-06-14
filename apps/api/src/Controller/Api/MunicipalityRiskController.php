@@ -15,24 +15,43 @@ final readonly class MunicipalityRiskController
     ) {
     }
 
+    private const MUNICIPALITY_COORDS = [
+        '15078' => ['lat' => 42.88, 'lng' => -8.54, 'province' => 'A Coruña'],  // Santiago
+        '15030' => ['lat' => 43.37, 'lng' => -8.40, 'province' => 'A Coruña'],  // A Coruña
+        '36057' => ['lat' => 42.23, 'lng' => -8.71, 'province' => 'Pontevedra'], // Vigo
+        '32054' => ['lat' => 42.34, 'lng' => -7.86, 'province' => 'Ourense'],   // Ourense
+        '27028' => ['lat' => 43.01, 'lng' => -7.56, 'province' => 'Lugo'],       // Lugo
+    ];
+
+    private const DEFAULT_PROVINCE = 'Galicia';
+
     public function list(): JsonResponse
     {
         $risks = $this->riskRepository->findAllOrderedByRisk();
 
-        $items = array_map(static function (MunicipalityRisk $risk): array {
-            $irdi = $risk->getIrdiScore();
-            $riskLevel = $irdi > 0.7 ? 'extremo' : ($irdi > 0.4 ? 'moderado' : 'bajo');
+        $items = array_map(function (MunicipalityRisk $risk): array {
+            $code      = $risk->getMunicipalityCode();
+            $irdi      = $risk->getIrdiScore();
+            $riskLevel = $irdi > 0.7 ? 'extremo' : ($irdi > 0.5 ? 'alto' : ($irdi > 0.3 ? 'moderado' : 'bajo'));
+            $coords    = self::MUNICIPALITY_COORDS[$code] ?? ['lat' => 42.8, 'lng' => -7.8, 'province' => self::DEFAULT_PROVINCE];
+
+            $delta  = 0.08;
+            $bounds = [
+                [$coords['lat'] - $delta, $coords['lng'] - $delta],
+                [$coords['lat'] + $delta, $coords['lng'] - $delta],
+                [$coords['lat'] + $delta, $coords['lng'] + $delta],
+                [$coords['lat'] - $delta, $coords['lng'] + $delta],
+                [$coords['lat'] - $delta, $coords['lng'] - $delta],
+            ];
 
             return [
-                'municipalityId' => $risk->getMunicipalityCode(),
+                'municipalityId' => $code,
                 'name'           => $risk->getMunicipalityName(),
-                'province'       => '',
+                'province'       => $coords['province'],
                 'riskLevel'      => $riskLevel,
                 'activeFires'    => 0,
                 'fireDensity'    => $risk->getFireHistoryScore(),
-                'coordinates'    => [
-                    [$risk->getIrdiScore(), $risk->getFireHistoryScore()],
-                ],
+                'coordinates'    => $bounds,
             ];
         }, $risks);
 

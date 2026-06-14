@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { api } from "@/lib/api";
 
 interface UserStats {
   totalReports: number;
@@ -23,31 +24,18 @@ export default function ProfilePage() {
   useEffect(() => {
     if (status !== "authenticated" || !session?.user) return;
 
-    const fetchStats = async () => {
-      setStatsLoading(true);
+    setStatsLoading(true);
+    (async () => {
       try {
-        const user = session.user as Record<string, unknown>;
-        const accessToken = user.accessToken as string | undefined;
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        if (accessToken) {
-          headers["Authorization"] = `Bearer ${accessToken}`;
-        }
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-        const res = await fetch(`${apiUrl}/api/profile/stats`, { headers });
-        if (res.ok) {
-          const data = (await res.json()) as UserStats;
-          setStats(data);
-        }
+        const userId = (session.user as Record<string, unknown>).id as string;
+        const data = await api.getUserStats(userId);
+        if (data) setStats(data as unknown as UserStats);
       } catch {
         // Stats not available; show only session data
       } finally {
         setStatsLoading(false);
       }
-    };
-
-    fetchStats();
+    })();
   }, [status, session]);
 
   if (status === "loading") {

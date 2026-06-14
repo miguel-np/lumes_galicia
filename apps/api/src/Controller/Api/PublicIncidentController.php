@@ -34,6 +34,12 @@ final readonly class PublicIncidentController
         'critico'   => SeverityLevel::CRITICAL,
     ];
 
+    private const FRONTEND_STATUS_MAP = [
+        'pendiente'  => ValidationStatus::PENDING,
+        'verificado' => ValidationStatus::VALIDATED,
+        'rechazado'  => ValidationStatus::REJECTED,
+    ];
+
     private const SORT_FIELD_MAP = [
         'created_at'     => 'r.createdAt',
         'updated_at'     => 'r.updatedAt',
@@ -62,8 +68,16 @@ final readonly class PublicIncidentController
 
         $qb = $this->entityManager->getRepository(CitizenReport::class)->createQueryBuilder('r');
 
-        $qb->andWhere('r.validationStatus = :status')
-           ->setParameter('status', ValidationStatus::VALIDATED);
+        if ($status !== null && $status !== '') {
+            $statusEnum = self::FRONTEND_STATUS_MAP[$status] ?? null;
+            if ($statusEnum !== null) {
+                $qb->andWhere('r.validationStatus = :filterStatus')
+                   ->setParameter('filterStatus', $statusEnum);
+            }
+        } else {
+            $qb->andWhere('r.validationStatus = :status')
+               ->setParameter('status', ValidationStatus::VALIDATED);
+        }
 
         if ($severity !== null && $severity !== '') {
             $severityEnum = self::FRONTEND_SEVERITY_MAP[$severity] ?? null;
