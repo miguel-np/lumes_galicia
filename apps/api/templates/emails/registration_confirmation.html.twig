@@ -1,0 +1,20 @@
+{% extends 'emails/base.html.twig' %}
+
+{% block title %}Conta creada — Lume Galicia{% endblock %}
+
+{% block body %}
+    <h2 style="color:#4ade80;font-size:20px;margin:0 0 16px 0">¡Benvingudo/a a Lume Galicia!</h2>
+
+    <p>A túa conta foi creada correctamente co email <strong>{{ email }}</strong>.</p>
+
+    <p>Con Lume Galicia podes:</p>
+    <ul style="padding-left:20px">
+        <li style="margin-bottom:8px">Reportar incendios forestais con fotos xeolocalizadas</li>
+        <li style="margin-bottom:8px">Ver o mapa de risco de incendios en tempo real</li>
+        <li style="margin-bottom:8px">Seguir o estado dos teus reportes</li>
+    </ul>
+
+    <p style="margin-top:24px">Se non creaches esta conta, podes ignorar esta mensaxe.</p>
+
+    <p style="color:#94a3b8;font-size:14px">O teu ID de usuario: <code style="background:#334155;padding:2px 6px;border-radius:4px">{{ userId }}</code></p>
+{% endblock %}

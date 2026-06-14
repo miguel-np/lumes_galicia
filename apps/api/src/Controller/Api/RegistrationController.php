@@ -7,6 +7,7 @@ namespace App\Controller\Api;
 use App\Dto\RegisterUserDto;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Notification\EmailServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -27,6 +28,7 @@ final readonly class RegistrationController
         private UserRepository $userRepository,
         private ValidatorInterface $validator,
         private RateLimiterFactory $anonymousReportLimiter,
+        private EmailServiceInterface $emailService,
         private ?LoggerInterface $logger = null,
     ) {
     }
@@ -78,6 +80,8 @@ final readonly class RegistrationController
 
         $this->entityManager->persist($user);
         $this->entityManager->flush();
+
+        $this->emailService->sendRegistrationConfirmation($user->getEmail(), $user->getId()->toRfc4122());
 
         $this->logger?->info('RegistrationController: user registered', [
             'userId' => $user->getId()->toRfc4122(),

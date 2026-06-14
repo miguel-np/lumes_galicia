@@ -9,6 +9,7 @@ use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Message\Command\ScoreReportCommand;
 use App\Service\Anonymization\AnonymizationServiceInterface;
+use App\Service\Geocoding\GeocodingServiceInterface;
 use App\Service\Reputation\ReputationService;
 use App\Service\Storage\S3StorageServiceInterface;
 use App\Service\Validation\ExifValidationService;
@@ -44,6 +45,7 @@ class CitizenReportController
         private readonly RateLimiterFactory $authenticatedReportLimiter,
         private readonly S3StorageServiceInterface $storageService,
         private readonly AnonymizationServiceInterface $anonymizationService,
+        private readonly GeocodingServiceInterface $geocodingService,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -221,6 +223,11 @@ class CitizenReportController
             throw new NotFoundHttpException('Report not found');
         }
 
+        $geo = $this->geocodingService->resolve(
+            $report->getReportedLatitude(),
+            $report->getReportedLongitude()
+        );
+
         return new JsonResponse([
             'id'       => $report->getId()->toRfc4122(),
             'status'   => $report->getValidationStatus()->value,
@@ -231,6 +238,8 @@ class CitizenReportController
                 'combined'  => $report->getCombinedScore(),
             ],
             'ai_labels'  => $report->getAiLabels(),
+            'municipality' => $geo['municipality'],
+            'province'     => $geo['province'],
             'created_at' => $report->getCreatedAt()->format('c'),
             'updated_at' => $report->getUpdatedAt()->format('c'),
         ]);

@@ -7,6 +7,7 @@ namespace App\Controller\Api;
 use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
+use App\Service\Geocoding\GeocodingServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -50,6 +51,7 @@ final readonly class PublicIncidentController
 
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private GeocodingServiceInterface $geocodingService,
     ) {
     }
 
@@ -109,8 +111,14 @@ final readonly class PublicIncidentController
         /** @var CitizenReport[] $reports */
         $reports = $qb->getQuery()->getResult();
 
-        $items = array_map(static function (CitizenReport $report): array {
-            return [
+        $items = [];
+        foreach ($reports as $report) {
+            $geo = $this->geocodingService->resolve(
+                $report->getReportedLatitude(),
+                $report->getReportedLongitude()
+            );
+
+            $items[] = [
                 'id'                => $report->getId()->toRfc4122(),
                 'latitude'          => $report->getReportedLatitude(),
                 'longitude'         => $report->getReportedLongitude(),
@@ -119,14 +127,14 @@ final readonly class PublicIncidentController
                 'description'       => $report->getReportDescription() ?? '',
                 'photoUrl'          => $report->getPublishedPhotoUrl() ?? $report->getPhotoUrl(),
                 'thumbnailUrl'      => null,
-                'municipality'      => '',
-                'province'          => '',
+                'municipality'      => $geo['municipality'],
+                'province'          => $geo['province'],
                 'createdAt'         => $report->getCreatedAt()->format('c'),
                 'updatedAt'         => $report->getUpdatedAt()->format('c'),
                 'addressDescription' => null,
                 'reporterName'      => null,
             ];
-        }, $reports);
+        }
 
         return new JsonResponse([
             'items'      => $items,

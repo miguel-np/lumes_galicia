@@ -35,6 +35,8 @@
         "symfony/serializer": "^7.0",
         "symfony/uid": "^7.0",
         "symfony/validator": "^7.0",
+        "symfony/twig-bundle": "^7.0",
+        "symfony/mailer": "^7.0",
         "symfony/yaml": "^7.0",
         "sentry/sentry-symfony": "^5.0",
         "aws/aws-sdk-php": "^3.300",

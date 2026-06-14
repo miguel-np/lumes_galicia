@@ -1,0 +1,23 @@
+{% extends 'emails/base.html.twig' %}
+
+{% block title %}Actualización do reporte — Lume Galicia{% endblock %}
+
+{% block body %}
+    <h2 style="color:#4ade80;font-size:20px;margin:0 0 16px 0">O teu reporte foi {{ status == 'validated' ? 'verificado' : 'rexeitado' }}</h2>
+
+    <p>O reporte co ID <code style="background:#334155;padding:2px 6px;border-radius:4px">{{ reportId }}</code> foi <strong>{{ status == 'validated' ? 'aprobado e publicado' : 'rexeitado' }}</strong>.</p>
+
+    {% if notes is not empty %}
+        <div style="background:#1e293b;border-left:4px solid {{ status == 'validated' ? '#22c55e' : '#ef4444' }};padding:12px 16px;margin:16px 0;border-radius:4px">
+            <p style="color:#cbd5e1;margin:0;font-size:14px">{{ notes }}</p>
+        </div>
+    {% endif %}
+
+    <p style="margin-top:24px">
+        {% if status == 'validated' %}
+            O teu reporte xa é visible no mapa público. Grazas por contribuír á prevención de incendios.
+        {% else %}
+            Se cres que foi un erro, podes enviar un novo reporte con máis información.
+        {% endif %}
+    </p>
+{% endblock %}

@@ -18,6 +18,12 @@ services:
     App\Service\FirmsService:
         arguments:
             $firmsApiKey: '%env(default::NASA_FIRMS_API_KEY)%'
+    App\Service\MeteoGaliciaService:
+        arguments:
+            $meteoGaliciaApiKey: '%env(default::METEOGALICIA_API_KEY)%'
+
+    App\Service\MeteoGaliciaServiceInterface: '@App\Service\MeteoGaliciaService'
+
     App\Service\CircuitBreakerService:
         arguments:
             $failureThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'
@@ -51,6 +57,8 @@ services:
             $awsRekognitionRegion: '%env(default:AWS_REKOGNITION_REGION)%'
 
     App\Service\Anonymization\AnonymizationServiceInterface: '@App\Service\Anonymization\AnonymizationService'
+    App\Service\Geocoding\GeocodingServiceInterface: '@App\Service\Geocoding\GeocodingService'
+    App\Service\Notification\EmailServiceInterface: '@App\Service\Notification\EmailService'
 
     App\Controller\Api\HealthController:
         arguments:
