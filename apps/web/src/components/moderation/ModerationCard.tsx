@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { type ModerationItem } from "@/lib/api";
+import type { ModerationItem } from "@/lib/adapters";
 import SeverityBadge from "../ui/SeverityBadge";
 import Button from "../ui/Button";
 import ValidationDetails from "./ValidationDetails";

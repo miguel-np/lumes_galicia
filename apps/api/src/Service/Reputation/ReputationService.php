@@ -11,7 +11,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
-class ReputationService
+class ReputationService implements ReputationServiceInterface
 {
     private const float DEFAULT_SCORE                 = 1.0;
     private const float PRIOR_WEIGHT                  = 2.0;

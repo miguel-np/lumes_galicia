@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Dto;
+
+use Symfony\Component\Validator\Constraints as Assert;
+
+final readonly class ReviewDto
+{
+    public function __construct(
+        #[Assert\NotBlank(message: 'La acción es obligatoria')]
+        #[Assert\Choice(
+            choices: ['approve', 'reject'],
+            message: 'La acción debe ser "approve" o "reject"',
+        )]
+        public string $action,
+
+        #[Assert\Type(type: 'string', message: 'Las notas deben ser un texto')]
+        public ?string $notes = null,
+    ) {
+    }
+
+    public function isReject(): bool
+    {
+        return $this->action === 'reject';
+    }
+
+    public function hasNotes(): bool
+    {
+        return $this->notes !== null && trim($this->notes) !== '';
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public static function fromRequest(array $data): self
+    {
+        return new self(
+            action: (string) ($data['action'] ?? ''),
+            notes: isset($data['notes']) ? (string) $data['notes'] : null,
+        );
+    }
+}

@@ -10,8 +10,10 @@ import Button from "@/components/ui/Button";
 import SeverityBadge from "@/components/ui/SeverityBadge";
 import Modal from "@/components/ui/Modal";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { SkeletonList } from "@/components/Skeleton";
 import { useFireReports } from "@/hooks/useFireReports";
-import { api, type FireReport } from "@/lib/api";
+import { api } from "@/lib/api";
+import type { FireReport } from "@/lib/adapters";
 
 const FireMap = dynamic(() => import("@/components/map/FireMap"), {
   ssr: false,
@@ -277,9 +279,7 @@ export default function MapPage() {
                   Reportes ({reports.length})
                 </h3>
                 {loading && reports.length === 0 ? (
-                  <div className="flex justify-center py-8">
-                    <LoadingSpinner />
-                  </div>
+                  <SkeletonList count={5} />
                 ) : error ? (
                   <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
                     {error}

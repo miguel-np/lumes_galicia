@@ -30,3 +30,12 @@ framework:
                 default_middleware: true
                 middleware:
                     - 'App\Message\Middleware\AuditMiddleware'
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                scoring_high_priority: 'sync://'
+                scoring_standard: 'sync://'
+                post_publication_watcher: 'sync://'
+                failed: 'sync://'

@@ -12,7 +12,7 @@ use function in_array;
 use function is_string;
 use function sprintf;
 
-class ExifValidationService
+class ExifValidationService implements ExifValidationServiceInterface
 {
     private const float GPS_TOLERANCE_KM  = 1.0;
     private const int MAX_IMAGE_AGE_HOURS = 168;

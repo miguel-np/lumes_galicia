@@ -1,6 +1,6 @@
 "use client";
 
-import { type ValidationResults } from "@/lib/api";
+import type { ValidationResults } from "@/lib/adapters";
 
 interface ValidationDetailsProps {
   results: ValidationResults;

@@ -9,7 +9,7 @@ use Psr\Log\LoggerInterface;
 
 use function count;
 
-class CircuitBreakerService
+class CircuitBreakerService implements CircuitBreakerInterface
 {
     private array $failureTimestamps     = [];
     private bool $isOpen                 = false;

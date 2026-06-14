@@ -20,3 +20,14 @@ services:
             $failureThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'
             $windowSeconds: '%env(int:CIRCUIT_BREAKER_WINDOW)%'
             $cooldownSeconds: '%env(int:CIRCUIT_BREAKER_COOLDOWN)%'
+    App\Service\CircuitBreakerInterface: '@App\Service\CircuitBreakerService'
+    App\Service\Reputation\ReputationServiceInterface: '@App\Service\Reputation\ReputationService'
+    App\Service\Scoring\ImageScoringServiceInterface: '@App\Service\Scoring\ImageScoringService'
+    App\Service\Validation\ExifValidationServiceInterface: '@App\Service\Validation\ExifValidationService'
+    App\Service\Validation\PerceptualHashServiceInterface: '@App\Service\Validation\PerceptualHashService'
+    App\Service\Validation\ResolutionValidationServiceInterface: '@App\Service\Validation\ResolutionValidationService'
+    App\Monolog\RequestIdProcessor:
+        arguments:
+            $requestStack: '@request_stack'
+        tags:
+            - { name: monolog.processor }

@@ -1,3 +1,23 @@
+import type {
+  FireReport,
+  FireReportPaginated,
+  FireReportFilters,
+  ModerationItem,
+  MunicipalityRisk,
+  SubmitReportPayload,
+  SubmitReportResponse,
+} from "./adapters";
+
+export type {
+  FireReport,
+  FireReportPaginated,
+  FireReportFilters,
+  ModerationItem,
+  MunicipalityRisk,
+  SubmitReportPayload,
+  SubmitReportResponse,
+};
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
 export class ApiError extends Error {
@@ -87,114 +107,6 @@ async function fetchApi<T>(
   }
 
   throw new ApiError("Max retries exceeded", 0);
-}
-
-export interface FireReport {
-  id: string;
-  latitude: number;
-  longitude: number;
-  severity: "bajo" | "moderado" | "alto" | "extremo" | "critico";
-  status: "pendiente" | "verificado" | "rechazado" | "atendido";
-  description: string;
-  photoUrl: string | null;
-  thumbnailUrl: string | null;
-  reporterName: string | null;
-  createdAt: string;
-  updatedAt: string;
-  municipality: string;
-  province: string;
-  addressDescription: string | null;
-}
-
-export interface FireReportPaginated {
-  items: FireReport[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
-export interface FireReportFilters {
-  page?: number;
-  limit?: number;
-  severity?: string;
-  status?: string;
-  municipality?: string;
-  province?: string;
-  startDate?: string;
-  endDate?: string;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
-}
-
-export interface ModerationItem {
-  id: string;
-  reportId: string;
-  photoUrl: string;
-  thumbnailUrl: string;
-  status: "pendiente" | "en_revision" | "aprobado" | "rechazado";
-  validationResults: ValidationResults;
-  report: FireReport;
-  moderatorId: string | null;
-  reviewedAt: string | null;
-  notes: string | null;
-  createdAt: string;
-}
-
-export interface ValidationResults {
-  exifAnalysis: ExifAnalysis | null;
-  perceptualHash: PerceptualHashResult | null;
-  aiScores: AiScore[];
-  overallScore: number;
-}
-
-export interface ExifAnalysis {
-  hasExif: boolean;
-  isEdited: boolean;
-  deviceInfo: string | null;
-  dateTaken: string | null;
-  anomalies: string[];
-  score: number;
-}
-
-export interface PerceptualHashResult {
-  isDuplicate: boolean;
-  similarImageIds: string[];
-  hashDistance: number | null;
-  score: number;
-}
-
-export interface AiScore {
-  service: string;
-  label: string;
-  confidence: number;
-  details: Record<string, unknown>;
-}
-
-export interface MunicipalityRisk {
-  municipalityId: string;
-  name: string;
-  province: string;
-  riskLevel: "bajo" | "moderado" | "alto" | "extremo" | "critico";
-  activeFires: number;
-  fireDensity: number;
-  coordinates: [number, number][];
-}
-
-export interface SubmitReportPayload {
-  latitude: number;
-  longitude: number;
-  description: string;
-  photo: File;
-  reporterName?: string;
-  reporterEmail?: string;
-  reporterPhone?: string;
-}
-
-export interface SubmitReportResponse {
-  id: string;
-  status: string;
-  message: string;
 }
 
 export const api = {

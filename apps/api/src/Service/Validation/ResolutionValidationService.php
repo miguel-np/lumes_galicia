@@ -9,7 +9,7 @@ use Psr\Log\LoggerInterface;
 use function sprintf;
 use function strlen;
 
-readonly class ResolutionValidationService
+readonly class ResolutionValidationService implements ResolutionValidationServiceInterface
 {
     public function __construct(
         private int $minWidth = 640,

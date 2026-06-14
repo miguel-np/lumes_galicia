@@ -1,0 +1,968 @@
+openapi: "3.0.3"
+info:
+  title: "Lume Galicia API"
+  version: "1.0.0"
+  description: >
+    API REST de Lume Galicia, una plataforma de código abierto para la
+    monitorización de incendios forestales y la notificación ciudadana en
+    Galicia. Permite enviar avistamientos con fotos geolocalizadas, consultar
+    el estado de las notificaciones y gestionar la cola de moderación.
+servers:
+  - url: "http://localhost:8080/api"
+    description: "Entorno de desarrollo local"
+  - url: "https://staging.lumesgalicia.gal/api"
+    description: "Entorno de preproducción"
+
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: "Verificación de salud del sistema"
+      description: >
+        Comprueba el estado de todos los servicios externos de los que depende
+        la API. Devuelve 200 si todos están sanos, o 503 si algún servicio está
+        caído.
+      operationId: healthCheck
+      tags:
+        - Sistema
+      security: []
+      responses:
+        "200":
+          description: "Todos los servicios funcionan correctamente"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: "Uno o más servicios están degradados o no disponibles"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /auth/login:
+    post:
+      summary: "Iniciar sesión"
+      description: >
+        Autentica a un usuario con email y contraseña y devuelve un token JWT
+        de acceso y un token de refresco.
+      operationId: login
+      tags:
+        - Autenticación
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: "Autenticación exitosa"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: "Credenciales inválidas"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Invalid credentials"
+                code: 401
+
+  /auth/refresh:
+    post:
+      summary: "Refrescar token JWT"
+      description: >
+        Intercambia un token de refresco válido por un nuevo par de tokens
+        JWT (acceso y refresco).
+      operationId: refreshToken
+      tags:
+        - Autenticación
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refresh_token
+              properties:
+                refresh_token:
+                  type: string
+                  description: "Token de refresco obtenido en el inicio de sesión"
+              example:
+                refresh_token: "eyJhbGciOiJIUzI1NiIs..."
+      responses:
+        "200":
+          description: "Token renovado exitosamente"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: "Token de refresco inválido o expirado"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /reports:
+    post:
+      summary: "Enviar una notificación ciudadana de incendio"
+      description: >
+        Permite a la ciudadanía enviar un avistamiento de incendio forestal con
+        ubicación, foto y metadatos EXIF opcionales. No requiere autenticación.
+        Está sujeto a limitación por IP.
+      operationId: submitReport
+      tags:
+        - Notificaciones
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportRequest"
+      responses:
+        "201":
+          description: "Notificación creada exitosamente"
+          headers:
+            X-RateLimit-RetryAfter:
+              schema:
+                type: integer
+              description: "Timestamp UNIX del momento en que se levanta la restricción"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+        "400":
+          description: "Error de validación (campos obligatorios ausentes o con formato inválido)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "422":
+          description: "La imagen no cumple los requisitos de calidad (resolución insuficiente, etc.)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Image does not meet quality requirements"
+                details:
+                  - "La resolución mínima es 640x480 píxeles"
+        "429":
+          description: "Demasiadas notificaciones desde esta IP"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: "Timestamp UNIX para reintentar"
+            X-RateLimit-RetryAfter:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Too many reports"
+                retry_after: 1718371200
+
+  /reports/{id}/status:
+    get:
+      summary: "Consultar el estado de una notificación"
+      description: >
+        Devuelve el estado actual de una notificación ciudadana, incluyendo las
+        puntuaciones técnicas, de IA y combinada, y las etiquetas generadas por
+        la IA.
+      operationId: getReportStatus
+      tags:
+        - Notificaciones
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: "Identificador UUID v7 de la notificación"
+          example: "018f9c2e-8a7b-7f3d-9e1a-4b6c8d0e2f3a"
+      responses:
+        "200":
+          description: "Detalles de la notificación"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportStatusResponse"
+        "404":
+          description: "Notificación no encontrada"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Report not found"
+
+  /moderator/queue:
+    get:
+      summary: "Listar la cola de moderación"
+      description: >
+        Devuelve los elementos de la cola de moderación ordenados por prioridad.
+        Requiere rol `ROLE_MODERATOR`.
+      operationId: listModerationQueue
+      tags:
+        - Moderación
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - in_review
+            default: pending
+          description: >
+            Filtro por estado de moderación. `pending` devuelve los elementos
+            pendientes de revisión. `in_review` devuelve los asignados al
+            moderador autenticado.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: "Número máximo de elementos a devolver (máximo 100)"
+      responses:
+        "200":
+          description: "Lista de elementos en la cola de moderación"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationQueueResponse"
+        "401":
+          description: "No autenticado o token inválido"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Authentication required"
+
+  /moderator/queue/{id}:
+    get:
+      summary: "Obtener detalle de un elemento de la cola de moderación"
+      description: >
+        Devuelve la información completa de un elemento de la cola, incluyendo
+        los datos EXIF, puntuaciones de IA y notas de revisión. Requiere rol
+        `ROLE_MODERATOR`.
+      operationId: getModerationQueueItem
+      tags:
+        - Moderación
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: "Identificador UUID v7 del elemento de la cola"
+          example: "018f9c2e-9b3c-7a1e-8f4d-2c6a0e1b5d9f"
+      responses:
+        "200":
+          description: "Detalle completo del elemento de moderación"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationQueueDetail"
+        "401":
+          description: "No autenticado o token inválido"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Elemento no encontrado"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Queue item not found"
+
+  /moderator/queue/{id}/review:
+    post:
+      summary: "Aprobar o rechazar una notificación"
+      description: >
+        Permite a un moderador aprobar o rechazar una notificación de la cola.
+        En caso de rechazo es obligatorio incluir notas explicativas. Requiere
+        rol `ROLE_MODERATOR`. Sujeto a limitación por usuario.
+      operationId: reviewModerationItem
+      tags:
+        - Moderación
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: "Identificador UUID v7 del elemento de la cola"
+          example: "018f9c2e-9b3c-7a1e-8f4d-2c6a0e1b5d9f"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
+      responses:
+        "200":
+          description: "Revisión procesada correctamente"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewResponse"
+        "400":
+          description: "Acción inválida o falta de notas en el rechazo"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalidAction:
+                  value:
+                    error: 'Action must be "approve" or "reject"'
+                missingNotes:
+                  value:
+                    error: "Notes are required when rejecting"
+        "401":
+          description: "No autenticado o token inválido"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Elemento no encontrado"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Demasiadas acciones de moderación"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Too many moderation actions"
+                retry_after: 1718371200
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Token JWT obtenido mediante el endpoint de login. Incluir en la
+        cabecera `Authorization: Bearer <token>`.
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: "Descripción del error"
+        code:
+          type: integer
+          description: "Código HTTP de la respuesta"
+
+    ValidationError:
+      type: object
+      required:
+        - error
+        - violations
+      properties:
+        error:
+          type: string
+          description: "Descripción del error de validación"
+          example: "Validation failed"
+        violations:
+          type: array
+          items:
+            type: object
+            properties:
+              property:
+                type: string
+                description: "Ruta de la propiedad que falló la validación"
+              message:
+                type: string
+                description: "Mensaje descriptivo del error"
+          example:
+            - property: "latitude"
+              message: "La latitud es obligatoria"
+            - property: "severity"
+              message: "La severidad debe ser: low, medium, high o critical"
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - services
+      properties:
+        status:
+          type: string
+          enum:
+            - healthy
+            - degraded
+          description: >
+            `healthy` si todos los servicios responden correctamente.
+            `degraded` si algún servicio presenta problemas.
+        timestamp:
+          type: string
+          format: date-time
+          description: "Marca de tiempo ISO 8601 de la comprobación"
+        services:
+          type: object
+          required:
+            - database
+            - redis
+            - google_vision
+            - aws_rekognition
+            - hive_moderation
+          properties:
+            database:
+              $ref: "#/components/schemas/ServiceHealth"
+            redis:
+              $ref: "#/components/schemas/ServiceHealth"
+            google_vision:
+              $ref: "#/components/schemas/ServiceHealth"
+            aws_rekognition:
+              $ref: "#/components/schemas/ServiceHealth"
+            hive_moderation:
+              $ref: "#/components/schemas/ServiceHealth"
+      example:
+        status: "healthy"
+        timestamp: "2025-06-14T12:00:00+02:00"
+        services:
+          database:
+            status: "healthy"
+          redis:
+            status: "healthy"
+          google_vision:
+            status: "healthy"
+          aws_rekognition:
+            status: "healthy"
+          hive_moderation:
+            status: "healthy"
+
+    ServiceHealth:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - healthy
+            - degraded
+            - unhealthy
+          description: "Estado del servicio"
+        message:
+          type: string
+          description: "Mensaje adicional en caso de error o degradación"
+          example: "HTTP 503"
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: "Correo electrónico del usuario"
+          example: "usuario@example.com"
+        password:
+          type: string
+          format: password
+          description: "Contraseña del usuario"
+          example: "••••••••"
+
+    AuthResponse:
+      type: object
+      required:
+        - token
+        - refresh_token
+      properties:
+        token:
+          type: string
+          description: "Token JWT de acceso (válido durante 15 minutos)"
+          example: "eyJhbGciOiJSUzI1NiIs..."
+        refresh_token:
+          type: string
+          description: "Token de refresco para renovar la sesión sin volver a autenticarse"
+          example: "eyJhbGciOiJSUzI1NiIs..."
+
+    CreateReportRequest:
+      type: object
+      required:
+        - latitude
+        - longitude
+        - phone_hash
+      properties:
+        latitude:
+          type: number
+          format: double
+          description: "Latitud de la ubicación del incendio (WGS84)"
+          example: 42.8782
+        longitude:
+          type: number
+          format: double
+          description: "Longitud de la ubicación del incendio (WGS84)"
+          example: -8.5448
+        phone_hash:
+          type: string
+          description: "Hash SHA-256 del número de teléfono del notificante (anonimizado)"
+          example: "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"
+        severity:
+          $ref: "#/components/schemas/SeverityLevel"
+        description:
+          type: string
+          description: "Descripción textual del avistamiento"
+          maxLength: 2000
+          example: "Columna de humo visible desde la carretera N-550, dirección sur"
+        photo_url:
+          type: string
+          format: uri
+          description: "URL de la foto del avistamiento (debe ser accesible públicamente para su procesado)"
+          example: "https://storage.example.com/photos/incendio-123.jpg"
+        exif_data:
+          type: object
+          description: >
+            Metadatos EXIF de la foto (latitud, longitud, timestamp, modelo de
+            dispositivo). Se usan para verificación cruzada con la ubicación
+            declarada.
+          additionalProperties: true
+          example:
+            GPSLatitude: 42.8785
+            GPSLongitude: -8.5450
+            DateTimeOriginal: "2025-06-14 10:23:45"
+            Make: "Apple"
+            Model: "iPhone 15"
+
+    ReportResponse:
+      type: object
+      required:
+        - id
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Identificador UUID v7 de la notificación creada"
+          example: "018f9c2e-8a7b-7f3d-9e1a-4b6c8d0e2f3a"
+        status:
+          $ref: "#/components/schemas/ValidationStatus"
+        created_at:
+          type: string
+          format: date-time
+          description: "Fecha y hora de creación en formato ISO 8601"
+          example: "2025-06-14T10:25:00+02:00"
+
+    ReportStatusResponse:
+      type: object
+      required:
+        - id
+        - status
+        - severity
+        - scores
+        - ai_labels
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Identificador UUID v7 de la notificación"
+        status:
+          $ref: "#/components/schemas/ValidationStatus"
+        severity:
+          $ref: "#/components/schemas/SeverityLevel"
+        scores:
+          type: object
+          required:
+            - technical
+            - ai
+            - combined
+          properties:
+            technical:
+              type: number
+              format: float
+              nullable: true
+              description: "Puntuación técnica basada en coherencia de metadatos EXIF (0.0–1.0)"
+              example: 0.85
+            ai:
+              type: number
+              format: float
+              nullable: true
+              description: "Puntuación de inteligencia artificial basada en análisis de imagen (0.0–1.0)"
+              example: 0.92
+            combined:
+              type: number
+              format: float
+              nullable: true
+              description: "Puntuación combinada final (0.0–1.0)"
+              example: 0.89
+        ai_labels:
+          type: array
+          nullable: true
+          description: "Etiquetas generadas por los servicios de IA (Google Vision, AWS Rekognition, Hive)"
+          items:
+            type: string
+          example:
+            - "smoke"
+            - "forest"
+            - "wildfire"
+            - "outdoor"
+        created_at:
+          type: string
+          format: date-time
+          description: "Fecha de creación en formato ISO 8601"
+        updated_at:
+          type: string
+          format: date-time
+          description: "Fecha de la última actualización en formato ISO 8601"
+
+    ModerationQueueResponse:
+      type: object
+      required:
+        - items
+        - counts
+        - total
+      properties:
+        items:
+          type: array
+          description: "Elementos de la cola de moderación"
+          items:
+            $ref: "#/components/schemas/ModerationQueueItem"
+        counts:
+          type: object
+          description: "Totales por estado de moderación"
+          properties:
+            pending:
+              type: integer
+              description: "Número de elementos pendientes"
+              example: 42
+            in_review:
+              type: integer
+              description: "Número de elementos en revisión"
+              example: 8
+            approved:
+              type: integer
+              description: "Número de elementos aprobados"
+              example: 156
+            rejected:
+              type: integer
+              description: "Número de elementos rechazados"
+              example: 23
+        total:
+          type: integer
+          description: "Número total de elementos devueltos en esta página"
+          example: 20
+
+    ModerationQueueItem:
+      type: object
+      required:
+        - id
+        - report_id
+        - status
+        - priority
+        - severity
+        - latitude
+        - longitude
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Identificador UUID v7 del elemento en la cola"
+        report_id:
+          type: string
+          format: uuid
+          description: "Identificador UUID v7 de la notificación asociada"
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
+        priority:
+          type: integer
+          description: "Prioridad del elemento en la cola (mayor = más urgente)"
+          example: 3
+        severity:
+          $ref: "#/components/schemas/SeverityLevel"
+        photo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: "URL de la foto asociada a la notificación"
+        description:
+          type: string
+          nullable: true
+          description: "Descripción textual del avistamiento"
+        latitude:
+          type: number
+          format: double
+          description: "Latitud reportada (WGS84)"
+        longitude:
+          type: number
+          format: double
+          description: "Longitud reportada (WGS84)"
+        ai_score:
+          type: number
+          format: float
+          nullable: true
+          description: "Puntuación de IA asignada a la notificación"
+        technical_score:
+          type: number
+          format: float
+          nullable: true
+          description: "Puntuación técnica asignada a la notificación"
+        assigned_to:
+          type: string
+          format: email
+          nullable: true
+          description: "Correo del moderador asignado (si lo hay)"
+        created_at:
+          type: string
+          format: date-time
+          description: "Fecha de creación en formato ISO 8601"
+
+    ModerationQueueDetail:
+      type: object
+      required:
+        - id
+        - report_id
+        - status
+        - priority
+        - report
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Identificador UUID v7 del elemento en la cola"
+        report_id:
+          type: string
+          format: uuid
+          description: "Identificador UUID v7 de la notificación asociada"
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
+        priority:
+          type: integer
+          description: "Prioridad del elemento en la cola"
+        report:
+          type: object
+          required:
+            - severity
+            - latitude
+            - longitude
+          properties:
+            severity:
+              $ref: "#/components/schemas/SeverityLevel"
+            photo_url:
+              type: string
+              format: uri
+              nullable: true
+              description: "URL de la foto asociada"
+            description:
+              type: string
+              nullable: true
+              description: "Descripción textual del avistamiento"
+            latitude:
+              type: number
+              format: double
+              description: "Latitud reportada (WGS84)"
+            longitude:
+              type: number
+              format: double
+              description: "Longitud reportada (WGS84)"
+            exif_latitude:
+              type: number
+              format: double
+              nullable: true
+              description: "Latitud extraída de los metadatos EXIF"
+            exif_longitude:
+              type: number
+              format: double
+              nullable: true
+              description: "Longitud extraída de los metadatos EXIF"
+            exif_timestamp:
+              type: string
+              format: date-time
+              nullable: true
+              description: "Fecha y hora extraídas de los metadatos EXIF"
+            device_info:
+              type: string
+              nullable: true
+              description: "Información del dispositivo que tomó la foto"
+              example: "Apple iPhone 15"
+            ai_score:
+              type: number
+              format: float
+              nullable: true
+              description: "Puntuación de IA"
+            technical_score:
+              type: number
+              format: float
+              nullable: true
+              description: "Puntuación técnica basada en EXIF"
+            ai_labels:
+              type: array
+              nullable: true
+              description: "Etiquetas generadas por los servicios de IA"
+              items:
+                type: string
+        review_notes:
+          type: string
+          nullable: true
+          description: "Notas de revisión del moderador"
+        assigned_to:
+          type: string
+          format: email
+          nullable: true
+          description: "Correo del moderador asignado"
+        created_at:
+          type: string
+          format: date-time
+          description: "Fecha de creación en formato ISO 8601"
+        updated_at:
+          type: string
+          format: date-time
+          description: "Fecha de última actualización en formato ISO 8601"
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Fecha de revisión en formato ISO 8601"
+
+    ReviewRequest:
+      type: object
+      required:
+        - action
+      properties:
+        action:
+          type: string
+          enum:
+            - approve
+            - reject
+          description: >
+            Acción a realizar: `approve` para validar y publicar la notificación,
+            `reject` para rechazarla.
+        notes:
+          type: string
+          description: >
+            Notas explicativas de la decisión. Obligatorio si la acción es `reject`.
+          example: "La foto no muestra indicios de incendio forestal"
+
+    ReviewResponse:
+      type: object
+      required:
+        - id
+        - report_id
+        - status
+        - action
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Identificador del elemento de moderación"
+        report_id:
+          type: string
+          format: uuid
+          description: "Identificador de la notificación asociada"
+        status:
+          $ref: "#/components/schemas/ModerationStatus"
+        action:
+          type: string
+          enum:
+            - approve
+            - reject
+          description: "Acción ejecutada"
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: "Fecha y hora de la revisión en formato ISO 8601"
+
+    SeverityLevel:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+        - critical
+      description: "Nivel de severidad del incendio reportado"
+      example: "medium"
+
+    ValidationStatus:
+      type: string
+      enum:
+        - pending
+        - validated
+        - rejected
+      description: >
+        Estado de validación de la notificación: `pending` (pendiente de
+        revisión), `validated` (aprobada por moderación), `rejected` (rechazada
+        por moderación).
+
+    ModerationStatus:
+      type: string
+      enum:
+        - pending
+        - in_review
+        - approved
+        - rejected
+      description: >
+        Estado de moderación: `pending` (pendiente de asignación),
+        `in_review` (asignada a un moderador), `approved` (aprobada),
+        `rejected` (rechazada).
+
+    RefreshRequest:
+      type: object
+      required:
+        - refresh_token
+      properties:
+        refresh_token:
+          type: string
+          description: "Token de refresco obtenido en el inicio de sesión"
+
+tags:
+  - name: Sistema
+    description: "Endpoints de monitorización y salud del sistema"
+  - name: Autenticación
+    description: "Inicio de sesión y gestión de tokens JWT"
+  - name: Notificaciones
+    description: "Envío y consulta de notificaciones ciudadanas de incendios"
+  - name: Moderación
+    description: "Gestión de la cola de moderación (requiere rol MODERATOR)"

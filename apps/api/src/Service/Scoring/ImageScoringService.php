@@ -14,7 +14,7 @@ use function count;
 use function in_array;
 use function sprintf;
 
-class ImageScoringService
+class ImageScoringService implements ImageScoringServiceInterface
 {
     private HttpClientInterface $httpClient;
 

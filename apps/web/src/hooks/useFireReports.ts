@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { api, type FireReport } from "@/lib/api";
+import { api } from "@/lib/api";
+import type { FireReport } from "@/lib/adapters";
 
 interface UseFireReportsOptions {
   page?: number;

@@ -89,13 +89,13 @@ build:
 # ── Shell Access ─────────────────────────────────────────────────────
 
 shell-api:
-	docker compose exec php sh
+	docker compose exec api sh
 
 shell-db:
-	docker compose exec database psql -U lume -d lume_galicia
+	docker compose exec postgres psql -U lume -d lume_galicia
 
 shell-web:
-	docker compose exec node sh
+	docker compose exec web sh
 
 # ── Cache ────────────────────────────────────────────────────────────
 
@@ -105,7 +105,7 @@ cache-clear:
 # ── Queue ────────────────────────────────────────────────────────────
 
 queue-consume:
-	php apps/api/bin/console messenger:consume async -vv
+	php apps/api/bin/console messenger:consume scoring_standard scoring_high_priority -vv
 
 # ── Clean ────────────────────────────────────────────────────────────
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { api, type ModerationItem } from "@/lib/api";
+import { api } from "@/lib/api";
+import type { ModerationItem } from "@/lib/adapters";
 
 interface UseModerationQueueOptions {
   status?: string;

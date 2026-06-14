@@ -14,7 +14,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { createFireIcon } from "./FireMarker";
 import SeverityBadge from "../ui/SeverityBadge";
-import { api, type FireReport, type MunicipalityRisk } from "@/lib/api";
+import { api } from "@/lib/api";
+import type { FireReport, MunicipalityRisk } from "@/lib/adapters";
 import type { FeatureCollection, Geometry } from "geojson";
 
 interface FireMapProps {

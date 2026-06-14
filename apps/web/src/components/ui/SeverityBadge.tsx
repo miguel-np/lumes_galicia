@@ -1,13 +1,13 @@
-type SeverityLevel = "bajo" | "moderado" | "alto" | "extremo" | "critico";
+import type { FrontendSeverity } from "@/lib/adapters";
 
 interface SeverityBadgeProps {
-  severity: SeverityLevel;
+  severity: FrontendSeverity;
   size?: "sm" | "md" | "lg";
   showLabel?: boolean;
 }
 
 const config: Record<
-  SeverityLevel,
+  FrontendSeverity,
   { bg: string; text: string; border: string; dot: string; label: string }
 > = {
   bajo: {

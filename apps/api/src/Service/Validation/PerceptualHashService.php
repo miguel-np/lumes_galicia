@@ -10,7 +10,7 @@ use function count;
 use function ord;
 use function strlen;
 
-class PerceptualHashService
+class PerceptualHashService implements PerceptualHashServiceInterface
 {
     private const int HASH_SIZE = 16;
 

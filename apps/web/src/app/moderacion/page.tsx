@@ -9,6 +9,7 @@ import Modal from "@/components/ui/Modal";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import ModerationCard from "@/components/moderation/ModerationCard";
 import ValidationDetails from "@/components/moderation/ValidationDetails";
+import { SkeletonList } from "@/components/Skeleton";
 import { useModerationQueue } from "@/hooks/useModerationQueue";
 
 export default function ModeracionPage() {
@@ -211,12 +212,7 @@ export default function ModeracionPage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-center">
-              <LoadingSpinner size="lg" className="mb-4" />
-              <p className="text-sm text-gray-500">Cargando cola de moderación...</p>
-            </div>
-          </div>
+          <SkeletonList count={3} />
         ) : error ? (
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-center">
             <p className="text-sm text-red-400">Erro: {error}</p>
