@@ -29,6 +29,29 @@ services:
     App\Service\Validation\ExifValidationServiceInterface: '@App\Service\Validation\ExifValidationService'
     App\Service\Validation\PerceptualHashServiceInterface: '@App\Service\Validation\PerceptualHashService'
     App\Service\Validation\ResolutionValidationServiceInterface: '@App\Service\Validation\ResolutionValidationService'
+    Aws\S3\S3Client:
+        arguments:
+            $args:
+                version: 'latest'
+                region: '%env(S3_REGION)%'
+                endpoint: '%env(S3_ENDPOINT)%'
+                credentials:
+                    key: '%env(S3_ACCESS_KEY)%'
+                    secret: '%env(S3_SECRET_KEY)%'
+
+    App\Service\Storage\S3StorageService:
+        arguments:
+            $privateStorage: '@private.storage'
+            $publicStorage: '@public.storage'
+
+    App\Service\Storage\S3StorageServiceInterface: '@App\Service\Storage\S3StorageService'
+
+    App\Service\Anonymization\AnonymizationService:
+        arguments:
+            $awsRekognitionRegion: '%env(default:AWS_REKOGNITION_REGION)%'
+
+    App\Service\Anonymization\AnonymizationServiceInterface: '@App\Service\Anonymization\AnonymizationService'
+
     App\Monolog\RequestIdProcessor:
         arguments:
             $requestStack: '@request_stack'

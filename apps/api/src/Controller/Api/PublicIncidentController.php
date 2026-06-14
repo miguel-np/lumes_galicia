@@ -10,7 +10,6 @@ use App\Entity\Enum\ValidationStatus;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Routing\Annotation\Route;
 
 final readonly class PublicIncidentController
 {
@@ -48,7 +47,6 @@ final readonly class PublicIncidentController
     ) {
     }
 
-    #[Route('/api/reports', methods: ['GET'])]
     public function list(Request $request): JsonResponse
     {
         $page       = max(1, (int) $request->query->get('page', '1'));

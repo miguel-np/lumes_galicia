@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Dto\ReviewDto;
 use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
@@ -18,12 +19,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
-use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 use function count;
-use function in_array;
 use function is_array;
 
 class ModerationController
@@ -32,12 +32,12 @@ class ModerationController
         private readonly EntityManagerInterface $entityManager,
         private readonly ModerationQueueRepository $moderationQueueRepository,
         private readonly ReputationService $reputationService,
+        private readonly ValidatorInterface $validator,
         private readonly RateLimiterFactory $moderatorActionsLimiter,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
-    #[Route('/api/moderator/queue', methods: ['GET'])]
     public function queue(#[CurrentUser] ?User $user, Request $request): JsonResponse
     {
         if ($user === null) {
@@ -82,7 +82,6 @@ class ModerationController
         ]);
     }
 
-    #[Route('/api/moderator/queue/{id}', methods: ['GET'])]
     public function queueItem(#[CurrentUser] ?User $user, string $id): JsonResponse
     {
         if ($user === null) {
@@ -125,7 +124,6 @@ class ModerationController
         ]);
     }
 
-    #[Route('/api/moderator/queue/{id}/review', methods: ['POST'])]
     public function review(#[CurrentUser] ?User $user, string $id, Request $request): JsonResponse
     {
         if ($user === null) {
@@ -155,30 +153,38 @@ class ModerationController
             throw new BadRequestHttpException('Invalid JSON body');
         }
 
-        $action = $data['action'] ?? null;
-        $notes  = $data['notes'] ?? null;
+        $dto = ReviewDto::fromRequest($data);
+        $violations = $this->validator->validate($dto);
 
-        if (!in_array($action, ['approve', 'reject'], true)) {
-            return new JsonResponse(['error' => 'Action must be "approve" or "reject"'], Response::HTTP_BAD_REQUEST);
+        if (count($violations) > 0) {
+            $errors = [];
+            foreach ($violations as $violation) {
+                $errors[] = [
+                    'property' => $violation->getPropertyPath(),
+                    'message'  => $violation->getMessage(),
+                ];
+            }
+
+            return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
         }
 
         $report = $item->getReport();
 
-        if ($action === 'approve') {
-            $item->approve($notes);
+        if (!$dto->isReject()) {
+            $item->approve($dto->notes);
             $report->setValidationStatus(ValidationStatus::VALIDATED);
             $report->setModerator($user);
             $report->setPublishedAt(new DateTimeImmutable());
-            $report->setModerationNotes($notes);
+            $report->setModerationNotes($dto->notes);
         } else {
-            if ($notes === null || trim($notes) === '') {
+            if (!$dto->hasNotes()) {
                 return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
             }
 
-            $item->reject($notes);
+            $item->reject($dto->notes);
             $report->setValidationStatus(ValidationStatus::REJECTED);
             $report->setModerator($user);
-            $report->setModerationNotes($notes);
+            $report->setModerationNotes($dto->notes);
         }
 
         $report->setUpdatedAt(new DateTimeImmutable());
@@ -187,7 +193,7 @@ class ModerationController
         $this->entityManager->flush();
 
         $this->logger?->info('ModerationController: report {action}d by {moderator}', [
-            'action'    => $action,
+            'action'    => $dto->action,
             'moderator' => $user->getUserIdentifier(),
             'report_id' => $report->getId()->toRfc4122(),
         ]);
@@ -196,7 +202,7 @@ class ModerationController
             'id'          => $item->getId()->toRfc4122(),
             'report_id'   => $report->getId()->toRfc4122(),
             'status'      => $item->getStatus()->value,
-            'action'      => $action,
+            'action'      => $dto->action,
             'reviewed_at' => $item->getReviewedAt()?->format('c'),
         ]);
     }

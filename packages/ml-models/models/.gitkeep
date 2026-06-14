@@ -1,0 +1,2 @@
+# This directory will contain the ONNX model file.
+# Run download_model.py to fetch it from HuggingFace.

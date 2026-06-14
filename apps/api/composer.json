@@ -6,6 +6,7 @@
     "require": {
         "php": ">=8.3",
         "ext-ctype": "*",
+        "ext-gd": "*",
         "ext-iconv": "*",
         "ext-pgsql": "*",
         "ext-redis": "*",
@@ -34,7 +35,10 @@
         "symfony/serializer": "^7.0",
         "symfony/uid": "^7.0",
         "symfony/validator": "^7.0",
-        "symfony/yaml": "^7.0"
+        "symfony/yaml": "^7.0",
+        "aws/aws-sdk-php": "^3.300",
+        "league/flysystem-aws-s3-v3": "^3.0",
+        "league/flysystem-bundle": "^3.3"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.51",

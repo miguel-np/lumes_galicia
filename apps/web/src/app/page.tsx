@@ -64,6 +64,12 @@ export default function HomePage() {
                       Moderación
                     </Link>
                   )}
+                <Link
+                  href="/perfil"
+                  className="rounded-lg px-3 py-1.5 text-sm text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
+                >
+                  Perfil
+                </Link>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -137,6 +143,13 @@ export default function HomePage() {
                         Moderación
                       </Link>
                     )}
+                  <Link
+                    href="/perfil"
+                    className="rounded-lg px-3 py-2 text-sm text-gray-300 hover:bg-gray-800"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Perfil
+                  </Link>
                   <button
                     onClick={() => signOut({ callbackUrl: "/" })}
                     className="rounded-lg px-3 py-2 text-left text-sm text-gray-300 hover:bg-gray-800"

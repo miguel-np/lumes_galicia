@@ -8,7 +8,9 @@ use App\Dto\CreateReportDto;
 use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Message\Command\ScoreReportCommand;
+use App\Service\Anonymization\AnonymizationServiceInterface;
 use App\Service\Reputation\ReputationService;
+use App\Service\Storage\S3StorageServiceInterface;
 use App\Service\Validation\ExifValidationService;
 use App\Service\Validation\PerceptualHashService;
 use App\Service\Validation\ResolutionValidationService;
@@ -21,7 +23,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
-use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Throwable;
@@ -41,11 +42,12 @@ class CitizenReportController
         private readonly ReputationService $reputationService,
         private readonly RateLimiterFactory $anonymousReportLimiter,
         private readonly RateLimiterFactory $authenticatedReportLimiter,
+        private readonly S3StorageServiceInterface $storageService,
+        private readonly AnonymizationServiceInterface $anonymizationService,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
-    #[Route('/api/reports', methods: ['POST'])]
     public function submit(Request $request): JsonResponse
     {
         $limiter = $this->anonymousReportLimiter->create($request->getClientIp());
@@ -145,7 +147,14 @@ class CitizenReportController
                     $report->setPerceptualHash($perceptualHash);
                 }
 
-                $report->setPhotoUrl('data:image/jpeg;base64,' . $dto->photoBase64);
+                $anonymizedResult = $this->anonymizationService->process($imageBytes);
+
+                $originalS3Key = $this->storageService->storeOriginal($imageBytes);
+                $report->setPhotoS3Key($originalS3Key);
+
+                $anonymizedS3Key = $this->storageService->storeAnonymized($anonymizedResult['anonymizedBytes']);
+                $report->setPublishedPhotoUrl($this->storageService->getPublicUrl($anonymizedS3Key));
+                $report->setPhotoUrl($this->storageService->getTemporaryUrl($originalS3Key));
             } catch (Throwable $e) {
                 $this->logger?->warning('Image processing from base64 failed: {message}', [
                     'message' => $e->getMessage(),
@@ -203,7 +212,6 @@ class CitizenReportController
         ], Response::HTTP_CREATED);
     }
 
-    #[Route('/api/reports/{id}/status', methods: ['GET'])]
     public function status(string $id): JsonResponse
     {
         $uuid   = Uuid::fromString($id);

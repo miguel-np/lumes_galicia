@@ -7,7 +7,6 @@ namespace App\Controller\Api;
 use App\Entity\MunicipalityRisk;
 use App\Repository\MunicipalityRiskRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
 final readonly class MunicipalityRiskController
 {
@@ -16,7 +15,6 @@ final readonly class MunicipalityRiskController
     ) {
     }
 
-    #[Route('/api/municipalities/risks', methods: ['GET'])]
     public function list(): JsonResponse
     {
         $risks = $this->riskRepository->findAllOrderedByRisk();

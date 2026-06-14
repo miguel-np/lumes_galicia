@@ -301,22 +301,63 @@ class ImageScoringService implements ImageScoringServiceInterface
      */
     private function runLocalModel(string $imageBytes): array
     {
-        $hash = md5($imageBytes);
+        $resource = @imagecreatefromstring($imageBytes);
 
-        $hasFirePattern  = $this->detectFireColorPattern($imageBytes);
-        $hasSmokePattern = $this->detectSmokeColorPattern($imageBytes);
+        if ($resource === false) {
+            return ['score' => 0.0, 'labels' => []];
+        }
+
+        $width  = imagesx($resource);
+        $height = imagesy($resource);
+
+        // Sample pixels at reduced resolution for performance
+        $step   = max(1, (int) min($width, $height) / 50);
+        $pixels = 0;
+        $firePixels  = 0;
+        $smokePixels = 0;
+
+        for ($x = 0; $x < $width; $x += $step) {
+            for ($y = 0; $y < $height; $y += $step) {
+                $rgb = imagecolorat($resource, $x, $y);
+                $r   = ($rgb >> 16) & 0xFF;
+                $g   = ($rgb >> 8) & 0xFF;
+                $b   = $rgb & 0xFF;
+
+                // Fire detection: high red, moderate green, low blue
+                // Orange/red/yellow flame colors
+                if ($r > 180 && $g > 60 && $g < 180 && $b < 100 && $r > $g && $g > $b) {
+                    $firePixels++;
+                }
+
+                // Smoke detection: gray tones (R≈G≈B, medium brightness)
+                $avg = ($r + $g + $b) / 3;
+                $variance = max(abs($r - $avg), abs($g - $avg), abs($b - $avg));
+                if ($avg > 80 && $avg < 220 && $variance < 30) {
+                    $smokePixels++;
+                }
+
+                $pixels++;
+            }
+        }
+
+        imagedestroy($resource);
+
+        $fireRatio  = $pixels > 0 ? $firePixels / $pixels : 0;
+        $smokeRatio = $pixels > 0 ? $smokePixels / $pixels : 0;
 
         $labels = [];
 
-        if ($hasFirePattern) {
-            $labels[] = ['name' => 'fire', 'confidence' => 0.75];
+        if ($fireRatio > 0.05) {
+            $confidence = min(0.95, round($fireRatio * 10, 4));
+            $labels[] = ['name' => 'fire', 'confidence' => $confidence];
         }
 
-        if ($hasSmokePattern) {
-            $labels[] = ['name' => 'smoke', 'confidence' => 0.70];
+        if ($smokeRatio > 0.10) {
+            $confidence = min(0.90, round($smokeRatio * 5, 4));
+            $labels[] = ['name' => 'smoke', 'confidence' => $confidence];
         }
 
-        if (!$hasFirePattern && !$hasSmokePattern) {
+        if (empty($labels)) {
             $labels[] = ['name' => 'unrelated', 'confidence' => 0.80];
         }
 
@@ -328,32 +369,6 @@ class ImageScoringService implements ImageScoringServiceInterface
             'score'  => $score,
             'labels' => $labels,
         ];
-    }
-
-    private function detectFireColorPattern(string $imageBytes): bool
-    {
-        $fireColors = ['#FF4500', '#FF6600', '#FF0000', '#FFA500', '#FFD700', '#FF6347'];
-
-        foreach ($fireColors as $color) {
-            if (str_contains($imageBytes, $color)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function detectSmokeColorPattern(string $imageBytes): bool
-    {
-        $smokeColors = ['#808080', '#A9A9A9', '#C0C0C0', '#D3D3D3', '#696969'];
-
-        foreach ($smokeColors as $color) {
-            if (str_contains($imageBytes, $color)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function determineDecision(AggregatedScore $score): string

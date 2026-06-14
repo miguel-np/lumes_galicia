@@ -172,8 +172,13 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-6 text-center text-xs text-gray-600">
-          Panel exclusivo para uso autorizado. Os datos dos reportes cidadáns
-          son públicos.
+          Non tes conta?{" "}
+          <Link
+            href="/auth/register"
+            className="text-forest-400 hover:text-forest-300 transition-colors"
+          >
+            Rexístrate
+          </Link>
         </p>
       </div>
     </div>

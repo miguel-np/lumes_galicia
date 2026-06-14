@@ -1,0 +1,16 @@
+flysystem:
+    storages:
+        private.storage:
+            adapter: 'aws'
+            visibility: private
+            options:
+                client: 'Aws\S3\S3Client'
+                bucket: '%env(S3_BUCKET)%'
+                prefix: 'private'
+        public.storage:
+            adapter: 'aws'
+            visibility: public
+            options:
+                client: 'Aws\S3\S3Client'
+                bucket: '%env(S3_BUCKET)%'
+                prefix: 'public'

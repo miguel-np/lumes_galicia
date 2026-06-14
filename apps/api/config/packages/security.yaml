@@ -38,6 +38,7 @@ security:
         - { path: ^/api/reports, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/api/reports/.*/status, roles: PUBLIC_ACCESS }
         - { path: ^/api/municipalities, roles: PUBLIC_ACCESS }
+        - { path: ^/api/firms, roles: PUBLIC_ACCESS }
         - { path: ^/api/moderator, roles: ROLE_MODERATOR }
         - { path: ^/api/admin, roles: ROLE_ADMIN }
         - { path: ^/api, roles: ROLE_USER }

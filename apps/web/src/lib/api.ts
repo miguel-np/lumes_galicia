@@ -196,6 +196,13 @@ export const api = {
     return fetchApi(`/reports${qs ? `?${qs}` : ""}`);
   },
 
+  async register(payload: { email: string; password: string }): Promise<{ id: string; email: string; message: string }> {
+    return fetchApi<{ id: string; email: string; message: string }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   async getMunicipalityRisks(): Promise<MunicipalityRisk[]> {
     return fetchApi<MunicipalityRisk[]>("/municipalities/risks");
   },

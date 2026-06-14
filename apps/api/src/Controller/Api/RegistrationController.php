@@ -14,7 +14,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
-use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 use function count;
@@ -32,7 +31,6 @@ final readonly class RegistrationController
     ) {
     }
 
-    #[Route('/api/auth/register', methods: ['POST'])]
     public function register(Request $request): JsonResponse
     {
         $limiter = $this->anonymousReportLimiter->create($request->getClientIp());

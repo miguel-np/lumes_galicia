@@ -6,7 +6,6 @@ namespace App\Controller\Api;
 
 use App\Service\FirmsService;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
 final readonly class FirmsController
 {
@@ -15,7 +14,6 @@ final readonly class FirmsController
     ) {
     }
 
-    #[Route('/api/firms/hotspots', methods: ['GET'])]
     public function hotspots(): JsonResponse
     {
         $fires = $this->firmsService->fetchActiveFires();
@@ -26,7 +24,6 @@ final readonly class FirmsController
         ]);
     }
 
-    #[Route('/api/firms/statistics', methods: ['GET'])]
     public function statistics(): JsonResponse
     {
         $stats = $this->firmsService->getStatistics();
