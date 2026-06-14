@@ -26,6 +26,7 @@ Thumbs.db
 .env.local
 .env.*.local
 !.env.example
+.env.dev
 
 # Node.js
 node_modules/

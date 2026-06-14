@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Entity\CitizenReport;
+use App\Entity\Enum\SeverityLevel;
+use App\Entity\Enum\ValidationStatus;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+class IncidentsEndpointTest extends WebTestCase
+{
+    private function createReport(
+        EntityManagerInterface $em,
+        SeverityLevel $severity = SeverityLevel::LOW,
+        ValidationStatus $status = ValidationStatus::VALIDATED,
+    ): CitizenReport {
+        $report = new CitizenReport();
+        $report->setReporterPhoneHash(hash('sha256', 'phone_' . random_int(1000, 9999)));
+        $report->setReportedLatitude(42.0 + (random_int(0, 100) / 100));
+        $report->setReportedLongitude(-8.0 - (random_int(0, 100) / 100));
+        $report->setSeverityLevel($severity);
+        $report->setValidationStatus($status);
+        $report->setReportDescription('Lume avistado na zona');
+
+        $em->persist($report);
+        $em->flush();
+
+        return $report;
+    }
+
+    private function seedReports(EntityManagerInterface $em, int $count, SeverityLevel $severity, ValidationStatus $status): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            $this->createReport($em, $severity, $status);
+        }
+    }
+
+    private function getList(KernelBrowser $client, array $params = []): array
+    {
+        $queryString = $params !== [] ? '?' . http_build_query($params) : '';
+        $client->request('GET', '/api/reports' . $queryString);
+
+        return json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $kernel = static::bootKernel();
+        /** @var EntityManagerInterface $em */
+        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
+
+        $em->createQuery('DELETE FROM App\Entity\ModerationQueue')->execute();
+        $em->createQuery('DELETE FROM App\Entity\AuditEvent')->execute();
+        $em->createQuery('DELETE FROM App\Entity\CitizenReport')->execute();
+        $em->createQuery('DELETE FROM App\Entity\UserReputation')->execute();
+        $em->createQuery('DELETE FROM App\Entity\User')->execute();
+    }
+
+    public function testItReturnsPaginatedList(): void
+    {
+        $client = static::createClient();
+        $em     = static::getContainer()->get(EntityManagerInterface::class);
+
+        $this->seedReports($em, 5, SeverityLevel::MEDIUM, ValidationStatus::VALIDATED);
+
+        $data = $this->getList($client);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertResponseHeaderSame('content-type', 'application/json');
+
+        $this->assertArrayHasKey('items', $data);
+        $this->assertArrayHasKey('total', $data);
+        $this->assertArrayHasKey('page', $data);
+        $this->assertArrayHasKey('limit', $data);
+        $this->assertArrayHasKey('totalPages', $data);
+
+        $this->assertIsArray($data['items']);
+        $this->assertGreaterThan(0, $data['total']);
+    }
+
+    public function testItFiltersBySeverity(): void
+    {
+        $client = static::createClient();
+        $em     = static::getContainer()->get(EntityManagerInterface::class);
+
+        $this->seedReports($em, 3, SeverityLevel::LOW, ValidationStatus::VALIDATED);
+        $this->seedReports($em, 2, SeverityLevel::HIGH, ValidationStatus::VALIDATED);
+
+        $data = $this->getList($client, ['severity' => 'bajo']);
+
+        self::assertResponseStatusCodeSame(200);
+
+        foreach ($data['items'] as $item) {
+            $this->assertSame('bajo', $item['severity']);
+        }
+    }
+
+    public function testItFiltersByStatus(): void
+    {
+        $client = static::createClient();
+        $em     = static::getContainer()->get(EntityManagerInterface::class);
+
+        $this->seedReports($em, 2, SeverityLevel::LOW, ValidationStatus::VALIDATED);
+        $this->seedReports($em, 2, SeverityLevel::LOW, ValidationStatus::PENDING);
+
+        $data = $this->getList($client, ['status' => 'verificado']);
+
+        self::assertResponseStatusCodeSame(200);
+
+        foreach ($data['items'] as $item) {
+            $this->assertSame('verificado', $item['status']);
+        }
+    }
+
+    public function testItRespectsLimitParam(): void
+    {
+        $client = static::createClient();
+        $em     = static::getContainer()->get(EntityManagerInterface::class);
+
+        $this->seedReports($em, 10, SeverityLevel::LOW, ValidationStatus::VALIDATED);
+
+        $data = $this->getList($client, ['limit' => '5']);
+
+        self::assertResponseStatusCodeSame(200);
+
+        $this->assertLessThanOrEqual(5, count($data['items']));
+        $this->assertSame(5, (int) $data['limit']);
+    }
+
+    public function testItReturnsEmptyListWhenNoData(): void
+    {
+        $client = static::createClient();
+
+        $data = $this->getList($client);
+
+        self::assertResponseStatusCodeSame(200);
+
+        $this->assertIsArray($data['items']);
+        $this->assertEmpty($data['items']);
+        $this->assertSame(0, $data['total']);
+    }
+}

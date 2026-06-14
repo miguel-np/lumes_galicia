@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Repository\MunicipalityRiskRepository;
 use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -27,6 +28,7 @@ final readonly class FirmsService
         private HttpClientInterface $httpClient,
         private CircuitBreakerInterface $circuitBreaker,
         private MunicipalityRiskRepository $riskRepository,
+        private EntityManagerInterface $entityManager,
         private string $firmsApiKey = '',
         private ?LoggerInterface $logger = null,
     ) {
@@ -86,20 +88,31 @@ final readonly class FirmsService
             return $updated;
         }
 
-        // Group fires by rounding to nearest 0.1 degree (~11km grid) to approximate municipalities
-        $municipalityFireCounts = [];
+        $municipalityCounts = [];
         foreach ($fires as $fire) {
-            $key = sprintf('%.1f_%.1f', $fire['latitude'], $fire['longitude']);
-            $municipalityFireCounts[$key] = ($municipalityFireCounts[$key] ?? 0) + 1;
+            $lat = (float) ($fire['latitude'] ?? 0);
+            $lng = (float) ($fire['longitude'] ?? 0);
+
+            $municipality = $this->riskRepository->findContainingMunicipality($lat, $lng);
+            if ($municipality !== null) {
+                $code = $municipality->getMunicipalityCode();
+                $municipalityCounts[$code] = ($municipalityCounts[$code] ?? 0) + 1;
+            }
         }
 
-        // For MVP, update all municipalities proportionally
-        // A full implementation would use PostGIS to map lat/lng to municipality polygons
-        foreach ($municipalityFireCounts as $gridKey => $count) {
-            // TODO: Implement PostGIS-based municipality mapping
+        foreach ($municipalityCounts as $code => $count) {
+            $risk = $this->riskRepository->findByCode($code);
+            if ($risk !== null) {
+                $risk->setFireHistoryScore(min(1.0, $count / 50));
+                $risk->setLastUpdated(new DateTimeImmutable());
+                $this->entityManager->persist($risk);
+                $updated++;
+            }
         }
 
-        $this->logger?->info('FirmsService: processed {count} FIRMS detections, updated {updated} municipalities', [
+        $this->entityManager->flush();
+
+        $this->logger?->info('FirmsService: mapped {count} FIRMS detections to {updated} municipalities', [
             'count'   => count($fires),
             'updated' => $updated,
         ]);

@@ -36,6 +36,7 @@
         "symfony/uid": "^7.0",
         "symfony/validator": "^7.0",
         "symfony/yaml": "^7.0",
+        "sentry/sentry-symfony": "^5.0",
         "aws/aws-sdk-php": "^3.300",
         "league/flysystem-aws-s3-v3": "^3.0",
         "league/flysystem-bundle": "^3.3"

@@ -52,6 +52,10 @@ services:
 
     App\Service\Anonymization\AnonymizationServiceInterface: '@App\Service\Anonymization\AnonymizationService'
 
+    App\Controller\Api\HealthController:
+        arguments:
+            $redisUrl: '%env(default::REDIS_URL)%'
+
     App\Monolog\RequestIdProcessor:
         arguments:
             $requestStack: '@request_stack'

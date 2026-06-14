@@ -39,6 +39,9 @@ class MunicipalityRisk
     #[ORM\Column(type: Types::FLOAT)]
     private float $climateScore = 0.0;
 
+    #[ORM\Column(type: 'geography', nullable: true)]
+    private ?string $geometry = null;
+
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
     private DateTimeInterface $lastUpdated;
 
@@ -133,6 +136,18 @@ class MunicipalityRisk
     public function setLastUpdated(DateTimeInterface $lastUpdated): self
     {
         $this->lastUpdated = $lastUpdated;
+
+        return $this;
+    }
+
+    public function getGeometry(): ?string
+    {
+        return $this->geometry;
+    }
+
+    public function setGeometry(?string $geometry): self
+    {
+        $this->geometry = $geometry;
 
         return $this;
     }

@@ -17,6 +17,7 @@ class HealthController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly HttpClientInterface $httpClient,
+        private readonly string $redisUrl = 'redis://127.0.0.1:6379',
     ) {
     }
 
@@ -75,8 +76,7 @@ class HealthController
         try {
             $redis = new Redis();
 
-            $redisUrl = $_ENV['REDIS_URL'] ?? 'redis://127.0.0.1:6379';
-            $parsed   = parse_url($redisUrl);
+            $parsed   = parse_url($this->redisUrl);
 
             $host = $parsed['host'] ?? '127.0.0.1';
             $port = (int)($parsed['port'] ?? 6379);

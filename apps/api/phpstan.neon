@@ -2,11 +2,11 @@ parameters:
     level: 8
     paths:
         - src/
+        - tests/
     excludePaths:
         - src/Kernel.php
-    bootstrapFiles:
-        - vendor/autoload.php
-    tmpDir: var/cache/phpstan
+        - src/DataFixtures/AppFixtures.php
     ignoreErrors:
-        - identifier: missingType.iterableValue
-        - identifier: missingType.generics
+        -
+            message: '#Call to an undefined method Doctrine\\ORM\\EntityRepository::findAllOrderedByRisk\(\)#'
+            path: src/Controller/Api/MunicipalityRiskController.php

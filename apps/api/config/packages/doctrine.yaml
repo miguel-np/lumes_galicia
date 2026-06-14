@@ -31,6 +31,7 @@ doctrine:
                 ST_MakePoint: Jsor\Doctrine\PostGIS\Functions\ST_MakePoint
                 ST_SetSRID: Jsor\Doctrine\PostGIS\Functions\ST_SetSRID
                 ST_GeogFromText: Jsor\Doctrine\PostGIS\Functions\ST_GeogFromText
+                ST_Contains: Jsor\Doctrine\PostGIS\Functions\ST_Contains
 
 when@test:
     doctrine:

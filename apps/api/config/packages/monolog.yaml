@@ -10,12 +10,17 @@ monolog:
             channels: ['!deprecation']
         grouped:
             type: whatfailuregroup
-            members: [streamed]
+            members: [streamed, sentry]
         streamed:
             type: stream
             path: '%kernel.logs_dir%/%kernel.environment%.json.log'
             level: debug
             formatter: monolog.formatter.json
+        sentry:
+            type: sentry
+            level: !php/const Monolog\Level::Error
+            hub_id: Sentry\State\HubInterface
+            channels: ['!event']
         console:
             type: console
             process_psr_3_messages: false

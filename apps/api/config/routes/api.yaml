@@ -16,6 +16,11 @@ api_auth_refresh:
     path: /auth/refresh
     methods: POST
 
+api_user_stats:
+    path: /users/{id}/stats
+    controller: App\Controller\Api\UserStatsController::stats
+    methods: GET
+
 api_reports_submit:
     path: /reports
     controller: App\Controller\Api\CitizenReportController::submit
@@ -24,6 +29,16 @@ api_reports_submit:
 api_reports_status:
     path: /reports/{id}/status
     controller: App\Controller\Api\CitizenReportController::status
+    methods: GET
+
+api_admin_dashboard:
+    path: /admin/dashboard
+    controller: App\Controller\Api\AdminController::dashboard
+    methods: GET
+
+api_admin_users:
+    path: /admin/users
+    controller: App\Controller\Api\AdminController::listUsers
     methods: GET
 
 api_moderator_queue:

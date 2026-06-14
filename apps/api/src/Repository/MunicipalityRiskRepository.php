@@ -45,6 +45,17 @@ class MunicipalityRiskRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    public function findContainingMunicipality(float $lat, float $lng): ?MunicipalityRisk
+    {
+        return $this->createQueryBuilder('m')
+            ->where("ST_Contains(m.geometry, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)) = true")
+            ->setParameter('lat', $lat)
+            ->setParameter('lng', $lng)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     public function updateOrCreate(string $code, string $name, float $irdiScore, float $fireHistory, float $vegetation, float $climate): MunicipalityRisk
     {
         $risk = $this->findByCode($code);
