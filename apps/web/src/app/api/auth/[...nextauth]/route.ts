@@ -19,11 +19,11 @@ export const authOptions: NextAuthOptions = {
         }
 
         try {
-          const response = await fetch(`${API_URL}/api/login_check`, {
+          const response = await fetch(`${API_URL}/api/auth/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              username: credentials.email,
+              email: credentials.email,
               password: credentials.password,
             }),
           });

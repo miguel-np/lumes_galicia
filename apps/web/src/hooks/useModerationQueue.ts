@@ -98,7 +98,7 @@ export function useModerationQueue(
     async (id: string, notes?: string) => {
       setActionLoading(true);
       try {
-        await api.submitReview(id, "aprobado", notes);
+        await api.submitReview(id, "approve", notes);
         setItems((prev) => prev.filter((item) => item.id !== id));
         setTotal((prev) => prev - 1);
         if (currentIndex >= items.length - 1) {
@@ -119,7 +119,7 @@ export function useModerationQueue(
     async (id: string, notes?: string) => {
       setActionLoading(true);
       try {
-        await api.submitReview(id, "rechazado", notes);
+        await api.submitReview(id, "reject", notes);
         setItems((prev) => prev.filter((item) => item.id !== id));
         setTotal((prev) => prev - 1);
         if (currentIndex >= items.length - 1) {

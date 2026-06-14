@@ -15,6 +15,9 @@ services:
             $minWidth: '%env(int:IMAGE_MIN_WIDTH)%'
             $minHeight: '%env(int:IMAGE_MIN_HEIGHT)%'
             $maxSizeBytes: '%env(int:IMAGE_MAX_SIZE_BYTES)%'
+    App\Service\FirmsService:
+        arguments:
+            $firmsApiKey: '%env(default::NASA_FIRMS_API_KEY)%'
     App\Service\CircuitBreakerService:
         arguments:
             $failureThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'

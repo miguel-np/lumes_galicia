@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Dto\CreateReportDto;
 use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Message\Command\ScoreReportCommand;
@@ -64,39 +65,39 @@ class CitizenReportController
             throw new BadRequestHttpException('Invalid JSON body');
         }
 
-        $latitude    = $data['latitude'] ?? null;
-        $longitude   = $data['longitude'] ?? null;
-        $phoneHash   = $data['phone_hash'] ?? null;
-        $severity    = $data['severity'] ?? 'low';
-        $description = $data['description'] ?? null;
-        $photoUrl    = $data['photo_url'] ?? null;
-        $exifData    = $data['exif_data'] ?? [];
+        $dto = CreateReportDto::fromRequest($data);
+        $violations = $this->validator->validate($dto);
 
-        if ($latitude === null || $longitude === null) {
-            return new JsonResponse(['error' => 'Latitude and longitude are required'], Response::HTTP_BAD_REQUEST);
+        if (count($violations) > 0) {
+            $errors = [];
+
+            foreach ($violations as $violation) {
+                $errors[] = [
+                    'property' => $violation->getPropertyPath(),
+                    'message'  => $violation->getMessage(),
+                ];
+            }
+
+            return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
         }
 
-        if ($phoneHash === null) {
-            return new JsonResponse(['error' => 'Phone hash is required'], Response::HTTP_BAD_REQUEST);
-        }
-
-        $severityEnum = SeverityLevel::tryFrom($severity) ?? SeverityLevel::LOW;
+        $severityEnum = $dto->getSeverityEnum();
 
         $report = new CitizenReport();
-        $report->setReporterPhoneHash(hash('sha256', (string)$phoneHash));
-        $report->setReportedLatitude((float)$latitude);
-        $report->setReportedLongitude((float)$longitude);
+        $report->setReporterPhoneHash(hash('sha256', $dto->phoneHash));
+        $report->setReportedLatitude($dto->latitude);
+        $report->setReportedLongitude($dto->longitude);
         $report->setSeverityLevel($severityEnum);
 
-        if ($description !== null) {
-            $report->setReportDescription($description);
+        if ($dto->description !== null) {
+            $report->setReportDescription($dto->description);
         }
 
-        if ($photoUrl !== null) {
-            $report->setPhotoUrl($photoUrl);
+        if ($dto->photoUrl !== null) {
+            $report->setPhotoUrl($dto->photoUrl);
 
             try {
-                $imageBytes = @file_get_contents($photoUrl);
+                $imageBytes = @file_get_contents($dto->photoUrl);
 
                 if ($imageBytes !== false) {
                     $resolutionResult = $this->resolutionValidationService->validate($imageBytes);
@@ -121,8 +122,39 @@ class CitizenReportController
             }
         }
 
-        if (!empty($exifData)) {
-            $exifResult = $this->exifValidationService->validate($exifData, (float)$latitude, (float)$longitude);
+        if ($dto->photoBase64 !== null) {
+            try {
+                $imageBytes = base64_decode($dto->photoBase64, true);
+
+                if ($imageBytes === false) {
+                    return new JsonResponse(['error' => 'Invalid base64 image data'], Response::HTTP_BAD_REQUEST);
+                }
+
+                $resolutionResult = $this->resolutionValidationService->validate($imageBytes);
+
+                if (!$resolutionResult->isValid) {
+                    return new JsonResponse([
+                        'error'   => 'Image does not meet quality requirements',
+                        'details' => $resolutionResult->getErrors(),
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+
+                $perceptualHash = $this->perceptualHashService->generateFromBytes($imageBytes);
+
+                if ($perceptualHash !== null) {
+                    $report->setPerceptualHash($perceptualHash);
+                }
+
+                $report->setPhotoUrl('data:image/jpeg;base64,' . $dto->photoBase64);
+            } catch (Throwable $e) {
+                $this->logger?->warning('Image processing from base64 failed: {message}', [
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (!empty($dto->exifData)) {
+            $exifResult = $this->exifValidationService->validate($dto->exifData, $dto->latitude, $dto->longitude);
 
             if ($exifResult->exifLatitude !== null) {
                 $report->setExifLatitude($exifResult->exifLatitude);

@@ -34,6 +34,9 @@ final readonly class CreateReportDto
         #[Assert\Type(type: 'string', message: 'La URL de la foto debe ser un texto')]
         public ?string $photoUrl = null,
 
+        #[Assert\Type(type: 'string', message: 'La imagen en base64 debe ser un texto')]
+        public ?string $photoBase64 = null,
+
         #[Assert\Type(type: 'array', message: 'Los datos EXIF deben ser un array')]
         public array $exifData = [],
     ) {
@@ -56,6 +59,7 @@ final readonly class CreateReportDto
             severity: isset($data['severity']) ? (string) $data['severity'] : null,
             description: isset($data['description']) ? (string) $data['description'] : null,
             photoUrl: isset($data['photo_url']) ? (string) $data['photo_url'] : null,
+            photoBase64: isset($data['photo_base64']) ? (string) $data['photo_base64'] : null,
             exifData: isset($data['exif_data']) && is_array($data['exif_data']) ? $data['exif_data'] : [],
         );
     }

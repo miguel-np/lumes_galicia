@@ -51,13 +51,16 @@ services:
       REDIS_URL: "redis://redis:6379"
       JWT_SECRET_KEY: dev-secret-key-change-in-production
       CORS_ALLOW_ORIGIN: "http://localhost:3000"
-      GOOGLE_VISION_API_KEY: ""
-      HIVE_MODERATION_API_KEY: ""
-      AWS_REKOGNITION_REGION: "eu-west-1"
+      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY:-}
+      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY:-}
+      AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
+      NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
     ports:
       - "8000:8000"
     volumes:
       - ../../apps/api:/var/www/html
+      - ../../apps/api/config/jwt:/var/www/html/config/jwt:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,7 +106,7 @@ services:
       MODEL_PATH: "/app/models/emergency_mobilenet.onnx"
       LOG_LEVEL: "info"
     volumes:
-      - ../../ml/models:/app/models:ro
+      - ../../packages/ml-models/models:/app/models:ro
     networks:
       - lume-net
     restart: unless-stopped

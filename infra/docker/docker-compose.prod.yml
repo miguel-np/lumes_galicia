@@ -64,9 +64,11 @@ services:
       REDIS_URL: "redis://default:${REDIS_PASSWORD}@redis:6379"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:-https://lume-galicia.example.com}
-      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY}
-      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY}
+      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY:-}
+      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY:-}
+      NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY:-}
       AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
     ports:
       - "9000:9000"
     depends_on:
@@ -97,9 +99,11 @@ services:
       REDIS_URL: "redis://default:${REDIS_PASSWORD}@redis:6379"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:-https://lume-galicia.example.com}
-      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY}
-      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY}
+      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY:-}
+      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY:-}
+      NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY:-}
       AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
       MESSENGER_TRANSPORT_DSN: "redis://default:${REDIS_PASSWORD}@redis:6379/messages"
     depends_on:
       postgres:
@@ -109,7 +113,7 @@ services:
     networks:
       - lume-net
     restart: unless-stopped
-    command: php bin/console messenger:consume async --time-limit=3600 --memory-limit=256M
+    command: php bin/console messenger:consume scoring_standard scoring_high_priority post_publication_watcher --time-limit=3600 --memory-limit=256M
     deploy:
       resources:
         limits:
@@ -139,17 +143,6 @@ services:
           memory: 512M
         reservations:
           memory: 256M
-
-  wiremock:
-    image: wiremock/wiremock:3.3.1
-    container_name: lume-wiremock
-    ports:
-      - "8090:8080"
-    volumes:
-      - ../../apps/api/tests/integration/wiremock:/home/wiremock
-    networks:
-      - lume-net
-    restart: unless-stopped
 
 volumes:
   postgres_data:

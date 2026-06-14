@@ -114,24 +114,31 @@ export const api = {
     payload: Omit<SubmitReportPayload, "photo"> & { photo: File }
   ): Promise<SubmitReportResponse> {
     const url = `${API_BASE}/api/reports`;
-    const formData = new FormData();
-    formData.append("latitude", String(payload.latitude));
-    formData.append("longitude", String(payload.longitude));
-    formData.append("description", payload.description);
-    formData.append("photo", payload.photo);
-    if (payload.reporterName) formData.append("reporterName", payload.reporterName);
-    if (payload.reporterEmail) formData.append("reporterEmail", payload.reporterEmail);
-    if (payload.reporterPhone) formData.append("reporterPhone", payload.reporterPhone);
+
+    const photoBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        resolve(result.split(",")[1] ?? result);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(payload.photo);
+    });
+
+    const body = JSON.stringify({
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+      phone_hash: payload.reporterPhone ?? "anonymous",
+      severity: "low",
+      description: payload.description,
+      photo_base64: photoBase64,
+    });
 
     const token = localStorage.getItem("access_token");
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
+    const response = await fetch(url, { method: "POST", headers, body });
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
@@ -146,7 +153,7 @@ export const api = {
   },
 
   async getReportStatus(reportId: string): Promise<FireReport> {
-    return fetchApi<FireReport>(`/reports/${reportId}`);
+    return fetchApi<FireReport>(`/reports/${reportId}/status`);
   },
 
   async getModerationQueue(params?: {
@@ -159,17 +166,17 @@ export const api = {
     if (params?.limit) searchParams.set("limit", String(params.limit));
     if (params?.status) searchParams.set("status", params.status);
     const qs = searchParams.toString();
-    return fetchApi(`/moderation${qs ? `?${qs}` : ""}`);
+    return fetchApi(`/moderator/queue${qs ? `?${qs}` : ""}`);
   },
 
   async submitReview(
     moderationId: string,
-    decision: "aprobado" | "rechazado",
+    action: "approve" | "reject",
     notes?: string
   ): Promise<ModerationItem> {
-    return fetchApi<ModerationItem>(`/moderation/${moderationId}/review`, {
+    return fetchApi<ModerationItem>(`/moderator/queue/${moderationId}/review`, {
       method: "POST",
-      body: JSON.stringify({ decision, notes }),
+      body: JSON.stringify({ action, notes }),
     });
   },
 
@@ -186,7 +193,7 @@ export const api = {
     if (filters?.sortBy) searchParams.set("sortBy", filters.sortBy);
     if (filters?.sortOrder) searchParams.set("sortOrder", filters.sortOrder);
     const qs = searchParams.toString();
-    return fetchApi(`/incidents${qs ? `?${qs}` : ""}`);
+    return fetchApi(`/reports${qs ? `?${qs}` : ""}`);
   },
 
   async getMunicipalityRisks(): Promise<MunicipalityRisk[]> {

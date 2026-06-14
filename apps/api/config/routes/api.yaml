@@ -7,6 +7,11 @@ api_auth_login:
     path: /auth/login
     methods: POST
 
+api_auth_register:
+    path: /auth/register
+    controller: App\Controller\Api\RegistrationController::register
+    methods: POST
+
 api_auth_refresh:
     path: /auth/refresh
     methods: POST
@@ -34,4 +39,24 @@ api_moderator_review:
 api_moderator_queue_item:
     path: /moderator/queue/{id}
     controller: App\Controller\Api\ModerationController::queueItem
+    methods: GET
+
+api_incidents_list:
+    path: /reports
+    controller: App\Controller\Api\PublicIncidentController::list
+    methods: GET
+
+api_firms_hotspots:
+    path: /firms/hotspots
+    controller: App\Controller\Api\FirmsController::hotspots
+    methods: GET
+
+api_firms_statistics:
+    path: /firms/statistics
+    controller: App\Controller\Api\FirmsController::statistics
+    methods: GET
+
+api_municipalities_risks:
+    path: /municipalities/risks
+    controller: App\Controller\Api\MunicipalityRiskController::list
     methods: GET
