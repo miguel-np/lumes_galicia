@@ -8,8 +8,8 @@ use App\Dto\ReviewDto;
 use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
+use App\Event\ReportModeratedEvent;
 use App\Repository\ModerationQueueRepository;
-use App\Service\Reputation\ReputationServiceInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -22,6 +22,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 use function count;
 use function is_array;
@@ -31,7 +32,7 @@ class ModerationController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ModerationQueueRepository $moderationQueueRepository,
-        private readonly ReputationServiceInterface $reputationService,
+        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ValidatorInterface $validator,
         private readonly RateLimiterFactory $moderatorActionsLimiter,
         private readonly ?LoggerInterface $logger = null,
@@ -172,9 +173,6 @@ class ModerationController
 
         if (!$dto->isReject()) {
             $item->approve($dto->notes);
-            $report->setValidationStatus(ValidationStatus::VALIDATED);
-            $report->setModerator($user);
-            $report->setPublishedAt(new DateTimeImmutable());
             $report->setModerationNotes($dto->notes);
         } else {
             if (!$dto->hasNotes()) {
@@ -182,8 +180,6 @@ class ModerationController
             }
 
             $item->reject($dto->notes);
-            $report->setValidationStatus(ValidationStatus::REJECTED);
-            $report->setModerator($user);
             $report->setModerationNotes($dto->notes);
         }
 
@@ -191,6 +187,12 @@ class ModerationController
         $this->entityManager->persist($item);
         $this->entityManager->persist($report);
         $this->entityManager->flush();
+
+        $this->eventDispatcher->dispatch(new ReportModeratedEvent(
+            $report,
+            $user,
+            $dto->action,
+        ));
 
         $this->logger?->info('ModerationController: report {action}d by {moderator}', [
             'action'    => $dto->action,
