@@ -210,5 +210,3 @@ class ReportStatusTest extends WebTestCase
         );
     }
 }
-
-

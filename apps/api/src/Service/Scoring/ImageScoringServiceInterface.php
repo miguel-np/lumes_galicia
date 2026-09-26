@@ -9,3 +9,4 @@ interface ImageScoringServiceInterface
     public function score(string $imageUrl): AggregatedScore;
 }
 
+
