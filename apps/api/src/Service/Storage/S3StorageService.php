@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Storage;
 
+use Aws\S3\S3Client;
 use League\Flysystem\Filesystem;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -13,6 +14,7 @@ final readonly class S3StorageService implements S3StorageServiceInterface
     public function __construct(
         private Filesystem $privateStorage,
         private Filesystem $publicStorage,
+        private S3Client $s3Client,
         private ?LoggerInterface $logger = null,
     ) {
     }
@@ -53,7 +55,12 @@ final readonly class S3StorageService implements S3StorageServiceInterface
 
     public function getTemporaryUrl(string $key, int $expiresIn = 3600): string
     {
-        return $this->getPublicUrl($key);
+        $command = $this->s3Client->getCommand('GetObject', [
+            'Bucket' => $_ENV['S3_BUCKET'] ?? 'lume-galicia-media',
+            'Key' => sprintf('private/%s', ltrim($key, '/')),
+        ]);
+
+        return (string) $this->s3Client->createPresignedRequest($command, sprintf('+%d seconds', $expiresIn))->getUri();
     }
 
     public function deleteOriginal(string $key): void
