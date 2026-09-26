@@ -10,6 +10,11 @@ on:
       - 'apps/web/**'
       - 'packages/**'
       - 'infra/docker/**'
+      - 'infra/terraform/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'turbo.json'
+      - 'Makefile'
       - '.github/workflows/ci.yml'
 
 concurrency:
