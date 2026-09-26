@@ -154,9 +154,11 @@ jobs:
           REGISTRY=${{ needs.build-and-push-api.outputs.registry }}
           SHA=${{ needs.build-and-push-api.outputs.sha }}
           IMAGE_API="${REGISTRY}/${{ env.ECR_API_REPOSITORY }}:${SHA}"
-          jq --arg IMAGE "$IMAGE_API" \
+          IMAGE_NGINX="${REGISTRY}/${{ env.ECR_NGINX_REPOSITORY }}:${SHA}"
+          jq --arg API "$IMAGE_API" --arg NGINX "$IMAGE_NGINX" \
              'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) |
-              .containerDefinitions[0].image = $IMAGE' \
+              .containerDefinitions[0].image = $NGINX |
+              .containerDefinitions[1].image = $API' \
              api-task-definition.json > new-api-task-definition.json
           echo "definition=$(cat new-api-task-definition.json | jq -c .)" >> $GITHUB_OUTPUT
 
