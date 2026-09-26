@@ -9,7 +9,6 @@ use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
 use App\Repository\ModerationQueueRepository;
-use App\Service\Reputation\ReputationServiceInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -36,7 +35,6 @@ class ModerationController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ModerationQueueRepository $moderationQueueRepository,
-        private readonly ReputationServiceInterface $reputationService,
         private readonly ValidatorInterface $validator,
         private readonly RateLimiterFactory $moderatorActionsLimiter,
         private readonly ?LoggerInterface $logger = null,
@@ -141,7 +139,7 @@ class ModerationController
         }
 
         $limiter = $this->moderatorActionsLimiter->create($user->getUserIdentifier());
-        $limit   = $limiter->consume();
+        $limit = $limiter->consume();
 
         if (!$limit->isAccepted()) {
             return new JsonResponse(
@@ -151,7 +149,6 @@ class ModerationController
         }
 
         $uuid = Uuid::fromString($id);
-
         $data = json_decode($request->getContent(), true);
 
         if (!is_array($data)) {
@@ -166,11 +163,15 @@ class ModerationController
             foreach ($violations as $violation) {
                 $errors[] = [
                     'property' => $violation->getPropertyPath(),
-                    'message'  => $violation->getMessage(),
+                    'message' => $violation->getMessage(),
                 ];
             }
 
             return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($dto->isReject() && !$dto->hasNotes()) {
+            throw new BadRequestHttpException('Notes are required when rejecting');
         }
 
         $this->entityManager->beginTransaction();
@@ -199,39 +200,42 @@ class ModerationController
 
             $report = $item->getReport();
 
-            if (!$dto->isReject()) {
-                $item->approve($dto->notes);
-            $report->setValidationStatus(ValidationStatus::VALIDATED);
-            $report->setModerator($user);
-            $report->setPublishedAt(new DateTimeImmutable());
-                $report->setModerationNotes($dto->notes);
+            if ($dto->isReject()) {
+                $item->reject($dto->notes);
+                $report->setValidationStatus(ValidationStatus::REJECTED);
             } else {
-                if (!$dto->hasNotes()) {
-                return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
+                $item->approve($dto->notes);
+                $report->setValidationStatus(ValidationStatus::VALIDATED);
+                $report->setPublishedAt(new DateTimeImmutable());
             }
 
-            $item->reject($dto->notes);
-            $report->setValidationStatus(ValidationStatus::REJECTED);
             $report->setModerator($user);
             $report->setModerationNotes($dto->notes);
+            $report->setUpdatedAt(new DateTimeImmutable());
+
+            $this->entityManager->persist($item);
+            $this->entityManager->persist($report);
+            $this->entityManager->flush();
+            $this->entityManager->commit();
+        } catch (Throwable $e) {
+            if ($this->entityManager->getConnection()->isTransactionActive()) {
+                $this->entityManager->rollback();
+            }
+
+            throw $e;
         }
 
-        $report->setUpdatedAt(new DateTimeImmutable());
-        $this->entityManager->persist($item);
-        $this->entityManager->persist($report);
-        $this->entityManager->flush();
-
         $this->logger?->info('ModerationController: report {action}d by {moderator}', [
-            'action'    => $dto->action,
+            'action' => $dto->action,
             'moderator' => $user->getUserIdentifier(),
             'report_id' => $report->getId()->toRfc4122(),
         ]);
 
         return new JsonResponse([
-            'id'          => $item->getId()->toRfc4122(),
-            'report_id'   => $report->getId()->toRfc4122(),
-            'status'      => $item->getStatus()->value,
-            'action'      => $dto->action,
+            'id' => $item->getId()->toRfc4122(),
+            'report_id' => $report->getId()->toRfc4122(),
+            'status' => $item->getStatus()->value,
+            'action' => $dto->action,
             'reviewed_at' => $item->getReviewedAt()?->format('c'),
         ]);
     }
