@@ -32,6 +32,10 @@ final readonly class ReportModeratedSubscriber
         $moderator = $event->moderator;
 
         if ($event->action === 'approve') {
+            if ($report->getValidationStatus() === ValidationStatus::VALIDATED) {
+                $this->logger->info('ReportModeratedSubscriber: report {reportId} already approved', ['reportId' => $report->getId()->toRfc4122()]);
+                return;
+            }
             $publishedAt = new DateTimeImmutable();
 
             $report->setPublishedAt($publishedAt);
@@ -53,6 +57,10 @@ final readonly class ReportModeratedSubscriber
                 'moderatorId' => $moderator->getId()->toRfc4122(),
             ]);
         } elseif ($event->action === 'reject') {
+            if ($report->getValidationStatus() === ValidationStatus::REJECTED) {
+                $this->logger->info('ReportModeratedSubscriber: report {reportId} already rejected', ['reportId' => $report->getId()->toRfc4122()]);
+                return;
+            }
             $report->setValidationStatus(ValidationStatus::REJECTED);
             $report->setModerator($moderator);
 
