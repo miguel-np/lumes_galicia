@@ -146,6 +146,7 @@ module "ecs" {
   private_subnet_ids  = module.vpc.private_subnet_ids
   public_subnet_ids   = module.vpc.public_subnet_ids
   ecs_security_group_id = module.vpc.ecs_security_group_id
+  alb_security_group_id  = module.vpc.alb_security_group_id
 
   ecs_task_cpu           = var.ecs_task_cpu
   ecs_task_memory        = var.ecs_task_memory
