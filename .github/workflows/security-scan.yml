@@ -65,9 +65,6 @@ jobs:
     name: 'npm Audit'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: apps/web
     steps:
       - uses: actions/checkout@v6
 
@@ -76,22 +73,24 @@ jobs:
         with:
           node-version: '20'
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
       - name: npm audit
         run: |
-          npm audit --json > npm-audit.json
-          HIGH_CRIT=$(node -e "const r=require('./npm-audit.json'); const high=(r?.metadata?.vulnerabilities?.high||0); const crit=(r?.metadata?.vulnerabilities?.critical||0); console.log(high+crit)")
+          npm audit --json > npm-audit.json || AUDIT_EXIT=$?
+          HIGH_CRIT=$(node -e "const r=require('./npm-audit.json'); const v=r?.metadata?.vulnerabilities||{}; console.log((v.high||0)+(v.critical||0))")
           if [ "$HIGH_CRIT" != "0" ]; then
             echo "Found ${HIGH_CRIT} high/critical vulnerabilities"
             npm audit
             exit 1
           fi
+          if [ "${AUDIT_EXIT:-0}" != "0" ]; then
+            echo "npm audit returned ${AUDIT_EXIT}, but no high/critical vulnerabilities were reported"
+          fi
           echo "No high/critical npm vulnerabilities found"
-        continue-on-error: true
 
       - name: Upload npm audit report
         if: always()
@@ -173,6 +172,7 @@ jobs:
         with:
           sarif_file: trivy-api-results.sarif
           category: trivy-api
+        continue-on-error: true
 
       - name: Upload Trivy scan artifacts
         if: always()
@@ -195,7 +195,6 @@ jobs:
         uses: trufflesecurity/trufflehog-action@v1
         with:
           extraArgs: '--only-verified'
-        continue-on-error: true
 
   sast-scan:
     name: 'SAST Scan (Psalm)'
@@ -230,7 +229,6 @@ jobs:
 
       - name: Run PHPStan security-focused analysis
         run: vendor/bin/phpstan analyse --memory-limit=512M --error-format=checkstyle > phpstan-security.xml
-        continue-on-error: true
 
       - name: Upload SAST results
         if: always()
@@ -245,7 +243,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     needs: [dependency-audit-php, dependency-audit-npm, container-image-scan, secret-scan, sast-scan]
-    if: failure()
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Create security findings issue
         uses: actions/github-script@v9
