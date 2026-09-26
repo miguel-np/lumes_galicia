@@ -124,8 +124,8 @@ services:
 
   web:
     build:
-      context: ../../apps/web
-      dockerfile: ../../infra/docker/web.Dockerfile
+      context: ../../
+      dockerfile: infra/docker/web.Dockerfile
       target: runner
     container_name: lume-web-prod
     environment:
