@@ -4,19 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service\Validation;
 
-use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
-
-use function count;
-use function in_array;
-use function is_string;
-use function sprintf;
 
 final class ExifValidationService implements ExifValidationServiceInterface
 {
-    private const float GPS_TOLERANCE_KM  = 1.0;
+    private const float GPS_TOLERANCE_KM = 1.0;
     private const int MAX_IMAGE_AGE_HOURS = 168;
-    private const float DEGREES_TO_KM     = 111.32;
+    private const float DEGREES_TO_KM = 111.32;
 
     public function __construct(
         private readonly ?LoggerInterface $logger = null,
@@ -33,22 +27,22 @@ final class ExifValidationService implements ExifValidationServiceInterface
         $hasGps = $this->hasGpsData($exifData);
 
         if ($hasGps) {
-            $gpsLatitude  = $this->parseGpsCoordinate($exifData['GPSLatitude'] ?? [], $exifData['GPSLatitudeRef'] ?? 'N');
+            $gpsLatitude = $this->parseGpsCoordinate($exifData['GPSLatitude'] ?? [], $exifData['GPSLatitudeRef'] ?? 'N');
             $gpsLongitude = $this->parseGpsCoordinate($exifData['GPSLongitude'] ?? [], $exifData['GPSLongitudeRef'] ?? 'E');
 
-            if ($gpsLatitude !== null && $gpsLongitude !== null) {
-                $result->exifLatitude  = $gpsLatitude;
+            if (null !== $gpsLatitude && null !== $gpsLongitude) {
+                $result->exifLatitude = $gpsLatitude;
                 $result->exifLongitude = $gpsLongitude;
 
-                $distanceKm                  = $this->calculateDistance($reportedLatitude, $reportedLongitude, $gpsLatitude, $gpsLongitude);
-                $result->gpsDistanceKm       = $distanceKm;
+                $distanceKm = $this->calculateDistance($reportedLatitude, $reportedLongitude, $gpsLatitude, $gpsLongitude);
+                $result->gpsDistanceKm = $distanceKm;
                 $result->gpsCoordinatesMatch = $distanceKm <= self::GPS_TOLERANCE_KM;
 
                 if ($distanceKm > self::GPS_TOLERANCE_KM) {
-                    $result->addWarning(sprintf(
+                    $result->addWarning(\sprintf(
                         'ExifValidationService: GPS distance %.4f km exceeds tolerance %.4f km',
                         $distanceKm,
-                        self::GPS_TOLERANCE_KM
+                        self::GPS_TOLERANCE_KM,
                     ));
                 }
             } else {
@@ -61,16 +55,16 @@ final class ExifValidationService implements ExifValidationServiceInterface
 
         $timestamp = $this->parseExifTimestamp($exifData);
 
-        if ($timestamp !== null) {
-            $result->exifTimestamp   = $timestamp;
-            $hoursElapsed            = (time() - $timestamp->getTimestamp()) / 3600;
+        if (null !== $timestamp) {
+            $result->exifTimestamp = $timestamp;
+            $hoursElapsed = (time() - $timestamp->getTimestamp()) / 3600;
             $result->timestampRecent = $hoursElapsed <= self::MAX_IMAGE_AGE_HOURS;
 
             if (!$result->timestampRecent) {
-                $result->addWarning(sprintf(
+                $result->addWarning(\sprintf(
                     'ExifValidationService: image is %.1f hours old (max %d hours)',
                     $hoursElapsed,
-                    self::MAX_IMAGE_AGE_HOURS
+                    self::MAX_IMAGE_AGE_HOURS,
                 ));
             }
         } else {
@@ -78,12 +72,12 @@ final class ExifValidationService implements ExifValidationServiceInterface
             $result->addWarning('ExifValidationService: no timestamp found in EXIF');
         }
 
-        $deviceInfo              = $this->extractDeviceInfo($exifData);
-        $result->deviceInfo      = $deviceInfo;
+        $deviceInfo = $this->extractDeviceInfo($exifData);
+        $result->deviceInfo = $deviceInfo;
         $result->deviceAnomalies = $this->checkDeviceAnomalies($deviceInfo);
 
         foreach ($result->deviceAnomalies as $anomaly) {
-            $result->addWarning('ExifValidationService: device anomaly detected: ' . $anomaly);
+            $result->addWarning('ExifValidationService: device anomaly detected: '.$anomaly);
         }
 
         $checks = array_filter([
@@ -92,13 +86,13 @@ final class ExifValidationService implements ExifValidationServiceInterface
             empty($result->deviceAnomalies),
         ]);
 
-        $result->isValid    = count($checks) === 3;
-        $result->confidence = count($checks) / 3;
+        $result->isValid = 3 === \count($checks);
+        $result->confidence = \count($checks) / 3;
 
         $this->logger?->debug('ExifValidationService: validation complete', [
-            'is_valid'   => $result->isValid,
+            'is_valid' => $result->isValid,
             'confidence' => $result->confidence,
-            'warnings'   => $result->warnings,
+            'warnings' => $result->warnings,
         ]);
 
         return $result;
@@ -118,7 +112,7 @@ final class ExifValidationService implements ExifValidationServiceInterface
      */
     private function parseGpsCoordinate(array $coordinateParts, string $ref): ?float
     {
-        if (count($coordinateParts) < 3) {
+        if (\count($coordinateParts) < 3) {
             return null;
         }
 
@@ -126,13 +120,13 @@ final class ExifValidationService implements ExifValidationServiceInterface
         $minutes = $this->parseExifRational($coordinateParts[1]);
         $seconds = $this->parseExifRational($coordinateParts[2]);
 
-        if ($degrees === null || $minutes === null || $seconds === null) {
+        if (null === $degrees || null === $minutes || null === $seconds) {
             return null;
         }
 
         $decimal = $degrees + ($minutes / 60) + ($seconds / 3600);
 
-        if (in_array(strtoupper($ref), ['S', 'W'], true)) {
+        if (\in_array(strtoupper($ref), ['S', 'W'], true)) {
             $decimal = -$decimal;
         }
 
@@ -142,14 +136,14 @@ final class ExifValidationService implements ExifValidationServiceInterface
     private function parseExifRational(mixed $value): ?float
     {
         if (is_numeric($value)) {
-            return (float)$value;
+            return (float) $value;
         }
 
-        if (is_string($value) && str_contains($value, '/')) {
+        if (\is_string($value) && str_contains($value, '/')) {
             $parts = explode('/', $value);
 
-            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1]) && (float)$parts[1] !== 0.0) {
-                return (float)$parts[0] / (float)$parts[1];
+            if (2 === \count($parts) && is_numeric($parts[0]) && is_numeric($parts[1]) && 0.0 !== (float) $parts[1]) {
+                return (float) $parts[0] / (float) $parts[1];
             }
         }
 
@@ -159,28 +153,28 @@ final class ExifValidationService implements ExifValidationServiceInterface
     /**
      * @param array<string, mixed> $exifData
      */
-    private function parseExifTimestamp(array $exifData): ?DateTimeImmutable
+    private function parseExifTimestamp(array $exifData): ?\DateTimeImmutable
     {
         if (!empty($exifData['DateTimeOriginal'])) {
-            $dateTime = DateTimeImmutable::createFromFormat('Y:m:d H:i:s', (string)$exifData['DateTimeOriginal']);
+            $dateTime = \DateTimeImmutable::createFromFormat('Y:m:d H:i:s', (string) $exifData['DateTimeOriginal']);
 
-            if ($dateTime !== false) {
+            if (false !== $dateTime) {
                 return $dateTime;
             }
         }
 
         if (!empty($exifData['DateTime'])) {
-            $dateTime = DateTimeImmutable::createFromFormat('Y:m:d H:i:s', (string)$exifData['DateTime']);
+            $dateTime = \DateTimeImmutable::createFromFormat('Y:m:d H:i:s', (string) $exifData['DateTime']);
 
-            if ($dateTime !== false) {
+            if (false !== $dateTime) {
                 return $dateTime;
             }
         }
 
         if (!empty($exifData['DateTimeDigitized'])) {
-            $dateTime = DateTimeImmutable::createFromFormat('Y:m:d H:i:s', (string)$exifData['DateTimeDigitized']);
+            $dateTime = \DateTimeImmutable::createFromFormat('Y:m:d H:i:s', (string) $exifData['DateTimeDigitized']);
 
-            if ($dateTime !== false) {
+            if (false !== $dateTime) {
                 return $dateTime;
             }
         }
@@ -196,12 +190,12 @@ final class ExifValidationService implements ExifValidationServiceInterface
     private function extractDeviceInfo(array $exifData): array
     {
         return [
-            'make'         => $exifData['Make'] ?? null,
-            'model'        => $exifData['Model'] ?? null,
-            'software'     => $exifData['Software'] ?? null,
-            'image_width'  => $exifData['ExifImageWidth'] ?? $exifData['ImageWidth'] ?? null,
+            'make' => $exifData['Make'] ?? null,
+            'model' => $exifData['Model'] ?? null,
+            'software' => $exifData['Software'] ?? null,
+            'image_width' => $exifData['ExifImageWidth'] ?? $exifData['ImageWidth'] ?? null,
             'image_height' => $exifData['ExifImageHeight'] ?? $exifData['ImageHeight'] ?? null,
-            'orientation'  => $exifData['Orientation'] ?? null,
+            'orientation' => $exifData['Orientation'] ?? null,
         ];
     }
 
@@ -215,24 +209,24 @@ final class ExifValidationService implements ExifValidationServiceInterface
         $anomalies = [];
 
         $suspiciousMake = ['unknown', 'none', 'generic', 'test'];
-        $make           = strtolower((string)($deviceInfo['make'] ?? ''));
+        $make = strtolower((string) ($deviceInfo['make'] ?? ''));
 
-        if ($make !== '' && in_array($make, $suspiciousMake, true)) {
-            $anomalies[] = 'suspicious device make: ' . $make;
+        if ('' !== $make && \in_array($make, $suspiciousMake, true)) {
+            $anomalies[] = 'suspicious device make: '.$make;
         }
 
-        $width  = $deviceInfo['image_width'] ?? null;
+        $width = $deviceInfo['image_width'] ?? null;
         $height = $deviceInfo['image_height'] ?? null;
 
-        if ($width !== null && $height !== null) {
-            if ((int)$width < 100 || (int)$height < 100) {
+        if (null !== $width && null !== $height) {
+            if ((int) $width < 100 || (int) $height < 100) {
                 $anomalies[] = 'unusually small image dimensions';
             }
         }
 
         $orientation = $deviceInfo['orientation'] ?? null;
 
-        if ($orientation !== null && (int)$orientation === 1) {
+        if (null !== $orientation && 1 === (int) $orientation) {
             // Orientation 1 is normal; no anomaly
         }
 

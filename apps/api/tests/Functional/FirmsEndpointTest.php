@@ -12,9 +12,9 @@ class FirmsEndpointTest extends WebTestCase
 {
     private function mockFirmsService(): FirmsService
     {
-        $httpClient     = $this->createMock(\Symfony\Contracts\HttpClient\HttpClientInterface::class);
+        $httpClient = $this->createMock(\Symfony\Contracts\HttpClient\HttpClientInterface::class);
         $circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
-        $riskRepo       = $this->createMock(\App\Repository\MunicipalityRiskRepository::class);
+        $riskRepo = $this->createMock(\App\Repository\MunicipalityRiskRepository::class);
 
         $circuitBreaker->method('isAvailable')->willReturn(false);
 
@@ -33,7 +33,7 @@ class FirmsEndpointTest extends WebTestCase
         self::assertResponseHeaderSame('content-type', 'application/json');
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('count', $data);
         $this->assertArrayHasKey('fires', $data);
@@ -52,7 +52,7 @@ class FirmsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('total_fires', $data);
         $this->assertArrayHasKey('high_confidence', $data);
@@ -73,7 +73,7 @@ class FirmsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame(0, $data['count']);
         $this->assertEmpty($data['fires']);

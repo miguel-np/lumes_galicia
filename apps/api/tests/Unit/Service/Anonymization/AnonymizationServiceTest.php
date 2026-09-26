@@ -23,11 +23,11 @@ class AnonymizationServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->storageService = $this->createMock(S3StorageServiceInterface::class);
-        $this->httpClient     = $this->createMock(HttpClientInterface::class);
+        $this->httpClient = $this->createMock(HttpClientInterface::class);
         $this->circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
     }
 
-    public function test_process_handles_invalid_image_bytes_gracefully(): void
+    public function testProcessHandlesInvalidImageBytesGracefully(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
@@ -50,7 +50,7 @@ class AnonymizationServiceTest extends TestCase
         $this->assertSame(0, $result['faceCount']);
     }
 
-    public function test_process_handles_empty_image_bytes_gracefully(): void
+    public function testProcessHandlesEmptyImageBytesGracefully(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
@@ -69,25 +69,25 @@ class AnonymizationServiceTest extends TestCase
         $this->assertSame('', $result['anonymizedBytes']);
     }
 
-    public function test_exif_stripping_produces_valid_output(): void
+    public function testExifStrippingProducesValidOutput(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
-        $service    = new AnonymizationService(
+        $service = new AnonymizationService(
             $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $imageBytes = $this->createTestImage();
-        $result     = $service->process($imageBytes);
+        $result = $service->process($imageBytes);
 
         $this->assertIsArray($result);
         $this->assertNotEmpty($result['anonymizedBytes']);
         $this->assertNotSame($imageBytes, $result['anonymizedBytes']);
     }
 
-    public function test_face_detection_falls_back_to_local_blur_when_circuit_breaker_is_open(): void
+    public function testFaceDetectionFallsBackToLocalBlurWhenCircuitBreakerIsOpen(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
@@ -97,14 +97,14 @@ class AnonymizationServiceTest extends TestCase
         $this->circuitBreaker->expects($this->never())
             ->method('recordSuccess');
 
-        $service    = new AnonymizationService(
+        $service = new AnonymizationService(
             $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $imageBytes = $this->createTestImage();
-        $result     = $service->process($imageBytes);
+        $result = $service->process($imageBytes);
 
         $this->assertIsArray($result);
         $this->assertNotEmpty($result['anonymizedBytes']);
@@ -118,9 +118,9 @@ class AnonymizationServiceTest extends TestCase
     {
         $image = imagecreatetruecolor(128, 128);
 
-        $red   = imagecolorallocate($image, 255, 0, 0);
+        $red = imagecolorallocate($image, 255, 0, 0);
         $green = imagecolorallocate($image, 0, 255, 0);
-        $blue  = imagecolorallocate($image, 0, 0, 255);
+        $blue = imagecolorallocate($image, 0, 0, 255);
         $white = imagecolorallocate($image, 255, 255, 255);
 
         imagefilledrectangle($image, 0, 0, 43, 127, $red);
@@ -134,6 +134,8 @@ class AnonymizationServiceTest extends TestCase
 
         imagedestroy($image);
 
-        return $imageData !== false ? $imageData : '';
+        return false !== $imageData ? $imageData : '';
     }
 }
+
+

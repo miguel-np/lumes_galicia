@@ -24,14 +24,14 @@ final readonly class UserStatsController
 
     public function stats(#[CurrentUser] ?User $user, string $id): JsonResponse
     {
-        if ($user === null) {
+        if (null === $user) {
             return new JsonResponse(['error' => 'Autenticación requerida'], Response::HTTP_UNAUTHORIZED);
         }
 
         $uuid = Uuid::fromString($id);
         $targetUser = $this->entityManager->getRepository(User::class)->find($uuid);
 
-        if ($targetUser === null) {
+        if (null === $targetUser) {
             throw new NotFoundHttpException('Usuario no encontrado');
         }
 

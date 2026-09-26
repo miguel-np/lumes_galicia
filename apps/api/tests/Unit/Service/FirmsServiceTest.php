@@ -9,7 +9,6 @@ use App\Service\CircuitBreakerInterface;
 use App\Service\FirmsService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -21,12 +20,12 @@ class FirmsServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->httpClient      = $this->createMock(HttpClientInterface::class);
-        $this->circuitBreaker  = $this->createMock(CircuitBreakerInterface::class);
-        $this->riskRepository  = $this->createMock(MunicipalityRiskRepository::class);
+        $this->httpClient = $this->createMock(HttpClientInterface::class);
+        $this->circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
+        $this->riskRepository = $this->createMock(MunicipalityRiskRepository::class);
     }
 
-    public function test_fetch_active_fires_returns_empty_array_when_no_api_key(): void
+    public function testFetchActiveFiresReturnsEmptyArrayWhenNoApiKey(): void
     {
         $this->circuitBreaker->expects($this->never())
             ->method('isAvailable');
@@ -44,7 +43,7 @@ class FirmsServiceTest extends TestCase
         $this->assertEmpty($result);
     }
 
-    public function test_circuit_breaker_prevents_api_call_when_open(): void
+    public function testCircuitBreakerPreventsApiCallWhenOpen(): void
     {
         $this->circuitBreaker->method('isAvailable')
             ->willReturn(false);
@@ -65,17 +64,17 @@ class FirmsServiceTest extends TestCase
         $this->assertEmpty($result);
     }
 
-    public function test_csv_parsing_with_valid_data(): void
+    public function testCsvParsingWithValidData(): void
     {
         $csv = "latitude,longitude,brightness,scan_track,acq_date,acq_time,satellite,confidence,version,bright_t31,frp,daynight\n"
-            . "42.5,-8.2,345.1,1.2,2026-06-13,1430,NOAA-20,h,2.0NRT,290.5,15.3,D\n"
-            . "43.1,-7.8,320.4,1.1,2026-06-13,1435,NOAA-20,n,2.0NRT,285.2,8.7,D\n"
-            . "41.9,-9.1,310.2,1.0,2026-06-13,1420,NOAA-20,h,2.0NRT,288.9,22.1,D\n";
+            ."42.5,-8.2,345.1,1.2,2026-06-13,1430,NOAA-20,h,2.0NRT,290.5,15.3,D\n"
+            ."43.1,-7.8,320.4,1.1,2026-06-13,1435,NOAA-20,n,2.0NRT,285.2,8.7,D\n"
+            ."41.9,-9.1,310.2,1.0,2026-06-13,1420,NOAA-20,h,2.0NRT,288.9,22.1,D\n";
 
-        $service  = $this->buildServiceWithKey();
+        $service = $this->buildServiceWithKey();
 
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('parseCsv');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('parseCsv');
         $method->setAccessible(true);
 
         /** @var list<array<string, mixed>> $result */
@@ -89,11 +88,11 @@ class FirmsServiceTest extends TestCase
         $this->assertSame('D', $result[0]['daynight']);
     }
 
-    public function test_empty_csv_returns_empty_array(): void
+    public function testEmptyCsvReturnsEmptyArray(): void
     {
-        $service    = $this->buildServiceWithKey();
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('parseCsv');
+        $service = $this->buildServiceWithKey();
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('parseCsv');
         $method->setAccessible(true);
 
         /** @var list<array<string, mixed>> $result */
@@ -103,13 +102,13 @@ class FirmsServiceTest extends TestCase
         $this->assertEmpty($result);
     }
 
-    public function test_headers_only_csv_returns_empty_array(): void
+    public function testHeadersOnlyCsvReturnsEmptyArray(): void
     {
         $csv = "latitude,longitude,brightness,scan_track,acq_date,acq_time,satellite,confidence,version,bright_t31,frp,daynight\n";
 
-        $service    = $this->buildServiceWithKey();
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('parseCsv');
+        $service = $this->buildServiceWithKey();
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('parseCsv');
         $method->setAccessible(true);
 
         /** @var list<array<string, mixed>> $result */
@@ -119,12 +118,12 @@ class FirmsServiceTest extends TestCase
         $this->assertEmpty($result);
     }
 
-    public function test_get_statistics_with_sample_fire_data(): void
+    public function testGetStatisticsWithSampleFireData(): void
     {
         $csv = "latitude,longitude,brightness,scan_track,acq_date,acq_time,satellite,confidence,version,bright_t31,frp,daynight\n"
-            . "42.5,-8.2,345.1,1.2,2026-06-13,1430,NOAA-20,h,2.0NRT,290.5,15.3,D\n"
-            . "43.1,-7.8,320.4,1.1,2026-06-13,1435,NOAA-20,n,2.0NRT,285.2,8.7,D\n"
-            . "41.9,-9.1,310.2,1.0,2026-06-13,1420,Terra,h,2.0NRT,288.9,22.1,D\n";
+            ."42.5,-8.2,345.1,1.2,2026-06-13,1430,NOAA-20,h,2.0NRT,290.5,15.3,D\n"
+            ."43.1,-7.8,320.4,1.1,2026-06-13,1435,NOAA-20,n,2.0NRT,285.2,8.7,D\n"
+            ."41.9,-9.1,310.2,1.0,2026-06-13,1420,Terra,h,2.0NRT,288.9,22.1,D\n";
 
         $response = $this->createMock(ResponseInterface::class);
         $response->method('getContent')->willReturn($csv);

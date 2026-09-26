@@ -17,13 +17,13 @@ final readonly class RequestIdProcessor
     {
         $request = $this->requestStack->getCurrentRequest();
 
-        if ($request === null) {
+        if (null === $request) {
             return $record;
         }
 
         $requestId = $request->attributes->get('request_id');
 
-        if ($requestId === null) {
+        if (null === $requestId) {
             return $record;
         }
 

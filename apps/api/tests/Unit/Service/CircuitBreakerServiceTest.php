@@ -38,7 +38,7 @@ class CircuitBreakerServiceTest extends TestCase
     public function testItResetsAfterCooldown(): void
     {
         // Open the circuit with failures
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 5; ++$i) {
             $this->service->recordFailure();
         }
 
@@ -51,7 +51,7 @@ class CircuitBreakerServiceTest extends TestCase
             cooldownSeconds: 0,
         );
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 5; ++$i) {
             $service->recordFailure();
         }
 
@@ -61,7 +61,7 @@ class CircuitBreakerServiceTest extends TestCase
     public function testItRecordsSuccessDoesNotAffectOpenState(): void
     {
         // Open the circuit
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 5; ++$i) {
             $this->service->recordFailure();
         }
 
@@ -86,7 +86,7 @@ class CircuitBreakerServiceTest extends TestCase
 
     public function testItResetsManually(): void
     {
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 5; ++$i) {
             $this->service->recordFailure();
         }
 

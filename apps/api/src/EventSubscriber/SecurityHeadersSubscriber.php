@@ -26,28 +26,29 @@ final readonly class SecurityHeadersSubscriber
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
         $csp = "default-src 'none'; "
-            . "frame-ancestors 'none'; "
-            . "base-uri 'self'; "
-            . "form-action 'self'; "
-            . "script-src 'self'; "
-            . "style-src 'self'; "
-            . "img-src 'self' data: https://*.s3.amazonaws.com https://*.digitaloceanspaces.com; "
-            . "connect-src 'self'; "
-            . "media-src 'none'; "
-            . "object-src 'none'; "
-            . "font-src 'self'; "
-            . "manifest-src 'self'; ";
+            ."frame-ancestors 'none'; "
+            ."base-uri 'self'; "
+            ."form-action 'self'; "
+            ."script-src 'self'; "
+            ."style-src 'self'; "
+            ."img-src 'self' data: https://*.s3.amazonaws.com https://*.digitaloceanspaces.com; "
+            ."connect-src 'self'; "
+            ."media-src 'none'; "
+            ."object-src 'none'; "
+            ."font-src 'self'; "
+            ."manifest-src 'self'; ";
 
         $env = $_ENV['APP_ENV'] ?? 'prod';
-        if ($env === 'dev') {
+        if ('dev' === $env) {
             $csp = str_replace("script-src 'self'", "script-src 'self' 'unsafe-inline'", $csp);
             $csp = str_replace("style-src 'self'", "style-src 'self' 'unsafe-inline'", $csp);
         }
 
         $response->headers->set('Content-Security-Policy', $csp);
 
-        if ($env === 'prod') {
+        if ('prod' === $env) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
     }
 }
+

@@ -49,7 +49,7 @@ final readonly class RequestIdSubscriber
         $request = $event->getRequest();
         $requestId = $request->attributes->get(self::REQUEST_ID_ATTRIBUTE);
 
-        if ($requestId === null) {
+        if (null === $requestId) {
             return;
         }
 

@@ -7,13 +7,9 @@ namespace App\Entity;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use App\Repository\CitizenReportRepository;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
-
-use function count;
 
 #[ORM\Entity(repositoryClass: CitizenReportRepository::class)]
 #[ORM\Table(name: 'citizen_reports')]
@@ -50,7 +46,7 @@ class CitizenReport
     private ?float $exifLongitude = null;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE, nullable: true)]
-    private ?DateTimeInterface $exifTimestamp = null;
+    private ?\DateTimeInterface $exifTimestamp = null;
 
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $deviceInfo = null;
@@ -78,13 +74,13 @@ class CitizenReport
     private ?self $isDuplicateOf = null;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $createdAt;
+    private \DateTimeInterface $createdAt;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $updatedAt;
+    private \DateTimeInterface $updatedAt;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE, nullable: true)]
-    private ?DateTimeInterface $publishedAt = null;
+    private ?\DateTimeInterface $publishedAt = null;
 
     #[ORM\Column(type: Types::STRING, length: 2048, nullable: true)]
     private ?string $publishedPhotoUrl = null;
@@ -107,11 +103,11 @@ class CitizenReport
 
     public function __construct()
     {
-        $this->id               = Uuid::v7();
+        $this->id = Uuid::v7();
         $this->validationStatus = ValidationStatus::PENDING;
-        $this->severityLevel    = SeverityLevel::LOW;
-        $this->createdAt        = new DateTimeImmutable();
-        $this->updatedAt        = new DateTimeImmutable();
+        $this->severityLevel = SeverityLevel::LOW;
+        $this->createdAt = new \DateTimeImmutable();
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getId(): Uuid
@@ -203,12 +199,12 @@ class CitizenReport
         return $this;
     }
 
-    public function getExifTimestamp(): ?DateTimeInterface
+    public function getExifTimestamp(): ?\DateTimeInterface
     {
         return $this->exifTimestamp;
     }
 
-    public function setExifTimestamp(?DateTimeInterface $exifTimestamp): self
+    public function setExifTimestamp(?\DateTimeInterface $exifTimestamp): self
     {
         $this->exifTimestamp = $exifTimestamp;
 
@@ -311,36 +307,36 @@ class CitizenReport
         return $this;
     }
 
-    public function getCreatedAt(): DateTimeInterface
+    public function getCreatedAt(): \DateTimeInterface
     {
         return $this->createdAt;
     }
 
-    public function setCreatedAt(DateTimeInterface $createdAt): self
+    public function setCreatedAt(\DateTimeInterface $createdAt): self
     {
         $this->createdAt = $createdAt;
 
         return $this;
     }
 
-    public function getUpdatedAt(): DateTimeInterface
+    public function getUpdatedAt(): \DateTimeInterface
     {
         return $this->updatedAt;
     }
 
-    public function setUpdatedAt(DateTimeInterface $updatedAt): self
+    public function setUpdatedAt(\DateTimeInterface $updatedAt): self
     {
         $this->updatedAt = $updatedAt;
 
         return $this;
     }
 
-    public function getPublishedAt(): ?DateTimeInterface
+    public function getPublishedAt(): ?\DateTimeInterface
     {
         return $this->publishedAt;
     }
 
-    public function setPublishedAt(?DateTimeInterface $publishedAt): self
+    public function setPublishedAt(?\DateTimeInterface $publishedAt): self
     {
         $this->publishedAt = $publishedAt;
 
@@ -426,12 +422,14 @@ class CitizenReport
             $this->aiScore,
             $this->identityScore,
             $this->reputationScore,
-        ], static fn ($s) => $s !== null);
+        ], static fn ($s) => null !== $s);
 
-        if (count($scores) === 0) {
+        if (0 === \count($scores)) {
             return 0.0;
         }
 
-        return round(array_sum($scores) / count($scores), 4);
+        return round(array_sum($scores) / \count($scores), 4);
     }
 }
+
+

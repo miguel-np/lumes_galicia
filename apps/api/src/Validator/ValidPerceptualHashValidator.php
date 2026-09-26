@@ -24,7 +24,7 @@ final readonly class ValidPerceptualHashValidator extends ConstraintValidator
             throw new UnexpectedTypeException($constraint, ValidPerceptualHash::class);
         }
 
-        if ($value === null || $value === '') {
+        if (null === $value || '' === $value) {
             return;
         }
 
@@ -43,7 +43,7 @@ final readonly class ValidPerceptualHashValidator extends ConstraintValidator
 
             $existingHash = $existingReport->getPerceptualHash();
 
-            if ($existingHash === null) {
+            if (null === $existingHash) {
                 continue;
             }
 

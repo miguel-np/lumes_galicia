@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\AuditIdentityRepository;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -30,15 +28,15 @@ class AuditIdentity
     private string $sessionHash;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $createdAt;
+    private \DateTimeInterface $createdAt;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $expiresAt;
+    private \DateTimeInterface $expiresAt;
 
     public function __construct()
     {
-        $this->id        = Uuid::v7();
-        $this->createdAt = new DateTimeImmutable();
+        $this->id = Uuid::v7();
+        $this->createdAt = new \DateTimeImmutable();
     }
 
     public function getId(): Uuid
@@ -70,24 +68,24 @@ class AuditIdentity
         return $this;
     }
 
-    public function getCreatedAt(): DateTimeInterface
+    public function getCreatedAt(): \DateTimeInterface
     {
         return $this->createdAt;
     }
 
-    public function setCreatedAt(DateTimeInterface $createdAt): self
+    public function setCreatedAt(\DateTimeInterface $createdAt): self
     {
         $this->createdAt = $createdAt;
 
         return $this;
     }
 
-    public function getExpiresAt(): DateTimeInterface
+    public function getExpiresAt(): \DateTimeInterface
     {
         return $this->expiresAt;
     }
 
-    public function setExpiresAt(DateTimeInterface $expiresAt): self
+    public function setExpiresAt(\DateTimeInterface $expiresAt): self
     {
         $this->expiresAt = $expiresAt;
 
@@ -96,6 +94,8 @@ class AuditIdentity
 
     public function isExpired(): bool
     {
-        return new DateTimeImmutable() > $this->expiresAt;
+        return new \DateTimeImmutable() > $this->expiresAt;
     }
 }
+
+

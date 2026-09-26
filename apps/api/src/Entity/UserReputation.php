@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\UserReputationRepository;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -34,12 +32,12 @@ class UserReputation
     private int $reportCount = 0;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $lastUpdated;
+    private \DateTimeInterface $lastUpdated;
 
     public function __construct()
     {
-        $this->id          = Uuid::v7();
-        $this->lastUpdated = new DateTimeImmutable();
+        $this->id = Uuid::v7();
+        $this->lastUpdated = new \DateTimeImmutable();
     }
 
     public function getId(): Uuid
@@ -95,12 +93,12 @@ class UserReputation
         return $this;
     }
 
-    public function getLastUpdated(): DateTimeInterface
+    public function getLastUpdated(): \DateTimeInterface
     {
         return $this->lastUpdated;
     }
 
-    public function setLastUpdated(DateTimeInterface $lastUpdated): self
+    public function setLastUpdated(\DateTimeInterface $lastUpdated): self
     {
         $this->lastUpdated = $lastUpdated;
 
