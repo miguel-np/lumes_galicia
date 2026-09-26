@@ -123,6 +123,9 @@ jobs:
       - name: Install dependencies
         run: composer install --no-progress --prefer-dist --no-interaction
 
+      - name: Prepare Symfony test environment
+        run: cp .env.test .env
+
       - name: Run database migrations
         env:
           DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia_test?serverVersion=16&charset=utf8
