@@ -50,6 +50,7 @@ services:
         arguments:
             $privateStorage: '@private.storage'
             $publicStorage: '@public.storage'
+            $s3Client: '@Aws\\S3\\S3Client'
 
     App\Service\Storage\S3StorageServiceInterface: '@App\Service\Storage\S3StorageService'
 
