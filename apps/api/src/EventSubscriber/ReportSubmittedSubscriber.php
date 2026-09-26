@@ -8,6 +8,7 @@ use App\Entity\Enum\ModerationStatus;
 use App\Entity\ModerationQueue;
 use App\Event\ReportSubmittedEvent;
 use App\Message\Command\ScoreReportCommand;
+use App\Repository\ModerationQueueRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -18,6 +19,7 @@ final readonly class ReportSubmittedSubscriber
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private ModerationQueueRepository $moderationQueueRepository,
         private MessageBusInterface $messageBus,
         private LoggerInterface $logger,
     ) {
@@ -26,6 +28,14 @@ final readonly class ReportSubmittedSubscriber
     public function __invoke(ReportSubmittedEvent $event): void
     {
         $report = $event->report;
+
+        if ($this->moderationQueueRepository->findOneByReportId($report->getId()) !== null) {
+            $this->logger->info('ReportSubmittedSubscriber: moderation queue already exists for report {reportId}', [
+                'reportId' => $report->getId()->toRfc4122(),
+            ]);
+
+            return;
+        }
 
         $queue = new ModerationQueue();
         $queue->setReport($report);
