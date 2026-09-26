@@ -12,6 +12,7 @@ env:
   ECR_API_REPOSITORY: lume-galicia-staging-api
   ECR_WORKER_REPOSITORY: lume-galicia-staging-worker
   ECR_ML_REPOSITORY: lume-galicia-staging-ml-model
+  ECR_NGINX_REPOSITORY: lume-galicia-staging-nginx
   ECS_CLUSTER: lume-galicia-staging
   ECS_API_SERVICE: lume-galicia-staging-api-web
   ECS_WORKER_SERVICE: lume-galicia-staging-api-worker
@@ -77,6 +78,18 @@ jobs:
             ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WORKER_REPOSITORY }}:latest
           build-args: |
             APP_ENV=staging
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Nginx image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/nginx.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_NGINX_REPOSITORY }}:${{ steps.tags.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_NGINX_REPOSITORY }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
