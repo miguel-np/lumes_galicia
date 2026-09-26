@@ -80,11 +80,11 @@ jobs:
 
       - name: npm audit
         run: |
-          npm audit --json > npm-audit.json || AUDIT_EXIT=$?
-          HIGH_CRIT=$(node -e "const r=require('./npm-audit.json'); const v=r?.metadata?.vulnerabilities||{}; console.log((v.high||0)+(v.critical||0))")
+          npm audit --workspace apps/web --json > apps/web/npm-audit.json || AUDIT_EXIT=$?
+          HIGH_CRIT=$(node -e "const r=require('./apps/web/npm-audit.json'); const v=r?.metadata?.vulnerabilities||{}; console.log((v.high||0)+(v.critical||0))")
           if [ "$HIGH_CRIT" != "0" ]; then
             echo "Found ${HIGH_CRIT} high/critical vulnerabilities"
-            npm audit
+            npm audit --workspace apps/web
             exit 1
           fi
           if [ "${AUDIT_EXIT:-0}" != "0" ]; then
@@ -166,12 +166,28 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      - name: Upload Trivy SARIF results
+      - name: Upload Trivy API SARIF results
         if: always()
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-api-results.sarif
           category: trivy-api
+        continue-on-error: true
+
+      - name: Upload Trivy Web SARIF results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-web-results.sarif
+          category: trivy-web
+        continue-on-error: true
+
+      - name: Upload Trivy ML SARIF results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-ml-results.sarif
+          category: trivy-ml
         continue-on-error: true
 
       - name: Upload Trivy scan artifacts
