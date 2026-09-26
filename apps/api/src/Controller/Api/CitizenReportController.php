@@ -105,32 +105,6 @@ class CitizenReportController
             $report->setReportDescription($dto->description);
         }
 
-        if ($dto->photoUrl !== null) {
-            try {
-                $imageBytes = @file_get_contents($dto->photoUrl);
-
-                if ($imageBytes !== false) {
-                    $resolutionResult = $this->resolutionValidationService->validate($imageBytes);
-
-                    if (!$resolutionResult->isValid) {
-                        return new JsonResponse([
-                            'error'   => 'Image does not meet quality requirements',
-                            'details' => $resolutionResult->getErrors(),
-                        ], Response::HTTP_UNPROCESSABLE_ENTITY);
-                    }
-
-                    $perceptualHash = $this->perceptualHashService->generateFromBytes($imageBytes);
-
-                    if ($perceptualHash !== null) {
-                        $report->setPerceptualHash($perceptualHash);
-                    }
-                }
-            } catch (Throwable $e) {
-                $this->logger?->warning('CitizenReportController: image processing failed: {message}', [
-                    'message' => $e->getMessage(),
-                ]);
-            }
-        }
 
         if ($dto->photoBase64 !== null) {
             try {
