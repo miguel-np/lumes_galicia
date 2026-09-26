@@ -9,6 +9,7 @@ use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
 use App\Repository\ModerationQueueRepository;
+use App\Service\Storage\S3StorageServiceInterface;
 use App\Service\Reputation\ReputationServiceInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -62,7 +63,7 @@ class ModerationController
                 'status'          => $item->getStatus()->value,
                 'priority'        => $item->getPriority(),
                 'severity'        => $report->getSeverityLevel()->value,
-                'photo_url'       => $report->getPhotoUrl(),
+                'photo_url'       => $report->getPhotoS3Key() !== null ? $this->storageService->getTemporaryUrl($report->getPhotoS3Key()) : null,
                 'description'     => $report->getReportDescription(),
                 'latitude'        => $report->getReportedLatitude(),
                 'longitude'       => $report->getReportedLongitude(),
@@ -104,7 +105,7 @@ class ModerationController
             'priority'  => $item->getPriority(),
             'report'    => [
                 'severity'        => $report->getSeverityLevel()->value,
-                'photo_url'       => $report->getPhotoUrl(),
+                'photo_url'       => $report->getPhotoS3Key() !== null ? $this->storageService->getTemporaryUrl($report->getPhotoS3Key()) : null,
                 'description'     => $report->getReportDescription(),
                 'latitude'        => $report->getReportedLatitude(),
                 'longitude'       => $report->getReportedLongitude(),
