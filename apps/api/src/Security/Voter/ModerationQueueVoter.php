@@ -9,22 +9,20 @@ use App\Entity\User;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
-use function in_array;
-
 final class ModerationQueueVoter extends Voter
 {
-    public const VIEW    = 'MODERATION_VIEW';
+    public const VIEW = 'MODERATION_VIEW';
     public const APPROVE = 'MODERATION_APPROVE';
-    public const REJECT  = 'MODERATION_REJECT';
-    public const ASSIGN  = 'MODERATION_ASSIGN';
+    public const REJECT = 'MODERATION_REJECT';
+    public const ASSIGN = 'MODERATION_ASSIGN';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        if (!in_array($attribute, [self::VIEW, self::APPROVE, self::REJECT, self::ASSIGN], true)) {
+        if (!\in_array($attribute, [self::VIEW, self::APPROVE, self::REJECT, self::ASSIGN], true)) {
             return false;
         }
 
-        return $subject instanceof ModerationQueue || $subject === null;
+        return $subject instanceof ModerationQueue || null === $subject;
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
@@ -35,23 +33,23 @@ final class ModerationQueueVoter extends Voter
             return false;
         }
 
-        if (in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (\in_array('ROLE_ADMIN', $user->getRoles(), true)) {
             return true;
         }
 
-        if (!in_array('ROLE_MODERATOR', $user->getRoles(), true)) {
+        if (!\in_array('ROLE_MODERATOR', $user->getRoles(), true)) {
             return false;
         }
 
         if ($subject instanceof ModerationQueue) {
-            $assignedTo       = $subject->getAssignedTo();
-            $isAssignedToUser = $assignedTo !== null && $assignedTo->getId()->equals($user->getId());
+            $assignedTo = $subject->getAssignedTo();
+            $isAssignedToUser = null !== $assignedTo && $assignedTo->getId()->equals($user->getId());
 
             return match ($attribute) {
-                self::VIEW                  => true,
-                self::APPROVE, self::REJECT => $isAssignedToUser || $assignedTo === null,
-                self::ASSIGN                => $assignedTo === null,
-                default                     => false,
+                self::VIEW => true,
+                self::APPROVE, self::REJECT => $isAssignedToUser || null === $assignedTo,
+                self::ASSIGN => null === $assignedTo,
+                default => false,
             };
         }
 

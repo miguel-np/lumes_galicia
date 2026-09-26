@@ -10,11 +10,11 @@ use Symfony\Component\Validator\Validation;
 
 class ReviewDtoTest extends TestCase
 {
-    public function test_from_request_correctly_maps_action_and_notes(): void
+    public function testFromRequestCorrectlyMapsActionAndNotes(): void
     {
         $data = [
             'action' => 'approve',
-            'notes'  => 'Looks legit',
+            'notes' => 'Looks legit',
         ];
 
         $dto = ReviewDto::fromRequest($data);
@@ -23,7 +23,7 @@ class ReviewDtoTest extends TestCase
         $this->assertSame('Looks legit', $dto->notes);
     }
 
-    public function test_from_request_handles_missing_optional_notes(): void
+    public function testFromRequestHandlesMissingOptionalNotes(): void
     {
         $data = [
             'action' => 'reject',
@@ -35,7 +35,7 @@ class ReviewDtoTest extends TestCase
         $this->assertNull($dto->notes);
     }
 
-    public function test_from_request_defaults_missing_action_to_empty_string(): void
+    public function testFromRequestDefaultsMissingActionToEmptyString(): void
     {
         $dto = ReviewDto::fromRequest([]);
 
@@ -43,42 +43,42 @@ class ReviewDtoTest extends TestCase
         $this->assertNull($dto->notes);
     }
 
-    public function test_is_reject_returns_true_for_reject_action(): void
+    public function testIsRejectReturnsTrueForRejectAction(): void
     {
         $dto = new ReviewDto(action: 'reject');
 
         $this->assertTrue($dto->isReject());
     }
 
-    public function test_is_reject_returns_false_for_approve_action(): void
+    public function testIsRejectReturnsFalseForApproveAction(): void
     {
         $dto = new ReviewDto(action: 'approve');
 
         $this->assertFalse($dto->isReject());
     }
 
-    public function test_has_notes_returns_true_with_non_empty_notes(): void
+    public function testHasNotesReturnsTrueWithNonEmptyNotes(): void
     {
         $dto = new ReviewDto(action: 'approve', notes: '  Content is okay  ');
 
         $this->assertTrue($dto->hasNotes());
     }
 
-    public function test_has_notes_returns_false_with_null_notes(): void
+    public function testHasNotesReturnsFalseWithNullNotes(): void
     {
         $dto = new ReviewDto(action: 'approve', notes: null);
 
         $this->assertFalse($dto->hasNotes());
     }
 
-    public function test_has_notes_returns_false_with_empty_or_whitespace_notes(): void
+    public function testHasNotesReturnsFalseWithEmptyOrWhitespaceNotes(): void
     {
         $dto = new ReviewDto(action: 'approve', notes: '   ');
 
         $this->assertFalse($dto->hasNotes());
     }
 
-    public function test_valid_actions_pass_validation(): void
+    public function testValidActionsPassValidation(): void
     {
         $validator = Validation::createValidatorBuilder()
             ->enableAttributeMapping()
@@ -93,7 +93,7 @@ class ReviewDtoTest extends TestCase
         $this->assertCount(0, $violations2);
     }
 
-    public function test_invalid_action_fails_validation(): void
+    public function testInvalidActionFailsValidation(): void
     {
         $validator = Validation::createValidatorBuilder()
             ->enableAttributeMapping()
@@ -120,20 +120,20 @@ class ReviewDtoTest extends TestCase
     {
         return [
             'approve' => ['approve'],
-            'reject'  => ['reject'],
+            'reject' => ['reject'],
         ];
     }
 
     /**
      * @dataProvider validActionProvider
      */
-    public function test_valid_actions_create_valid_dto(string $action): void
+    public function testValidActionsCreateValidDto(string $action): void
     {
         $validator = Validation::createValidatorBuilder()
             ->enableAttributeMapping()
             ->getValidator();
 
-        $dto        = new ReviewDto(action: $action);
+        $dto = new ReviewDto(action: $action);
         $violations = $validator->validate($dto);
 
         $this->assertCount(0, $violations);
@@ -146,21 +146,21 @@ class ReviewDtoTest extends TestCase
     {
         return [
             'empty string' => [''],
-            'random'       => ['delete'],
-            'uppercase'    => ['APPROVE'],
+            'random' => ['delete'],
+            'uppercase' => ['APPROVE'],
         ];
     }
 
     /**
      * @dataProvider invalidActionProvider
      */
-    public function test_invalid_actions_fail_validation(string $action): void
+    public function testInvalidActionsFailValidation(string $action): void
     {
         $validator = Validation::createValidatorBuilder()
             ->enableAttributeMapping()
             ->getValidator();
 
-        $dto        = new ReviewDto(action: $action);
+        $dto = new ReviewDto(action: $action);
         $violations = $validator->validate($dto);
 
         $this->assertGreaterThan(0, $violations->count());

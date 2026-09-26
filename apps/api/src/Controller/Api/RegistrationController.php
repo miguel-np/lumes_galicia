@@ -17,9 +17,6 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
-use function count;
-use function is_array;
-
 final readonly class RegistrationController
 {
     public function __construct(
@@ -41,13 +38,13 @@ final readonly class RegistrationController
         if (!$limit->isAccepted()) {
             return new JsonResponse(
                 ['error' => 'Demasiadas solicitudes. Inténtalo más tarde.'],
-                Response::HTTP_TOO_MANY_REQUESTS
+                Response::HTTP_TOO_MANY_REQUESTS,
             );
         }
 
         $data = json_decode($request->getContent(), true);
 
-        if (!is_array($data)) {
+        if (!\is_array($data)) {
             return new JsonResponse(['error' => 'Cuerpo JSON no válido'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -55,7 +52,7 @@ final readonly class RegistrationController
 
         $violations = $this->validator->validate($dto);
 
-        if (count($violations) > 0) {
+        if (\count($violations) > 0) {
             $errors = [];
             foreach ($violations as $violation) {
                 $errors[] = [
@@ -69,7 +66,7 @@ final readonly class RegistrationController
 
         $existingUser = $this->userRepository->findOneByEmail($dto->email);
 
-        if ($existingUser !== null) {
+        if (null !== $existingUser) {
             return new JsonResponse(['error' => 'Este email ya está registrado'], Response::HTTP_CONFLICT);
         }
 

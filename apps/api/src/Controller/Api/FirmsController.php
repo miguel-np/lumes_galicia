@@ -25,7 +25,7 @@ final readonly class FirmsController
         if (!$limit->isAccepted()) {
             return new JsonResponse(
                 ['error' => 'Demasiadas solicitudes', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
-                Response::HTTP_TOO_MANY_REQUESTS
+                Response::HTTP_TOO_MANY_REQUESTS,
             );
         }
 
@@ -44,7 +44,7 @@ final readonly class FirmsController
         if (!$limit->isAccepted()) {
             return new JsonResponse(
                 ['error' => 'Demasiadas solicitudes', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
-                Response::HTTP_TOO_MANY_REQUESTS
+                Response::HTTP_TOO_MANY_REQUESTS,
             );
         }
 

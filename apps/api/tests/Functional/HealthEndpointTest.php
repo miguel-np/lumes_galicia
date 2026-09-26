@@ -75,7 +75,7 @@ class HealthEndpointTest extends WebTestCase
 
         $hasUnhealthy = false;
         foreach ($data['services'] as $service) {
-            if ($service['status'] === 'unhealthy') {
+            if ('unhealthy' === $service['status']) {
                 $hasUnhealthy = true;
                 if (isset($service['message'])) {
                     $this->assertIsString($service['message']);
@@ -104,7 +104,9 @@ class HealthEndpointTest extends WebTestCase
         $this->assertMatchesRegularExpression(
             '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[\+\-]\d{2}:\d{2}$/',
             $data['timestamp'],
-            'Timestamp should be in ISO 8601 format'
+            'Timestamp should be in ISO 8601 format',
         );
     }
 }
+
+

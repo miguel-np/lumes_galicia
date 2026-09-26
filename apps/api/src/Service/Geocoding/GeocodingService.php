@@ -78,7 +78,7 @@ final readonly class GeocodingService implements GeocodingServiceInterface
 
     private function respectRateLimit(): void
     {
-        if (self::$lastRequestTime !== null) {
+        if (null !== self::$lastRequestTime) {
             $elapsed = microtime(true) - self::$lastRequestTime;
             if ($elapsed < self::RATE_LIMIT_SECONDS) {
                 usleep((int) ((self::RATE_LIMIT_SECONDS - $elapsed) * 1_000_000));

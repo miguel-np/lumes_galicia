@@ -29,7 +29,7 @@ final readonly class ReportSubmittedSubscriber
     {
         $report = $event->report;
 
-        if ($this->moderationQueueRepository->findOneByReportId($report->getId()) !== null) {
+        if (null !== $this->moderationQueueRepository->findOneByReportId($report->getId())) {
             $this->logger->info('ReportSubmittedSubscriber: moderation queue already exists for report {reportId}', [
                 'reportId' => $report->getId()->toRfc4122(),
             ]);

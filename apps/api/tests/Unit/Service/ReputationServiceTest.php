@@ -19,7 +19,7 @@ class ReputationServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->entityManager       = $this->createMock(EntityManagerInterface::class);
+        $this->entityManager = $this->createMock(EntityManagerInterface::class);
         $this->reputationRepository = $this->createMock(UserReputationRepository::class);
 
         $this->service = new ReputationService(
@@ -94,8 +94,8 @@ class ReputationServiceTest extends TestCase
 
     public function testItUpdatesExistingReputation(): void
     {
-        $user       = $this->createUser(4, 3, 1);
-        $existing   = new UserReputation();
+        $user = $this->createUser(4, 3, 1);
+        $existing = new UserReputation();
         $existing->setUser($user);
         $existing->setScore(0.8);
 

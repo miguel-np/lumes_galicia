@@ -105,7 +105,7 @@ class CitizenReportRepository extends ServiceEntityRepository
             $statusName = $row['validationStatus'] instanceof ValidationStatus
                 ? $row['validationStatus']->value
                 : $row['validationStatus'];
-            $results[$statusName] = (int)$row['cnt'];
+            $results[$statusName] = (int) $row['cnt'];
         }
 
         return $results;

@@ -6,17 +6,17 @@ namespace App\Entity\Enum;
 
 enum SeverityLevel: string
 {
-    case LOW      = 'low';
-    case MEDIUM   = 'medium';
-    case HIGH     = 'high';
+    case LOW = 'low';
+    case MEDIUM = 'medium';
+    case HIGH = 'high';
     case CRITICAL = 'critical';
 
     public function label(): string
     {
         return match ($this) {
-            self::LOW      => 'Baixo',
-            self::MEDIUM   => 'Medio',
-            self::HIGH     => 'Alto',
+            self::LOW => 'Baixo',
+            self::MEDIUM => 'Medio',
+            self::HIGH => 'Alto',
             self::CRITICAL => 'Crítico',
         };
     }
@@ -24,10 +24,11 @@ enum SeverityLevel: string
     public function numericValue(): int
     {
         return match ($this) {
-            self::LOW      => 1,
-            self::MEDIUM   => 2,
-            self::HIGH     => 3,
+            self::LOW => 1,
+            self::MEDIUM => 2,
+            self::HIGH => 3,
             self::CRITICAL => 4,
         };
     }
 }
+

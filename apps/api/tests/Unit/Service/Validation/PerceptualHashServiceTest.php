@@ -7,8 +7,6 @@ namespace App\Tests\Unit\Service\Validation;
 use App\Service\Validation\PerceptualHashService;
 use PHPUnit\Framework\TestCase;
 
-use const PHP_INT_MAX;
-
 class PerceptualHashServiceTest extends TestCase
 {
     private PerceptualHashService $service;
@@ -18,7 +16,7 @@ class PerceptualHashServiceTest extends TestCase
         $this->service = new PerceptualHashService();
     }
 
-    public function test_generate_from_bytes_produces_hex_string(): void
+    public function testGenerateFromBytesProducesHexString(): void
     {
         $imageBytes = $this->createTestImage();
 
@@ -29,14 +27,14 @@ class PerceptualHashServiceTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]+$/i', $hash);
     }
 
-    public function test_generate_from_bytes_returns_null_for_invalid_data(): void
+    public function testGenerateFromBytesReturnsNullForInvalidData(): void
     {
         $hash = $this->service->generateFromBytes('not an image');
 
         $this->assertNull($hash);
     }
 
-    public function test_same_image_produces_same_hash(): void
+    public function testSameImageProducesSameHash(): void
     {
         $imageBytes = $this->createTestImage();
 
@@ -48,7 +46,7 @@ class PerceptualHashServiceTest extends TestCase
         $this->assertSame($hash1, $hash2);
     }
 
-    public function test_hamming_distance_identical(): void
+    public function testHammingDistanceIdentical(): void
     {
         $imageBytes = $this->createTestImage();
 
@@ -59,7 +57,7 @@ class PerceptualHashServiceTest extends TestCase
         $this->assertSame(0, $distance);
     }
 
-    public function test_is_duplicate_with_identical_hash(): void
+    public function testIsDuplicateWithIdenticalHash(): void
     {
         $imageBytes = $this->createTestImage();
 
@@ -69,34 +67,34 @@ class PerceptualHashServiceTest extends TestCase
         $this->assertTrue($this->service->isDuplicate($hash, $hash));
     }
 
-    public function test_is_duplicate_with_different_hash(): void
+    public function testIsDuplicateWithDifferentHash(): void
     {
         $this->assertTrue(
             $this->service->isDuplicate(
                 '0000000000000000000000000000000000000000000000000000000000000000',
                 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-                256
-            )
+                256,
+            ),
         );
 
         $this->assertFalse(
             $this->service->isDuplicate(
                 '0000000000000000000000000000000000000000000000000000000000000000',
                 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-                5
-            )
+                5,
+            ),
         );
     }
 
-    public function test_hamming_distance_with_malformed_hash(): void
+    public function testHammingDistanceWithMalformedHash(): void
     {
         $distance = $this->service->hammingDistance('zzz', 'aaa');
-        $this->assertSame(PHP_INT_MAX, $distance);
+        $this->assertSame(\PHP_INT_MAX, $distance);
     }
 
-    public function test_generate_from_nonexistent_file(): void
+    public function testGenerateFromNonexistentFile(): void
     {
-        $hash = $this->service->generateFromFile('/tmp/nonexistent_image_' . uniqid() . '.jpg');
+        $hash = $this->service->generateFromFile('/tmp/nonexistent_image_'.uniqid().'.jpg');
         $this->assertNull($hash);
     }
 
@@ -107,9 +105,9 @@ class PerceptualHashServiceTest extends TestCase
     {
         $image = imagecreatetruecolor(128, 128);
 
-        $red   = imagecolorallocate($image, 255, 0, 0);
+        $red = imagecolorallocate($image, 255, 0, 0);
         $green = imagecolorallocate($image, 0, 255, 0);
-        $blue  = imagecolorallocate($image, 0, 0, 255);
+        $blue = imagecolorallocate($image, 0, 0, 255);
         $white = imagecolorallocate($image, 255, 255, 255);
 
         imagefilledrectangle($image, 0, 0, 43, 127, $red);

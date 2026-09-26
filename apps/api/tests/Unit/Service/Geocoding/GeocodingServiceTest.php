@@ -17,7 +17,7 @@ class GeocodingServiceTest extends TestCase
         $response->method('toArray')->willReturn([
             'address' => [
                 'municipality' => 'Santiago de Compostela',
-                'state'        => 'A Coruña',
+                'state' => 'A Coruña',
             ],
         ]);
 
@@ -51,7 +51,7 @@ class GeocodingServiceTest extends TestCase
         $response->method('toArray')->willReturn([
             'address' => [
                 'municipality' => 'Ourense',
-                'state'        => 'Ourense',
+                'state' => 'Ourense',
             ],
         ]);
 
@@ -92,7 +92,7 @@ class GeocodingServiceTest extends TestCase
         $response = $this->createMock(ResponseInterface::class);
         $response->method('toArray')->willReturn([
             'address' => [
-                'city'     => 'Vigo',
+                'city' => 'Vigo',
                 'province' => 'Pontevedra',
             ],
         ]);
@@ -112,7 +112,7 @@ class GeocodingServiceTest extends TestCase
         $response = $this->createMock(ResponseInterface::class);
         $response->method('toArray')->willReturn([
             'address' => [
-                'town'   => 'Ribadeo',
+                'town' => 'Ribadeo',
                 'region' => 'Provincia de Lugo',
             ],
         ]);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -30,7 +29,7 @@ class UserStatsEndpointTest extends WebTestCase
         $token = $this->authenticateAsModerator($client);
 
         $client->request($method, $uri, [], [], [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
         ]);
     }
 
@@ -53,7 +52,7 @@ class UserStatsEndpointTest extends WebTestCase
         $user = $this->createModeratorUser();
 
         $client = static::createClient();
-        $this->requestWithToken($client, 'GET', '/api/users/' . $user->getId()->toRfc4122() . '/stats');
+        $this->requestWithToken($client, 'GET', '/api/users/'.$user->getId()->toRfc4122().'/stats');
 
         self::assertResponseStatusCodeSame(200);
 
@@ -69,7 +68,7 @@ class UserStatsEndpointTest extends WebTestCase
         $user = $this->createModeratorUser();
 
         $client = static::createClient();
-        $this->requestWithToken($client, 'GET', '/api/users/' . $user->getId()->toRfc4122() . '/stats');
+        $this->requestWithToken($client, 'GET', '/api/users/'.$user->getId()->toRfc4122().'/stats');
 
         $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(0, $data['totalReports']);
@@ -82,8 +81,9 @@ class UserStatsEndpointTest extends WebTestCase
         $user = $this->createModeratorUser();
 
         $client = static::createClient();
-        $this->requestWithToken($client, 'GET', '/api/users/' . $user->getId()->toRfc4122() . '/stats');
+        $this->requestWithToken($client, 'GET', '/api/users/'.$user->getId()->toRfc4122().'/stats');
 
         self::assertResponseHeaderSame('content-type', 'application/json');
     }
 }
+

@@ -42,14 +42,14 @@ trait AuthenticationHelperTrait
         $client->request('POST', '/api/auth/login', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode([
-            'email'    => $email,
+            'email' => $email,
             'password' => $password,
         ], JSON_THROW_ON_ERROR));
 
         $response = $client->getResponse();
 
-        if ($response->getStatusCode() !== 200) {
-            throw new \RuntimeException('Authentication failed: ' . $response->getContent());
+        if (200 !== $response->getStatusCode()) {
+            throw new \RuntimeException('Authentication failed: '.$response->getContent());
         }
 
         /** @var array{token: string} $data */
@@ -85,8 +85,9 @@ trait AuthenticationHelperTrait
         $em->flush();
 
         return [
-            'report'    => $report,
+            'report' => $report,
             'queueItem' => $queueItem,
         ];
     }
 }
+

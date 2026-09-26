@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Storage;
 
 use App\Service\Storage\S3StorageService;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class S3StorageServiceTest extends TestCase
@@ -47,27 +46,27 @@ class S3StorageServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->privateStorage = $this->createMock(\League\Flysystem\Filesystem::class);
-        $this->publicStorage  = $this->createMock(\League\Flysystem\Filesystem::class);
-        $this->service        = new S3StorageService(
+        $this->publicStorage = $this->createMock(\League\Flysystem\Filesystem::class);
+        $this->service = new S3StorageService(
             $this->privateStorage,
             $this->publicStorage,
         );
     }
 
-    public function test_store_original_returns_valid_s3_key_path(): void
+    public function testStoreOriginalReturnsValidS3KeyPath(): void
     {
-        $imageBytes  = 'fake-image-bytes-content';
+        $imageBytes = 'fake-image-bytes-content';
         $contentType = 'image/png';
 
-        $writtenKey    = null;
-        $writtenBytes  = null;
+        $writtenKey = null;
+        $writtenBytes = null;
         $writtenConfig = null;
 
         $this->privateStorage
             ->method('write')
             ->willReturnCallback(static function (string $key, string $bytes, array $config) use (&$writtenKey, &$writtenBytes, &$writtenConfig): void {
-                $writtenKey    = $key;
-                $writtenBytes  = $bytes;
+                $writtenKey = $key;
+                $writtenBytes = $bytes;
                 $writtenConfig = $config;
             });
 
@@ -81,20 +80,20 @@ class S3StorageServiceTest extends TestCase
         $this->assertSame('private', $writtenConfig['ACL'] ?? null);
     }
 
-    public function test_store_anonymized_returns_valid_s3_key_path(): void
+    public function testStoreAnonymizedReturnsValidS3KeyPath(): void
     {
-        $imageBytes  = 'fake-webp-bytes-content';
+        $imageBytes = 'fake-webp-bytes-content';
         $contentType = 'image/webp';
 
-        $writtenKey    = null;
-        $writtenBytes  = null;
+        $writtenKey = null;
+        $writtenBytes = null;
         $writtenConfig = null;
 
         $this->publicStorage
             ->method('write')
             ->willReturnCallback(static function (string $key, string $bytes, array $config) use (&$writtenKey, &$writtenBytes, &$writtenConfig): void {
-                $writtenKey    = $key;
-                $writtenBytes  = $bytes;
+                $writtenKey = $key;
+                $writtenBytes = $bytes;
                 $writtenConfig = $config;
             });
 
@@ -109,7 +108,7 @@ class S3StorageServiceTest extends TestCase
         $this->assertSame('max-age=2592000, public', $writtenConfig['CacheControl'] ?? null);
     }
 
-    public function test_get_public_url_returns_correct_s3_url_format(): void
+    public function testGetPublicUrlReturnsCorrectS3UrlFormat(): void
     {
         $key = 'anonymized/2026/06/13/abc-123.webp';
 
@@ -122,7 +121,7 @@ class S3StorageServiceTest extends TestCase
         $this->assertSame('https://lume-galicia-media.s3.amazonaws.com/anonymized/2026/06/13/abc-123.webp', $url);
     }
 
-    public function test_delete_original_does_not_throw_when_key_does_not_exist(): void
+    public function testDeleteOriginalDoesNotThrowWhenKeyDoesNotExist(): void
     {
         $this->privateStorage->method('has')->willReturn(false);
 
@@ -133,7 +132,7 @@ class S3StorageServiceTest extends TestCase
         $this->assertTrue(true);
     }
 
-    public function test_delete_original_deletes_when_key_exists(): void
+    public function testDeleteOriginalDeletesWhenKeyExists(): void
     {
         $key = 'originals/2026/06/01/photo.jpg';
 

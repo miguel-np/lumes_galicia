@@ -6,8 +6,6 @@ namespace App\Entity;
 
 use App\Entity\Enum\ModerationStatus;
 use App\Repository\ModerationQueueRepository;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -39,23 +37,23 @@ class ModerationQueue
     private int $priority = 0;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $createdAt;
+    private \DateTimeInterface $createdAt;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $updatedAt;
+    private \DateTimeInterface $updatedAt;
 
     #[ORM\Column(type: Types::DATETIMETZ_MUTABLE, nullable: true)]
-    private ?DateTimeInterface $reviewedAt = null;
+    private ?\DateTimeInterface $reviewedAt = null;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $reviewNotes = null;
 
     public function __construct()
     {
-        $this->id        = Uuid::v7();
-        $this->status    = ModerationStatus::PENDING;
-        $this->createdAt = new DateTimeImmutable();
-        $this->updatedAt = new DateTimeImmutable();
+        $this->id = Uuid::v7();
+        $this->status = ModerationStatus::PENDING;
+        $this->createdAt = new \DateTimeImmutable();
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getId(): Uuid
@@ -111,36 +109,36 @@ class ModerationQueue
         return $this;
     }
 
-    public function getCreatedAt(): DateTimeInterface
+    public function getCreatedAt(): \DateTimeInterface
     {
         return $this->createdAt;
     }
 
-    public function setCreatedAt(DateTimeInterface $createdAt): self
+    public function setCreatedAt(\DateTimeInterface $createdAt): self
     {
         $this->createdAt = $createdAt;
 
         return $this;
     }
 
-    public function getUpdatedAt(): DateTimeInterface
+    public function getUpdatedAt(): \DateTimeInterface
     {
         return $this->updatedAt;
     }
 
-    public function setUpdatedAt(DateTimeInterface $updatedAt): self
+    public function setUpdatedAt(\DateTimeInterface $updatedAt): self
     {
         $this->updatedAt = $updatedAt;
 
         return $this;
     }
 
-    public function getReviewedAt(): ?DateTimeInterface
+    public function getReviewedAt(): ?\DateTimeInterface
     {
         return $this->reviewedAt;
     }
 
-    public function setReviewedAt(?DateTimeInterface $reviewedAt): self
+    public function setReviewedAt(?\DateTimeInterface $reviewedAt): self
     {
         $this->reviewedAt = $reviewedAt;
 
@@ -161,27 +159,29 @@ class ModerationQueue
 
     public function markInReview(?User $assignedTo): void
     {
-        $this->status     = ModerationStatus::IN_REVIEW;
+        $this->status = ModerationStatus::IN_REVIEW;
         $this->assignedTo = $assignedTo;
-        $this->updatedAt  = new DateTimeImmutable();
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function approve(?string $notes = null): void
     {
-        $this->status     = ModerationStatus::APPROVED;
-        $this->reviewedAt = new DateTimeImmutable();
-        $this->updatedAt  = new DateTimeImmutable();
+        $this->status = ModerationStatus::APPROVED;
+        $this->reviewedAt = new \DateTimeImmutable();
+        $this->updatedAt = new \DateTimeImmutable();
 
-        if ($notes !== null) {
+        if (null !== $notes) {
             $this->reviewNotes = $notes;
         }
     }
 
     public function reject(string $notes): void
     {
-        $this->status      = ModerationStatus::REJECTED;
+        $this->status = ModerationStatus::REJECTED;
         $this->reviewNotes = $notes;
-        $this->reviewedAt  = new DateTimeImmutable();
-        $this->updatedAt   = new DateTimeImmutable();
+        $this->reviewedAt = new \DateTimeImmutable();
+        $this->updatedAt = new \DateTimeImmutable();
     }
 }
+
+

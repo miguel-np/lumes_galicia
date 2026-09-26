@@ -23,12 +23,12 @@ final readonly class ReviewDto
 
     public function isReject(): bool
     {
-        return $this->action === 'reject';
+        return 'reject' === $this->action;
     }
 
     public function hasNotes(): bool
     {
-        return $this->notes !== null && trim($this->notes) !== '';
+        return null !== $this->notes && '' !== trim($this->notes);
     }
 
     /**

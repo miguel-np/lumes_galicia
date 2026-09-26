@@ -86,7 +86,7 @@ class ReportStatusTest extends WebTestCase
         self::assertResponseHeaderSame('content-type', 'application/json');
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame($report->getId()->toRfc4122(), $data['id']);
         $this->assertSame('pending', $data['status']);
@@ -97,14 +97,14 @@ class ReportStatusTest extends WebTestCase
     {
         $report = $this->createReport([
             'technical_score' => 0.85,
-            'ai_score'        => 0.72,
+            'ai_score' => 0.72,
         ]);
 
         $client = static::createClient();
         $client->request('GET', "/api/reports/{$report->getId()->toRfc4122()}/status");
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('scores', $data);
         $this->assertIsArray($data['scores']);
@@ -125,7 +125,7 @@ class ReportStatusTest extends WebTestCase
         $client->request('GET', "/api/reports/{$report->getId()->toRfc4122()}/status");
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('pending', $data['status']);
     }
@@ -138,7 +138,7 @@ class ReportStatusTest extends WebTestCase
         $client->request('GET', "/api/reports/{$report->getId()->toRfc4122()}/status");
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertNull($data['scores']['technical']);
         $this->assertNull($data['scores']['ai']);
@@ -166,7 +166,7 @@ class ReportStatusTest extends WebTestCase
         $client->request('GET', "/api/reports/{$report->getId()->toRfc4122()}/status");
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('ai_labels', $data);
         $this->assertSame(['smoke' => 0.95, 'fire' => 0.88, 'forest' => 0.76], $data['ai_labels']);
@@ -180,7 +180,7 @@ class ReportStatusTest extends WebTestCase
         $client->request('GET', "/api/reports/{$report->getId()->toRfc4122()}/status");
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertNotNull($data['scores']['combined']);
         $this->assertEquals(0.0, $data['scores']['combined']);
@@ -194,19 +194,21 @@ class ReportStatusTest extends WebTestCase
         $client->request('GET', "/api/reports/{$report->getId()->toRfc4122()}/status");
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('created_at', $data);
         $this->assertArrayHasKey('updated_at', $data);
 
         $this->assertMatchesRegularExpression(
             '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[\+\-]\d{2}:\d{2}$/',
-            $data['created_at']
+            $data['created_at'],
         );
 
         $this->assertMatchesRegularExpression(
             '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[\+\-]\d{2}:\d{2}$/',
-            $data['updated_at']
+            $data['updated_at'],
         );
     }
 }
+
+
