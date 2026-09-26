@@ -35,6 +35,7 @@ final readonly class CreateReportDto
         public ?string $photoUrl = null,
 
         #[Assert\Type(type: 'string', message: 'La imagen en base64 debe ser un texto')]
+        #[Assert\Length(max: 14680064, maxMessage: 'La imagen codificada supera el tamaño máximo permitido')]
         public ?string $photoBase64 = null,
 
         #[Assert\Type(type: 'array', message: 'Los datos EXIF deben ser un array')]
