@@ -7,6 +7,7 @@ namespace App\Message\Handler;
 use App\Entity\CitizenReport;
 use App\Message\Command\ScoreReportCommand;
 use App\Service\Scoring\ImageScoringService;
+use App\Service\Storage\S3StorageServiceInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -18,6 +19,7 @@ class StartScoringHandler
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ImageScoringService $imageScoringService,
+        private readonly S3StorageServiceInterface $storageService,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -34,10 +36,10 @@ class StartScoringHandler
             return;
         }
 
-        $photoUrl = $report->getPhotoUrl();
+        $photoS3Key = $report->getPhotoS3Key();
 
-        if ($photoUrl === null) {
-            $this->logger?->warning('StartScoringHandler: report has no photo URL: {id}', [
+        if ($photoS3Key === null) {
+            $this->logger?->warning('StartScoringHandler: report has no stored photo: {id}', [
                 'id' => $command->reportId->toRfc4122(),
             ]);
 
@@ -48,7 +50,7 @@ class StartScoringHandler
             'id' => $command->reportId->toRfc4122(),
         ]);
 
-        $score = $this->imageScoringService->score($photoUrl);
+        $score = $this->imageScoringService->score($this->storageService->getTemporaryUrl($photoS3Key));
 
         $report->setAiScore($score->combinedScore);
         $report->setAiLabels($score->toArray());
