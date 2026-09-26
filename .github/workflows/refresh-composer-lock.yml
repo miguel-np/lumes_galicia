@@ -30,3 +30,5 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "chore: synchronize composer lock file"
           git push origin HEAD:fix/p0-90-report-submitted-event
+
+# trigger lock refresh
