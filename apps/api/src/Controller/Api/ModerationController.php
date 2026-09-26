@@ -16,15 +16,20 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
+use Doctrine\ORM\LockMode;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 use function count;
 use function is_array;
+use function in_array;
+use Throwable;
 
 class ModerationController
 {
@@ -95,6 +100,11 @@ class ModerationController
             throw new NotFoundHttpException('Queue item not found');
         }
 
+        $isAdmin = in_array('ROLE_ADMIN', $user->getRoles(), true);
+        if (!$isAdmin && ($item->getAssignedTo() === null || !$item->getAssignedTo()->getId()->equals($user->getId()))) {
+            throw new AccessDeniedHttpException('This moderation item is assigned to another moderator');
+        }
+
         $report = $item->getReport();
 
         return new JsonResponse([
@@ -141,11 +151,6 @@ class ModerationController
         }
 
         $uuid = Uuid::fromString($id);
-        $item = $this->moderationQueueRepository->find($uuid);
-
-        if ($item === null) {
-            throw new NotFoundHttpException('Queue item not found');
-        }
 
         $data = json_decode($request->getContent(), true);
 
@@ -168,16 +173,40 @@ class ModerationController
             return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
         }
 
-        $report = $item->getReport();
+        $this->entityManager->beginTransaction();
 
-        if (!$dto->isReject()) {
-            $item->approve($dto->notes);
+        try {
+            $item = $this->moderationQueueRepository->find($uuid, LockMode::PESSIMISTIC_WRITE);
+
+            if ($item === null) {
+                throw new NotFoundHttpException('Queue item not found');
+            }
+
+            $isAdmin = in_array('ROLE_ADMIN', $user->getRoles(), true);
+            $assignedTo = $item->getAssignedTo();
+
+            if (!$isAdmin && ($assignedTo === null || !$assignedTo->getId()->equals($user->getId()))) {
+                throw new AccessDeniedHttpException('This moderation item is assigned to another moderator');
+            }
+
+            if (in_array($item->getStatus()->value, ['approved', 'rejected'], true)) {
+                throw new ConflictHttpException('Moderation item has already been reviewed');
+            }
+
+            if (!$isAdmin && $item->getStatus()->value !== 'in_review') {
+                throw new ConflictHttpException('Moderation item is not assigned for review');
+            }
+
+            $report = $item->getReport();
+
+            if (!$dto->isReject()) {
+                $item->approve($dto->notes);
             $report->setValidationStatus(ValidationStatus::VALIDATED);
             $report->setModerator($user);
             $report->setPublishedAt(new DateTimeImmutable());
-            $report->setModerationNotes($dto->notes);
-        } else {
-            if (!$dto->hasNotes()) {
+                $report->setModerationNotes($dto->notes);
+            } else {
+                if (!$dto->hasNotes()) {
                 return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
             }
 
