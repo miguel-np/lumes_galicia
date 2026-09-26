@@ -63,6 +63,11 @@ variable "worker_task_memory" {
   default     = 2048
 }
 
+variable "nginx_ecr_repository_url" {
+  description = "ECR repository URL for the nginx sidecar"
+  type        = string
+}
+
 variable "api_ecr_repository_url" {
   description = "ECR repository URL for API image"
   type        = string
