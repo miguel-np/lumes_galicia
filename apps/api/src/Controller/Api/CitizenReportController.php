@@ -7,7 +7,7 @@ namespace App\Controller\Api;
 use App\Dto\CreateReportDto;
 use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
-use App\Message\Command\ScoreReportCommand;
+use App\Event\ReportSubmittedEvent;
 use App\Service\Anonymization\AnonymizationServiceInterface;
 use App\Service\Geocoding\GeocodingServiceInterface;
 use App\Service\Reputation\ReputationServiceInterface;
@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -36,7 +36,7 @@ class CitizenReportController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ValidatorInterface $validator,
-        private readonly MessageBusInterface $bus,
+        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ExifValidationService $exifValidationService,
         private readonly PerceptualHashService $perceptualHashService,
         private readonly ResolutionValidationService $resolutionValidationService,
@@ -204,7 +204,7 @@ class CitizenReportController
         $this->entityManager->persist($report);
         $this->entityManager->flush();
 
-        $this->bus->dispatch(new ScoreReportCommand($report->getId()));
+        $this->eventDispatcher->dispatch(new ReportSubmittedEvent($report));
 
         $this->logger?->info('CitizenReportController: report submitted', [
             'report_id' => $report->getId()->toRfc4122(),
