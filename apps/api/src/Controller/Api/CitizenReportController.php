@@ -22,6 +22,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
@@ -88,6 +89,10 @@ class CitizenReportController
             return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
         }
 
+        if ($dto->photoUrl !== null) {
+            throw new UnprocessableEntityHttpException('photo_url is not supported; upload the image as photo_base64 or use the managed storage upload flow');
+        }
+
         $severityEnum = $dto->getSeverityEnum();
 
         $report = new CitizenReport();
@@ -101,8 +106,6 @@ class CitizenReportController
         }
 
         if ($dto->photoUrl !== null) {
-            $report->setPhotoUrl($dto->photoUrl);
-
             try {
                 $imageBytes = @file_get_contents($dto->photoUrl);
 
@@ -159,7 +162,6 @@ class CitizenReportController
 
                 $anonymizedS3Key = $this->storageService->storeAnonymized($anonymizedResult['anonymizedBytes']);
                 $report->setPublishedPhotoUrl($this->storageService->getPublicUrl($anonymizedS3Key));
-                $report->setPhotoUrl($this->storageService->getTemporaryUrl($originalS3Key));
             } catch (Throwable $e) {
                 $this->logger?->warning('Image processing from base64 failed: {message}', [
                     'message' => $e->getMessage(),
