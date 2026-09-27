@@ -1,97 +1,137 @@
-# Fartura
+# Lume Galicia — Plataforma de monitorización de incendios forestais
 
-Plataforma profesional de recetas, gastronomía y cocina, construida con PHP y Symfony.
+[![CI](https://github.com/lume-galicia/lumes_galicia/actions/workflows/ci.yml/badge.svg)](https://github.com/lume-galicia/lumes_galicia/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777bb4.svg)](https://php.net)
+[![Node 20](https://img.shields.io/badge/Node-20-339933.svg)](https://nodejs.org)
+[![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://postgresql.org)
 
-Fartura trata cada receta como contenido estructurado, versionable y reutilizable. La arquitectura está preparada para crecer desde una web editorial hasta una plataforma con cuentas, colecciones, listas de la compra, planificación y API.
+**Lume Galicia** é unha plataforma de código aberto para a monitorización de incendios forestais e a participación cidadá na Comunidade Autónoma de Galicia. Permite á cidadanía reportar avistamentos de lumes con fotos xeolocalizadas, ofrece un panel público con visualización en tempo real do risco de incendios mediante MapLibre, e integra datos de detección satelital de NASA FIRMS.
 
-> Estado: fundación arquitectónica. Este repositorio procede de un producto anterior (Lume Galicia). El código específico de incendios se retirará mediante las tareas de migración; no se mezclará con el dominio de Fartura.
+O obxectivo principal é **complementar** —non substituír— o sistema de emerxencias 112, priorizando a privacidade desde o deseño mediante a anonimización automática de imaxes e o tratamento de datos conforme ao Regulamento Xeral de Protección de Datos (GDPR).
 
-## Objetivos
+Desenvolvido para Cruz Roja Española (Capítulo Galego) como iniciativa pro-bono.
 
-- Recetas estructuradas y versionadas.
-- Web rápida, accesible y orientada a SEO.
-- Backend Symfony modular.
-- PostgreSQL como fuente de verdad.
-- Redis para caché y coordinación.
-- Symfony Messenger para trabajo asíncrono.
-- Imágenes en object storage + CDN.
-- Seguridad por diseño.
-- CI obligatorio.
-- Internacionalización preparada para español y gallego.
+## Inicio rápido
 
-## Arquitectura objetivo
+```bash
+# Clonar o repositorio
+git clone https://github.com/lume-galicia/lumes_galicia.git
+cd lumes_galicia
 
-```text
-                 CDN / caché
-                     |
-                Web Symfony
-                     |
-          +----------+----------+
-          |                     |
-     PostgreSQL                Redis
-          |
-     Messenger / workers
-          |
-   +------+------+------+
-   |      |      |      |
-  Media Search  Email  Jobs
+# Iniciar o entorno de desenvolvemento (require Docker e Docker Compose)
+docker compose up -d
+
+# Instalar dependencias
+make install
+
+# Crear a base de datos e cargar datos de exemplo
+make db-setup
+
+# Abrir a aplicación
+# Frontend: http://localhost:3000
+# API: http://localhost:8080/api
+# Adminer (DB): http://localhost:8082
 ```
 
-El producto comienza como monolito modular. Los límites de dominio permiten separar componentes posteriormente si el volumen lo justifica.
+## Estado do proxecto
 
-## Dominios
+| Fase | Milestone | Estado |
+|------|-----------|--------|
+| M1-M2 | [Fundación][m1] — NASA FIRMS, PostGIS, mapa MapLibre, CI/CD | 🚧 En progreso |
+| M2-M3 | [MVP][m2] — Alertas push, geofencing, IRDI, EFFIS, app móbil | 📋 Planificado |
+| M3-M4 | [Lanzamento][m3] — Galego, tendas, SEO, restricións queimas | 📋 Planificado |
+| M4-M6 | [Comunidade e IA][m4] — Reportes cidadáns, validación IA, moderación | 📋 Planificado |
+| M6-M12 | [Crecemento][m5] — Premium, dashboard concellos, API pública | 📋 Planificado |
+| M12+ | [Expansión][m6] — Asturias, Cantabria, Portugal | 💡 Futuro |
 
-- Recetas y versiones.
-- Ingredientes y unidades.
-- Taxonomía y etiquetas.
-- Usuarios, roles y permisos.
-- Editorial y publicación.
-- Media.
-- Búsqueda.
-- Valoraciones y moderación.
-- Colecciones y favoritos.
-- Listas de la compra.
-- SEO.
-- Auditoría y observabilidad.
+[m1]: https://github.com/miguel-np/lumes_galicia/milestone/1
+[m2]: https://github.com/miguel-np/lumes_galicia/milestone/2
+[m3]: https://github.com/miguel-np/lumes_galicia/milestone/3
+[m4]: https://github.com/miguel-np/lumes_galicia/milestone/4
+[m5]: https://github.com/miguel-np/lumes_galicia/milestone/5
+[m6]: https://github.com/miguel-np/lumes_galicia/milestone/6
 
-## Stack objetivo
+### KPIs obxectivo
 
-| Capa | Tecnología |
-|---|---|
-| Backend | Symfony 7.4 LTS / PHP 8.3+ |
-| Persistencia | PostgreSQL |
-| ORM | Doctrine ORM |
-| Caché | Redis |
-| Asíncrono | Symfony Messenger |
-| Web | Twig + Symfony UX |
-| Imágenes | Object Storage + CDN |
-| Tests | PHPUnit |
-| Calidad | PHPStan + PHP-CS-Fixer |
-| CI/CD | GitHub Actions |
-| Contenedores | Docker |
-
-## Principios
-
-1. El dominio no depende de HTTP, Twig, Doctrine ni proveedores externos.
-2. Los controladores son delgados.
-3. Las operaciones importantes se expresan como casos de uso.
-4. Los ingredientes son datos estructurados, no texto inseparable.
-5. Las recetas publicadas son versionables.
-6. Los slugs antiguos conservan redirecciones.
-7. Los secretos nunca se almacenan en Git.
-8. El contenido externo se valida, escapa y autoriza.
-9. Las tareas pesadas se ejecutan de forma asíncrona.
-10. Los cambios relevantes tienen pruebas y documentación.
+| Métrica | M3 | M6 | M12 |
+|---------|----|----|-----|
+| Usuarios activos/mes | 500 | 2.000 | 8.000 |
+| App installs | 200 | 1.500 | 6.000 |
+| Reportes cidadáns validados | — | 50 | 500 |
+| Clientes B2G (concellos) | 0 | 0–1 | 3–5 |
+| Ingresos mensuais | 0 € | 100 € | 1.000 €+ |
 
 ## Documentación
 
-- docs/vision.md
-- docs/architecture.md
-- docs/domain-model.md
-- docs/security.md
-- docs/development.md
-- docs/roadmap.md
+A documentación completa do proxecto atópase no directorio [`docs/`](docs/README.md):
 
-## Licencia
+- [Arquitectura do sistema](docs/arquitectura.md)
+- [Decisiones Arquitectónicas (ADRs)](docs/adr/)
+- [Especificación da API](docs/api/openapi.yaml)
+- [Guía de contribución](docs/contributing.md)
+- [Guía para axentes de IA](AGENTS.md)
+- [Runbooks operativos](docs/runbooks/)
+- [Estimación de custos](docs/estimacion-costes.md)
 
-La licencia definitiva se establecerá antes de la primera versión pública.
+## Arquitectura
+
+```
+┌───────────────────────────────────────────────────┐
+│                   CloudFront CDN                    │
+└─────────────┬──────────────────────┬───────────────┘
+              │                      │
+    ┌─────────▼────────┐   ┌────────▼─────────┐
+    │  Next.js (ECS)   │   │  Symfony API     │
+    │  Frontend Web    │   │  (ECS Fargate)   │
+    └──────────────────┘   └──────┬───────────┘
+                                  │
+              ┌───────────────────┼───────────────────┐
+              │                   │                   │
+    ┌─────────▼────────┐ ┌───────▼───────┐ ┌─────────▼────────┐
+    │  PostgreSQL 16   │ │   Redis 7     │ │    S3 Buckets    │
+    │  + PostGIS 3.4   │ │  Cache/Queue  │ │  (Images/Assets) │
+    └──────────────────┘ └───────────────┘ └──────────────────┘
+              │
+    ┌─────────▼──────────────────────────┐
+    │  Symfony Messenger Workers (ECS)    │
+    │  ┌──────────┐ ┌──────┐ ┌────────┐  │
+    │  │ Vision AI│ │Moder.│ │Firms   │  │
+    │  │ Processor│ │Worker│ │Poller  │  │
+    │  └──────────┘ └──────┘ └────────┘  │
+    └────────────────────────────────────┘
+```
+
+## Estrutura do monorepo
+
+| Directorio    | Descrición                                          |
+|---------------|-----------------------------------------------------|
+| `apps/api/`   | Backend Symfony 7 (API REST + traballadores de cola) |
+| `apps/web/`   | Frontend Next.js 14 con MapLibre                     |
+| `packages/`   | Paquetes compartidos TypeScript (tipos, UI)          |
+| `infra/`      | Docker Compose e Terraform (staging/produción)       |
+| `docs/`       | Documentación, ADRs, especificación OpenAPI          |
+| `.github/`    | GitHub Actions (CI/CD) e templates                   |
+| `.opencode/`  | Skills e instrucións para asistentes de IA           |
+
+## Stack tecnolóxico
+
+| Capa          | Tecnoloxía                                    |
+|---------------|-----------------------------------------------|
+| Backend       | Symfony 7.x / PHP 8.3                         |
+| Frontend      | Next.js 14 / TypeScript 5.x / Tailwind CSS    |
+| Base de datos | PostgreSQL 16 + PostGIS 3.4                   |
+| Caché/Colas   | Redis 7 + Symfony Messenger                   |
+| Infraestrutura| AWS (ECS Fargate, RDS, ElastiCache, S3)       |
+| CI/CD         | GitHub Actions                                |
+| IaC           | Terraform 1.x                                 |
+
+## Equipo
+
+Lume Galicia é mantido por un equipo de voluntariado técnico. Contacto e coordinación a través de GitHub Issues e Discussions neste repositorio.
+
+## Licenza
+
+Este proxecto está licenciado baixo a [Licenza MIT](LICENSE).
+
+Copyright (c) 2024 Lume Galicia Contributors.
