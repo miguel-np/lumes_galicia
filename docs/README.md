@@ -5,6 +5,7 @@
 - [Visión](vision.md)
 - [Arquitectura](architecture.md)
 - [Modelo de dominio](domain-model.md)
+- [Calidad, testing y tooling](quality.md)
 - [Seguridad](security.md)
 - [Desarrollo](development.md)
 - [Roadmap](roadmap.md)
