@@ -1,243 +1,271 @@
-# AGENTS.md — Lume Galicia
+# AGENTS.md — Fartura
 
-## Project Overview
+## Propósito
 
-**Lume Galicia** (Galician for "Galician Fire") is an open-source wildfire monitoring and citizen reporting platform for the autonomous community of Galicia, Spain. The platform enables citizens to report wildfire sightings with geolocated photos, provides a public dashboard with real-time fire risk visualization via Leaflet + react-leaflet, and integrates satellite fire detection data from NASA FIRMS. A core design goal is to complement — not replace — the emergency 112 system while prioritizing privacy by design through automated image anonymization and GDPR-compliant data handling.
+Fartura es una plataforma profesional de recetas. Prioridades: mantenibilidad, seguridad, SEO, accesibilidad, rendimiento y evolución controlada del dominio.
 
-The platform is being built for the Spanish Chapter of the Red Cross (Cruz Roja) as a pro-bono initiative.
+Este archivo define las reglas que deben seguir los agentes de código y cualquier automatización que modifique el repositorio.
 
-## Tech Stack
+## Regla principal
 
-| Layer       | Technology                              |
-|-------------|-----------------------------------------|
-| Backend     | Symfony 7.x / PHP 8.3                   |
-| Frontend    | Next.js 14 / TypeScript 5.x / Tailwind CSS |
-| Database    | PostgreSQL 16 + PostGIS 3.4             |
-| Cache/Queue | Redis 7 + Symfony Messenger             |
-| Infra       | AWS (ECS Fargate, RDS, ElastiCache, S3) |
-| CI/CD       | GitHub Actions                          |
-| IaC         | Terraform 1.x                           |
+No implementar cambios funcionales importantes sobre una base arquitectónica o de dependencias que todavía esté en migración.
 
-**Key PHP Packages:** Doctrine ORM, API Platform, LexikJWTAuthenticationBundle, Flysystem (S3 adapter), Symfony Messenger, Google Cloud Vision, AWS SDK for PHP (Rekognition).
+Antes de modificar código:
+1. Leer este archivo.
+2. Revisar la documentación relevante en `docs/`.
+3. Identificar issues/PRs relacionadas.
+4. Comprobar las restricciones arquitectónicas y de seguridad aplicables.
+5. Mantener el alcance de la tarea; no introducir refactors no relacionados.
 
-**Key Node Packages:** Next.js, NextAuth.js, Leaflet + react-leaflet, Zod, React Hook Form, date-fns.
+## Idioma
 
-## Repository Structure
+- Documentación y textos dirigidos a usuarios: español.
+- Gallego preparado mediante Symfony Translation.
+- Código, clases, métodos, variables, commits y nombres de infraestructura: inglés.
+- No mezclar nombres de dominio en gallego y español dentro del código.
 
-```
-lumes_galicia/
-├── apps/
-│   ├── api/          # Symfony 7 backend (REST API + Messenger workers)
-│   └── web/          # Next.js 14 frontend
-├── packages/
-│   ├── types/        # Shared TypeScript type definitions
-│   └── ui/           # Shared React UI component library (future)
-├── infra/
-│   ├── docker/       # Docker Compose files for local development
-│   └── terraform/    # IaC: environments/staging, environments/production, modules/
-├── docs/
-│   ├── adr/          # Architecture Decision Records
-│   ├── api/          # OpenAPI specification
-│   └── architecture/ # Architecture diagrams and decisions
-├── .github/
-│   ├── workflows/    # CI/CD pipeline definitions
-│   └── ISSUE_TEMPLATE/
-└── .opencode/
-    ├── instructions.md
-    └── skills/       # Domain-specific AI assistant skills
+## Arquitectura
+
+Monolito modular:
+
+```text
+src/
+├── Recipe/
+├── Ingredient/
+├── Taxonomy/
+├── User/
+├── Editorial/
+├── Media/
+├── Search/
+├── Review/
+├── Collection/
+├── ShoppingList/
+├── Seo/
+├── Audit/
+└── Shared/
 ```
 
-## Development Commands
+Cada módulo puede contener `Domain/`, `Application/`, `Infrastructure/` y `UI/` cuando su complejidad lo justifique.
 
-### Root
+### Reglas arquitectónicas
 
-```bash
-# Install all dependencies (PHP + JS)
-make install
+- El dominio no depende de Symfony, Doctrine ni infraestructura.
+- Application orquesta casos de uso; no contiene lógica de persistencia específica.
+- Infrastructure implementa adaptadores y persistencia.
+- UI expone interfaces HTTP/CLI/Messenger cuando corresponda.
+- Los límites entre módulos deben ser explícitos.
+- No acceder a clases internas de otro módulo saltándose sus contratos.
+- Usar Deptrac para verificar las reglas arquitectónicas.
+- `Shared/` debe ser pequeño y no convertirse en un almacén genérico de utilidades.
+- Las entidades Doctrine no son contratos de API.
+- Usar DTOs/Commands/Queries/Responses cuando sea necesario separar dominio, aplicación y transporte.
 
-# Start all services (API, web, PostgreSQL, Redis)
-docker compose up -d      # or: make up
+## Reglas PHP/Symfony
 
-# Run all tests
-make test
+- PHP con `declare(strict_types=1);`.
+- Symfony 7.4 LTS como línea base.
+- PHP 8.3+.
+- Doctrine ORM con atributos PHP.
+- Inyección de dependencias por constructor.
+- Sin service locator.
+- Controllers delgados.
+- Validación mediante Symfony Validator.
+- Autorización mediante Symfony Security y Voters.
+- UUID/ULID para identificadores públicos.
+- Transacciones explícitas cuando una operación requiera consistencia entre varias escrituras.
+- Sin SQL concatenado con datos externos.
+- Evitar N+1 y consultas innecesarias.
+- Preferir objetos de dominio y value objects frente a primitivas ambiguas cuando aporten invariantes.
+- No añadir paquetes externos si Symfony/Doctrine/PHP ya resuelven correctamente el problema.
 
-# Run all linters
-make lint
+## Modelo de recetas
+
+Una receta no debe almacenar ingredientes como texto libre. Debe separar ingrediente, cantidad, unidad, preparación, orden y opcionalidad.
+
+Las recetas publicadas deben poder versionarse y recuperarse.
+
+Los contratos públicos deben ser estables e independientes del modelo de persistencia.
+
+## Testing
+
+Organizar tests por intención:
+
+```text
+tests/
+├── Unit/
+├── Integration/
+├── Functional/
+└── Support/
 ```
 
-### Backend (apps/api/)
+- PHPUnit es el framework de tests.
+- Unit: reglas de dominio y lógica determinista sin I/O real.
+- Integration: Doctrine/PostgreSQL, repositorios, Messenger y adaptadores.
+- Functional: HTTP, autenticación, autorización y flujos críticos.
+- Zenstruck Foundry es la opción preferente para escenarios de fixtures complejos.
+- Todo bug corregido debe incorporar un test de regresión cuando sea razonable.
+- No escribir tests que simplemente reproduzcan la implementación interna; probar comportamiento e invariantes.
+- La cobertura es una señal de calidad, no el único objetivo.
 
-```bash
-composer install                    # Install PHP dependencies
-php bin/console doctrine:database:create   # Create dev database
-php bin/console doctrine:migrations:migrate # Run migrations
-php bin/console doctrine:fixtures:load     # Load test fixtures
-php bin/console messenger:consume async   # Start queue worker
-php bin/phpunit                    # Run PHP test suite
-vendor/bin/php-cs-fixer fix --dry-run    # Check code style
-vendor/bin/phpstan analyse --level=8      # Static analysis
-php bin/console cache:clear        # Clear Symfony cache
-php bin/console debug:router       # List all routes
-```
+## Calidad y static analysis
 
-### Frontend (apps/web/)
+El baseline de calidad está definido en `docs/quality.md`.
 
-```bash
-npm ci                     # Install dependencies (clean)
-npm run dev                # Start Next.js dev server (port 3000)
-npm run build              # Production build
-npm run lint               # ESLint
-npm run typecheck          # TypeScript type checking
-npm run test               # Jest + RTL (when available)
-```
+Como mínimo deben pasar:
+- PHP-CS-Fixer.
+- PHPStan.
+- PHPUnit.
+- Deptrac cuando se modifique arquitectura o código sujeto a sus reglas.
+- Symfony/Twig/YAML/container lint.
+- Doctrine schema validation y migraciones cuando corresponda.
+- `composer validate`.
+- `composer audit`.
 
-### Infrastructure (infra/)
+No aumentar deuda estática, arquitectónica o de seguridad sin registrarla explícitamente.
 
-```bash
-docker compose up -d       # Start local dev environment
-docker compose down        # Stop containers
-docker compose logs -f     # Tail logs
+## Dependencias
 
-cd infra/terraform
-terraform init             # Initialize Terraform
-terraform plan             # Show planned changes
-terraform apply            # Apply infrastructure changes
-```
+- Composer es el gestor de dependencias PHP.
+- Mantener `composer.lock` sincronizado con `composer.json`.
+- Añadir solo dependencias directas justificadas.
+- Preferir componentes oficiales de Symfony cuando sean suficientes.
+- Revisar licencia, mantenimiento, compatibilidad PHP/Symfony y superficie de seguridad antes de introducir una dependencia nueva.
+- No actualizar masivamente dependencias dentro de una feature salvo que sea necesario.
+- Usar Dependabot para actualizaciones periódicas.
+- Nunca ignorar una vulnerabilidad conocida sin documentar el motivo y el plan de mitigación.
+- No introducir paquetes abandonados o sin mantenimiento activo salvo decisión documentada.
 
-## Code Conventions
+## Seguridad
 
-### PHP
+- Nunca commitear secretos, tokens, credenciales o datos personales reales.
+- Validar tamaño y tipo real de archivos.
+- Almacenar originales privados y servir derivados públicos.
+- Rate limiting en endpoints sensibles.
+- CSRF cuando exista estado basado en cookies.
+- Cookies Secure, HttpOnly y SameSite cuando correspondan.
+- CSP y cabeceras de seguridad en producción.
+- Evitar enumeración de cuentas.
+- Autorizar siempre en servidor; nunca confiar en controles de UI.
+- Auditar acciones administrativas sin registrar secretos.
+- Dependencias actualizadas y auditadas.
+- No desactivar controles de seguridad para hacer pasar tests.
 
-- **Strict types:** Every PHP file must declare `declare(strict_types=1);`
-- **ORM:** Doctrine ORM with PHP 8 attributes (NOT annotations). Use `#[Entity]`, `#[Column]`, etc.
-- **Framework:** Follow Symfony 7.x best practices. Constructor injection (autowiring), no service locator.
-- **Static analysis:** PHPStan level 8 — zero exceptions. All code must pass level 8.
-- **Code style:** PSR-12 via PHP CS Fixer. Configured in `apps/api/.php-cs-fixer.dist.php`.
-- **Language policy:**
-  - User-facing strings (validation messages, email templates): **Spanish**
-  - Code (class names, method names, variable names, comments, logs): **English**
-  - Database column names and API field names: **English**
-- **Architecture:**
-  - Doctrine entities under `src/Entity/`
-  - Repositories under `src/Repository/`
-  - Service classes under `src/Service/` (stateless, use interfaces)
-  - Controllers under `src/Controller/` (thin, delegate to services)
-  - DTOs under `src/Dto/` for API input/output
-  - Event subscribers under `src/EventSubscriber/`
-  - Message handlers under `src/MessageHandler/`
-- **Validation:** Symfony Validator constraints on entities and DTOs. Custom validators in `src/Validator/`.
-- **Serialization:** API Platform with serializer groups. Normalizers in `src/Serializer/`.
-- **UUIDs:** All primary keys use UUID v7 (`symfony/uid`). Do NOT use auto-increment integers.
-- **Enums:** Use PHP 8.3 native enums for fixed value sets (e.g., `ReportStatus`, `RiskLevel`). Backed enums (string) for storage.
+## Imágenes y media
 
-### TypeScript / React
+- No almacenar imágenes directamente como parte del dominio de recetas.
+- Usar el pipeline definido en la issue de Media: validación → original → procesamiento asíncrono → variantes → estado READY.
+- No servir originales arbitrariamente.
+- Generar variantes responsive y formatos modernos.
+- El storage debe estar abstraído para permitir migrar de disco local a object storage/CDN.
+- No introducir procesamiento pesado en la petición HTTP.
 
-- **Framework:** Next.js 14 App Router. File-based routing under `apps/web/src/app/`.
-- **Component model:** Server Components by default. Add `'use client'` directive ONLY when using hooks, event handlers, or browser APIs.
-- **TypeScript:** Strict mode enabled. No `any` unless there is a documented, unavoidable reason. Use branded types for IDs where helpful.
-- **Naming:**
-  - Components: `PascalCase` (e.g., `FireMap.tsx`, `ReportCard.tsx`)
-  - Hooks: `use` prefix (e.g., `useAuth`, `useMapViewport`)
-  - Utilities: `camelCase` (e.g., `formatDistance`, `parseCoordinates`)
-- **Styling:** Tailwind CSS exclusively. No CSS modules, no styled-components. Use Tailwind utility classes. Custom theme in `tailwind.config.ts`.
-- **State management:** Server Components + URL search params for server state. React Context for client-side global state (auth, map viewport). No Redux — too heavy for this app.
-- **Forms:** React Hook Form + Zod for validation.
-- **API calls:** Centralized fetch wrapper in `apps/web/src/lib/api.ts`. Handle loading, error, and empty states consistently.
-- **Maps:** Leaflet + react-leaflet. Wrap in a client component. Free tile sources (OpenStreetMap, Esri satellite, OpenTopoMap).
+## Symfony/Doctrine
 
-### Testing
+Antes de cambiar el modelo de datos:
+1. Revisar el agregado afectado.
+2. Definir invariantes.
+3. Crear/actualizar migración.
+4. Probar migración desde base limpia.
+5. Validar schema.
+6. Añadir tests de persistencia y regresión cuando corresponda.
 
-- **PHPUnit:** Tests under `tests/` mirroring `src/` structure.
-  - `tests/Unit/` — isolated unit tests, mock external services.
-  - `tests/Integration/` — test with real database (test container or SQLite in-memory for speed).
-  - `tests/Functional/` — HTTP tests via `Symfony\Bundle\FrameworkBundle\Test\WebTestCase`.
-- **Coverage target:** The 14 acceptance criteria from Issue #023 must be fully covered.
-- **Frontend tests:** Jest + React Testing Library (planned for future phase, not in initial MVP).
-- **Test naming:** `testItDoesSomethingWhenCondition()` or `test_method_scenario()` — follow existing convention.
+No editar producción manualmente como mecanismo normal de evolución del schema.
 
-### Git
+## Documentación
 
-- **Commits:** [Conventional Commits](https://www.conventionalcommits.org/).
-  - `feat:` — new feature
-  - `fix:` — bug fix
-  - `docs:` — documentation only
-  - `refactor:` — code change that neither fixes a bug nor adds a feature
-  - `test:` — adding or updating tests
-  - `chore:` — build process, tooling, dependencies
-  - `ci:` — CI/CD changes
-- **Branch naming:** `feature/description`, `fix/description`, `docs/description`
-- **PRs:** Require CI green + at least 1 reviewer approval. Squash-merge preferred.
-- **No secrets:** Never commit `.env` files, private keys, or API tokens. Use `.env.example` with placeholder values.
+Actualizar documentación cuando cambien:
+- arquitectura;
+- contratos;
+- comportamiento público;
+- seguridad;
+- operación/despliegue;
+- decisiones estructurales;
+- dependencias o tooling relevantes.
 
-## Architecture Principles
+Las decisiones arquitectónicas duraderas deben registrarse como ADR en `docs/adr/`.
 
-1. **Circuit breaker on all external APIs:** If any external service (Google Vision, AWS Rekognition, Hive, NASA FIRMS) exceeds a 30% error rate in a 60-second window, the circuit opens and the system falls back to local-only processing or cached data. Implemented via `symfony/circuit-breaker` bundle.
-2. **GDPR by design:** Identity separation in audit logs via `AuditIdentity` (pseudonymous) — never log raw `user_id` in `AuditEvent` tables.
-3. **PostGIS from day 1:** All spatial queries (proximity, risk zones, clustering) use PostGIS geometry types. No string-based lat/lng concatenation.
-4. **Stateless API:** No PHP sessions. Authentication via JWT (LexikJWTAuthenticationBundle). Each request is self-contained.
-5. **Image anonymization before publication:** All citizen-submitted photos are processed through face blurring (AWS Rekognition) and SafeSearch (Google Vision) before they become publicly accessible. Raw originals are stored in a private S3 bucket with 72-hour TTL.
-6. **Queue prioritization:** Symfony Messenger transport with priority routing:
-   - `high` — urgent fire reports (human review needed within minutes)
-   - `normal` — standard citizen reports
-   - `low` — post-publication monitoring, analytics
+No duplicar documentación contradictoria: modificar la fuente canónica y actualizar los enlaces/punteros.
 
-## Key Entities
+## CI y Git
 
-| Entity                | Description                                          |
-|-----------------------|------------------------------------------------------|
-| `CitizenReport`       | A wildfire report submitted by a citizen             |
-| `User`                | Registered user (citizen, moderator, admin)          |
-| `ModerationQueue`     | Reports pending human moderation                     |
-| `AuditEvent`          | Pseudonymized audit log entry                        |
-| `AuditIdentity`       | Separated identity table for GDPR compliance         |
-| `UserReputation`      | Trust score per user (0.0-1.0) based on report accuracy |
-| `MunicipalityRisk`    | Daily fire risk index per Galician municipality      |
-| `FirmsDetection`      | Satellite fire detection from NASA FIRMS API         |
+Usar Conventional Commits:
 
-## Risk Mitigations (from Security Analysis)
+`feat`, `fix`, `refactor`, `test`, `docs`, `ci`, `chore`, `security`.
 
-The platform's threat model identifies 14 attack vectors. Each has a documented mitigation:
+Ramas:
+- `feat/*`
+- `fix/*`
+- `refactor/*`
+- `docs/*`
+- `security/*`
+- `ci/*`
 
-| ID   | Risk                               | Mitigation                                                                 |
-|------|------------------------------------|----------------------------------------------------------------------------|
-| R-1  | Fake/spam reports                  | User reputation scoring + manual moderation queue + rate limiting          |
-| R-2  | Malicious image upload             | Server-side validation, file type checks, ClamAV scanning, 10MB limit      |
-| R-3  | SQL injection                      | Doctrine ORM parameterized queries exclusively; no raw SQL                 |
-| R-4  | XSS in user reports                | Output encoding via Twig auto-escaping; React's built-in XSS protection    |
-| R-5  | JWT token compromise               | Short-lived access tokens (15 min) + refresh tokens + rotation on use      |
-| R-6  | CSRF on state-changing endpoints   | API-only architecture with `Authorization` header; no cookies              |
-| R-7  | Rate limiting bypass               | Symfony RateLimiter on all public endpoints; per-IP and per-user limits    |
-| R-8  | Enumeration attacks                | UUID v7 keys (non-sequential); generic error messages on auth failures     |
-| R-9  | Denial of service (file upload)    | Image processing in async queue; 10MB max upload; local model fallback     |
-| R-10 | Privilege escalation               | Symfony Voters for fine-grained authorization; role hierarchy              |
-| R-11 | Data leakage via API               | Serializer groups restrict exposed fields; no mass assignment              |
-| R-12 | Infrastructure credential exposure | AWS IAM roles (not access keys); secrets in GitHub Secrets / SSM Parameter Store |
-| R-13 | Third-party API data leakage       | Circuit breaker limits exposure; images re-encoded strip EXIF before send  |
-| R-14 | GPS spoofing                       | Cross-reference with EXIF data + network-derived location (coarse)         |
+No hacer commits funcionales directamente sobre `main`.
 
-## External APIs
+Una PR debe mantener CI verde y no saltarse quality gates.
 
-| API               | Purpose                                    | Auth      | Circuit Breaker |
-|-------------------|--------------------------------------------|-----------|-----------------|
-| Google Vision     | SafeSearch (explicit content) + label detection | API key   | Yes             |
-| AWS Rekognition   | Face blurring, content moderation          | IAM role  | Yes             |
-| Hive Moderation   | NSFW/inappropriate content detection       | API key   | Yes             |
-| NASA FIRMS        | Satellite fire detection and hotspot data  | API key   | Yes             |
-| INE / IGN         | Municipality boundaries and census data    | None      | No (cached)     |
-| MeteoGalicia      | Weather data (wind, temperature, humidity) | API key   | Yes             |
+Antes de solicitar merge, comprobar el estado real de CI; no asumir que un cambio es válido porque el código parezca correcto.
 
-## Environment Variables
+## Uso de agentes
 
-See `.env.example` in each app directory. Key variables:
+Los agentes deben:
 
-- `APP_ENV` — `dev`, `staging`, `production`
-- `DATABASE_URL` — PostgreSQL DSN with PostGIS schema
-- `REDIS_URL` — Redis DSN
-- `JWT_PASSPHRASE` — Private key passphrase
-- `S3_*` — AWS S3 bucket configuration
-- `GOOGLE_VISION_API_KEY`
-- `NASA_FIRMS_API_KEY`
-- `HIVE_API_KEY`
-- `METEOGALICIA_API_KEY`
+1. Inspeccionar antes de modificar.
+2. Hacer cambios pequeños, trazables y reversibles.
+3. Reutilizar abstracciones existentes antes de crear nuevas.
+4. No duplicar servicios, repositorios, DTOs o utilidades existentes.
+5. No cambiar contratos públicos sin documentar el impacto.
+6. No realizar migraciones destructivas sin una estrategia explícita de datos.
+7. No ocultar errores para conseguir que CI pase.
+8. No eliminar tests que fallen para evitar corregir el problema.
+9. No degradar tipos, análisis estático, seguridad o cobertura relevante para acelerar una tarea.
+10. Ejecutar las validaciones afectadas antes de terminar.
+11. Documentar cualquier decisión no obvia.
+12. Si una tarea revela un problema fuera de alcance, registrarlo como issue en lugar de mezclarlo silenciosamente en la implementación.
 
-**Never commit real values.** Use `.env.local` (git-ignored) for local overrides.
+### Cuando una herramienta o dependencia no está disponible
+
+No inventar APIs, paquetes, configuraciones o resultados de ejecución.
+
+Comprobar primero:
+- código existente;
+- configuración;
+- documentación del proyecto;
+- lockfile;
+- herramientas disponibles.
+
+Si no puede verificarse algo, dejarlo explícito y evitar afirmaciones de que se ha probado.
+
+### Definition of Done para agentes
+
+Antes de considerar terminada una tarea, comprobar según corresponda:
+
+- [ ] Implementación correcta.
+- [ ] Tests añadidos/actualizados.
+- [ ] PHPStan.
+- [ ] PHP-CS-Fixer.
+- [ ] Deptrac si aplica.
+- [ ] Symfony/Twig/YAML/container lint.
+- [ ] Doctrine/migraciones si aplica.
+- [ ] Seguridad revisada.
+- [ ] Documentación actualizada.
+- [ ] Observabilidad/logging adecuado.
+- [ ] CI ejecutado y verde.
+- [ ] Sin deuda nueva no documentada.
+
+## Modelo de recetas
+
+Las recetas deben permanecer estructuradas:
+
+- ingrediente;
+- cantidad;
+- unidad;
+- preparación;
+- posición;
+- opcionalidad.
+
+Las recetas publicadas deben estar versionadas.
+
+## Regla final
+
+El objetivo de un agente no es producir el mayor número de cambios posible. Es producir el cambio mínimo necesario que deje el repositorio en un estado más correcto, verificable y mantenible que antes.
