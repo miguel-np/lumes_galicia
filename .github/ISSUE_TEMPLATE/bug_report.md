@@ -1,55 +1,38 @@
 ---
-name: Bug Report
-about: Reportar un erro na plataforma Lume Galicia
-title: '[BUG] '
-labels: ['bug', 'triage']
+name: Informe de error
+about: Reportar un error reproducible en Fartura
+title: "[BUG] "
+labels: ["bug", "triage"]
 assignees: []
 ---
 
-## Descrición do bug
+## Problema
 
-<!-- Descrición clara e concisa do erro -->
+Describe el comportamiento observado.
 
 ## Pasos para reproducir
 
-1. Ir a '...'
-2. Facer clic en '...'
-3. Desprazarse ata '...'
-4. Ver o erro
+1.
+2.
+3.
 
-## Comportamento esperado
+## Comportamiento esperado
 
-<!-- Que debería ocorrer? -->
-
-## Comportamento actual
-
-<!-- Que ocorre en realidade? Inclúe mensaxes de erro se as hai -->
-
-## Capturas de pantalla
-
-<!-- Se aplica, engade capturas de pantalla -->
+¿Qué debería ocurrir?
 
 ## Entorno
 
-- **Dispositivo:** [por exemplo, iPhone 15, MacBook Pro M3]
-- **Sistema operativo:** [por exemplo, iOS 18.1, macOS 15.2]
-- **Navegador:** [por exemplo, Chrome 125, Safari 18]
-- **Versión da aplicación:** [por exemplo, v0.1.0, commit abc123]
-- **Entorno:** [staging / produción]
+- Versión/commit:
+- Navegador/dispositivo:
+- Entorno: dev / staging / producción
 
-## Contexto adicional
+## Evidencia
 
-<!-- Calquera outra información relevante sobre o problema. -->
+Logs, capturas o trazas sin secretos ni datos personales.
 
-## Posible solución
+## Impacto
 
-<!-- Se tes unha idea de como solucionalo, descríbea aquí -->
-
-## Criticidade
-
-<!-- Marca cunha [x] -->
-
-- [ ] 🔴 Crítica: Funcionalidade principal rota, afecta a usuarios
-- [ ] 🟠 Alta: Funcionalidade importante rota
-- [ ] 🟡 Media: Bug molesto pero con workaround
-- [ ] 🟢 Baixa: Bug cosmético ou menor
+- [ ] Bloqueante
+- [ ] Alto
+- [ ] Medio
+- [ ] Bajo
