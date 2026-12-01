@@ -1,5 +1,5 @@
 # Stage 1: Install workspace dependencies
-FROM node:20-alpine AS deps
+FROM node:25-alpine AS deps
 
 RUN apk add --no-cache libc6-compat
 
@@ -12,7 +12,7 @@ COPY packages/shared-types/package.json packages/shared-types/package.json
 RUN npm ci --ignore-scripts
 
 # Stage 2: Build Next.js application
-FROM node:20-alpine AS builder
+FROM node:25-alpine AS builder
 
 WORKDIR /app
 
@@ -27,7 +27,7 @@ ENV NODE_ENV=production
 RUN npm run build -w apps/web
 
 # Stage 3: Production runner
-FROM node:20-alpine AS runner
+FROM node:25-alpine AS runner
 
 RUN addgroup --system --gid 1001 nodejs     && adduser --system --uid 1001 nextjs
 
