@@ -371,7 +371,7 @@ resource "aws_ecs_task_definition" "api_web" {
   container_definitions = jsonencode([
     {
       name  = "nginx"
-      image = "nginx:1.25-alpine"
+      image = "${var.nginx_ecr_repository_url}:latest"
 
       portMappings = [
         {
@@ -403,7 +403,7 @@ resource "aws_ecs_task_definition" "api_web" {
       }
 
       healthCheck = {
-        command     = ["CMD-SHELL", "curl -f http://localhost:80/api/health || exit 1"]
+        command     = ["CMD-SHELL", "wget -q -O - http://127.0.0.1/api/health >/dev/null || exit 1"]
         interval    = 30
         timeout     = 5
         retries     = 3

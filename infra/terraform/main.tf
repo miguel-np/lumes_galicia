@@ -153,6 +153,7 @@ module "ecs" {
   worker_task_cpu        = var.worker_task_cpu
   worker_task_memory     = var.worker_task_memory
 
+  nginx_ecr_repository_url = module.ecr.nginx_repository_url
   api_ecr_repository_url = module.ecr.api_repository_url
   worker_ecr_repository_url = module.ecr.worker_repository_url
 

@@ -27,3 +27,8 @@ output "worker_repository_name" {
   description = "ECR worker repository name"
   value       = aws_ecr_repository.worker.name
 }
+
+output "nginx_repository_url" {
+  description = "ECR nginx repository URL"
+  value       = aws_ecr_repository.nginx.repository_url
+}
