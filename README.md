@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.6](https://img.shields.io/badge/PHP-8.6-777bb4.svg)](https://php.net)
 [![Node 26 LTS](https://img.shields.io/badge/Node-26_LTS-339933.svg)](https://nodejs.org)
-[![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791.svg)](https://postgresql.org)
+[![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://postgresql.org)
 
 **Lume Galicia** é un proxecto de información sobre incendios forestais en Galicia. O obxectivo principal é ofrecer datos actuais e históricos de fontes oficiais verificables, con análises propias transparentes, útiles aínda que non exista ningún aviso cidadán.
 
@@ -84,8 +84,8 @@ O seguinte diagrama corresponde á proposta histórica de despregamento (non val
               ┌───────────────────┼───────────────────┐
               │                   │                   │
     ┌─────────▼────────┐ ┌───────▼───────┐ ┌─────────▼────────┐
-    │  PostgreSQL 17   │ │   Redis 8     │ │    S3 Buckets    │
-    │  + PostGIS 3.5   │ │  Cache/Queue  │ │  (Images/Assets) │
+    │  PostgreSQL 19   │ │   Redis 8     │ │    S3 Buckets    │
+    │  + PostGIS 3.7.1   │ │  Cache/Queue  │ │  (Images/Assets) │
     └──────────────────┘ └───────────────┘ └──────────────────┘
               │
     ┌─────────▼──────────────────────────┐
@@ -115,7 +115,7 @@ O seguinte diagrama corresponde á proposta histórica de despregamento (non val
 |---------------|-----------------------------------------------|
 | Backend       | Symfony 7.4 LTS / PHP 8.6                         |
 | Frontend      | Node.js 26 LTS / Next.js 16 / TypeScript 6.0.3 / Tailwind CSS 3.4 |
-| Base de datos | PostgreSQL 17 + PostGIS 3.5                   |
+| Base de datos | PostgreSQL 19 + PostGIS 3.7.1                   |
 | Caché/Colas   | Redis 8 + Symfony Messenger                   |
 | Infraestrutura| AWS (proposta histórica, non activa)       |
 | ML local      | Python 3.14.11 / ONNX Runtime (sen modelo real certificado) |

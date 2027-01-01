@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 
 kind="${1:-}"
-case "$kind" in api|web|ml) ;; *) echo "Unsupported image"; exit 2 ;; esac
+case "$kind" in api|web|ml|postgres|redis) ;; *) echo "Unsupported image"; exit 2 ;; esac
 image="lume-${kind}:scan"
 suffix="lume-smoke-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-${RANDOM}"
 runtime="${suffix}-runtime"
@@ -15,7 +15,7 @@ network="${suffix}-network"
 envfile=$(mktemp)
 
 cleanup() {
-  docker rm -f "$runtime" "$database" "$redis" >/dev/null 2>&1 || true
+  docker rm -f -v "$runtime" "$database" "$redis" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   rm -f "$envfile"
 }
@@ -39,17 +39,18 @@ wait_for() {
 
 case "$kind" in
   api)
-    # Same immutable service images as the quality workflow. Pull public
-    # images first; the runtime network itself is internal and has no egress.
-    pg_image='postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6'
+    # Same pinned and patched service build as the quality workflow.
+    # The runtime network itself is internal and has no egress.
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+    pg_image='lume-postgis19:smoke'
     redis_image='redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2'
-    docker pull "$pg_image" >/dev/null
+    docker build --pull --file "$root/.github/ci/postgis.Dockerfile" --tag "$pg_image" "$root" >/dev/null
     docker pull "$redis_image" >/dev/null
     docker network create --internal "$network" >/dev/null
     db_password=$(openssl rand -hex 16)
     app_secret=$(openssl rand -hex 32)
     jwt_passphrase=$(openssl rand -hex 32)
-    db_url=$(printf '%s://%s:%s@%s:%s/%s?serverVersion=17&charset=utf8' postgresql lume "$db_password" postgres 5432 lume_smoke_test)
+    db_url=$(printf '%s://%s:%s@%s:%s/%s?serverVersion=19&charset=utf8' postgresql lume "$db_password" postgres 5432 lume_smoke_test)
     docker run -d --name "$database" --network "$network" --network-alias postgres \
       -e POSTGRES_DB=lume_smoke_test -e POSTGRES_USER=lume -e "POSTGRES_PASSWORD=$db_password" \
       "$pg_image" >/dev/null
@@ -57,6 +58,8 @@ case "$kind" in
     # The image initializes with a socket-only PostgreSQL before its final TCP listener.
     wait_for 'Isolated PostGIS TCP' docker exec "$database" pg_isready -h postgres -p 5432 -U lume -d lume_smoke_test
     wait_for 'Isolated Redis' docker exec "$redis" redis-cli ping
+    actual_version=$(docker exec -e "PGPASSWORD=$db_password" "$database" psql -h 127.0.0.1 -U lume -d lume_smoke_test -At -v ON_ERROR_STOP=1 -c "SELECT (current_setting('server_version_num')::integer / 10000)::text || '|' || postgis_lib_version()")
+    test "$actual_version" = '19|3.7.1'
 
     cat > "$envfile" <<VARS
 APP_SECRET=$app_secret
@@ -113,6 +116,20 @@ VARS
           if (($data["services"][$service]["status"] ?? null) !== "not_checked") { exit(1); }
       }
     '
+    ;;
+  postgres)
+    db_password=$(openssl rand -hex 16)
+    docker run -d --name "$runtime" --network none \
+      -e POSTGRES_DB=lume_smoke_test -e POSTGRES_USER=lume -e "POSTGRES_PASSWORD=$db_password" "$image" >/dev/null
+    wait_for 'Scanned PostGIS TCP' docker exec "$runtime" pg_isready -h 127.0.0.1 -p 5432 -U lume -d lume_smoke_test
+    actual_version=$(docker exec -e "PGPASSWORD=$db_password" "$runtime" psql -h 127.0.0.1 -U lume -d lume_smoke_test -At -v ON_ERROR_STOP=1 -c "SELECT (current_setting('server_version_num')::integer / 10000)::text || '|' || postgis_lib_version()")
+    printf 'Actual scanned PostGIS runtime: %s\n' "$actual_version"
+    test "$actual_version" = '19|3.7.1'
+    ;;
+  redis)
+    docker run -d --name "$runtime" --network none "$image" >/dev/null
+    wait_for 'Scanned Redis readiness' docker exec "$runtime" redis-cli ping
+    docker exec "$runtime" redis-cli INFO server | tr -d '\r' | grep -Eq '^redis_version:8[.]'
     ;;
   web)
     # No external network or backend needed to serve the actual built page.
