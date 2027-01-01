@@ -13,6 +13,7 @@ use App\Entity\User;
 use App\Repository\ModerationQueueRepository;
 use App\Security\Voter\ModerationQueueVoter;
 use App\Service\Storage\S3StorageServiceInterface;
+use App\Service\Validation\ImageSimilarityAssessment;
 use App\Service\Validation\ResolutionValidationServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -36,6 +37,7 @@ class ModerationController
         private readonly AuthorizationCheckerInterface $authorization,
         private readonly S3StorageServiceInterface $storage,
         private readonly ResolutionValidationServiceInterface $resolutionValidator,
+        private readonly ImageSimilarityAssessment $similarityAssessment,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -128,6 +130,7 @@ class ModerationController
                 'technical_score' => $report->getTechnicalScore(),
                 'ai_labels' => $report->getAiLabels(),
             ],
+            'similarity_assessment' => $this->similarityAssessment->assess($report),
             'review_notes' => $item->getReviewNotes(),
             'created_at' => $item->getCreatedAt()->format('c'),
             'updated_at' => $item->getUpdatedAt()->format('c'),

@@ -64,3 +64,15 @@ describe("assigned moderation detail", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 });
+
+it("presents a possible match as evidence, not an automatic rejection", async () => {
+  const withEvidence: ModerationDetail = {
+    ...detail,
+    similarity_assessment: { status: "possible_match" as const, nearest_distance: 1, window_hours: 72, radius_meters: 1000, max_distance: 8 },
+  };
+  render(<ModerationReview detail={withEvidence} token="synthetic" onClose={vi.fn()} onReview={vi.fn()} />);
+  expect(screen.getByText("Posible coincidencia de imaxes")).toBeVisible();
+  expect(screen.getByText(/Non confirma que sexa un duplicado/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Aprobar reporte" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Rexeitar reporte" })).toBeEnabled();
+});
