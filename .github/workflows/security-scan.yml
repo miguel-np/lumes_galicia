@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: none
           tools: composer:2.11.4
@@ -172,7 +172,7 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: none
           tools: composer:2.11.4

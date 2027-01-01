@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml/badge.svg)](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777bb4.svg)](https://php.net)
+[![PHP 8.6](https://img.shields.io/badge/PHP-8.6-777bb4.svg)](https://php.net)
 [![Node 26 LTS](https://img.shields.io/badge/Node-26_LTS-339933.svg)](https://nodejs.org)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791.svg)](https://postgresql.org)
 
@@ -114,7 +114,7 @@ O seguinte diagrama corresponde á proposta histórica de despregamento (non val
 
 | Capa          | Tecnoloxía                                    |
 |---------------|-----------------------------------------------|
-| Backend       | Symfony 7.4 LTS / PHP 8.5                         |
+| Backend       | Symfony 7.4 LTS / PHP 8.6                         |
 | Frontend      | Next.js 16 / TypeScript 5.x / Tailwind CSS    |
 | Base de datos | PostgreSQL 17 + PostGIS 3.5                   |
 | Caché/Colas   | Redis 8 + Symfony Messenger                   |
