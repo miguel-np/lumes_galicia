@@ -1,5 +1,5 @@
 # Local standalone runtime image for security scanning, not a deployment artifact.
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
 RUN apk upgrade --no-cache
 COPY package.json package-lock.json turbo.json ./
@@ -11,7 +11,7 @@ COPY packages/shared-types ./packages/shared-types
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build --workspace apps/web
 
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 WORKDIR /app
 # The standalone server uses Node only, not package managers at runtime.
 RUN apk upgrade --no-cache \
