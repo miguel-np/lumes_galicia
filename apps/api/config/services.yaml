@@ -83,3 +83,12 @@ services:
         calls:
             - [includeStacktraces, [true]]
             - [addJsonEncodeOption, [1344]]
+
+    App\Security\Authentication\StrictLoginRateLimiter:
+        arguments:
+            $globalFactory: '@limiter.login_ip'
+            $localFactory: '@limiter.login_identity'
+            $secret: '%kernel.secret%'
+    App\Security\Authentication\LoginFailureHandler:
+        arguments:
+            $delegate: '@lexik_jwt_authentication.handler.authentication_failure'

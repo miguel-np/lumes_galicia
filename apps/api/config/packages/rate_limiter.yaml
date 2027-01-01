@@ -16,3 +16,15 @@ framework:
             policy: 'token_bucket'
             limit: 300
             rate: { interval: '60 minutes' }
+        login_identity:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'
+            cache_pool: cache.login_throttling
+            lock_factory: lock.login.factory
+        login_ip:
+            policy: fixed_window
+            limit: 25
+            interval: '15 minutes'
+            cache_pool: cache.login_throttling
+            lock_factory: lock.login.factory
