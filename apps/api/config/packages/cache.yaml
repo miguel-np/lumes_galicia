@@ -9,3 +9,6 @@ framework:
                 adapter: cache.adapter.redis
             cache.perceptual_hash:
                 adapter: cache.adapter.redis
+            cache.login_throttling:
+                adapter: cache.adapter.redis
+                provider: '%env(REDIS_RATE_LIMITER_URL)%'
