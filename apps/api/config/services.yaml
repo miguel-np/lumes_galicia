@@ -18,9 +18,12 @@ services:
     _defaults:
         autowire: true
         autoconfigure: true
-    Sentry\Monolog\Handler:
+    Sentry\Monolog\LogToSentryIssueHandler:
         arguments:
-            $hub: '@Sentry\State\HubInterface'
+            $level: error
+            $fillExtraContext: false
+    Sentry\Monolog\ExceptionToSentryIssueHandler:
+        arguments:
             $level: error
 
     App\:
