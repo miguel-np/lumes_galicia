@@ -1,5 +1,31 @@
+# SDK 5 defaults collect more than the old PII opt-out. Explicitly suppress
+# sensitive data and non-error telemetry. DSN stays disabled outside prod.
+sentry:
+    dsn: null
+    options:
+        before_send: 'App\Service\Observability\SentryPrivacyFilter'
+        before_send_transaction: 'App\Service\Observability\SentryDiscardTelemetry'
+        before_send_check_in: 'App\Service\Observability\SentryDiscardTelemetry'
+        before_send_log: 'App\Service\Observability\SentryDiscardTelemetry'
+        before_send_metric: 'App\Service\Observability\SentryDiscardTelemetry'
+        traces_sample_rate: 0.0
+        trace_propagation_targets: []
+        max_breadcrumbs: 0
+        max_request_body_size: never
+        max_value_length: 1024
+        send_client_reports: false
+        data_collection:
+            user_info: false
+            cookies: { mode: 'off' }
+            http_headers: { mode: 'off' }
+            http_bodies: []
+            url_query_params: { mode: 'off' }
+            gen_ai: { inputs: false, outputs: false }
+            database_query_data: false
+            queues: false
+            stack_frame_variables: false
+            frame_context_lines: 0
+
 when@prod:
     sentry:
         dsn: '%env(SENTRY_DSN)%'
-        options:
-            send_default_pii: false
