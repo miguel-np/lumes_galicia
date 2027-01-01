@@ -35,11 +35,6 @@ export function createFireIcon(
   const color = severityColors[severity];
   const glow = severityGlow[severity];
   const size = isActive ? 32 : 24;
-  const pulseClass =
-    severity === "extremo" || severity === "critico"
-      ? "severity-dot-" + severity
-      : "";
-
   return Leaflet.divIcon({
     className: "",
     iconSize: [size, size],
@@ -57,26 +52,7 @@ export function createFireIcon(
         transition: transform 0.2s ease;
         position: relative;
       "
-      class="${pulseClass}"
-      >
-        ${
-          isActive
-            ? `<div style="
-            position: absolute;
-            inset: -4px;
-            border-radius: 50%;
-            border: 2px solid transparent;
-            border-top-color: ${color};
-            animation: spin 2s linear infinite;
-          "></div>`
-            : ""
-        }
-      </div>
-      <style>
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-      </style>
+      ></div>
     `,
   });
 }

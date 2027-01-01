@@ -7,6 +7,7 @@ namespace App\Controller\Api;
 use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
+use App\Repository\CitizenReportRepository;
 use App\Service\Geocoding\GeocodingServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -50,6 +51,28 @@ final readonly class PublicIncidentController
         private GeocodingServiceInterface $geocodingService,
         private RateLimiterFactory $apiGlobalLimiter,
     ) {
+    }
+
+    public function statistics(Request $request): JsonResponse
+    {
+        $limit = $this->apiGlobalLimiter->create($request->getClientIp())->consume();
+        if (!$limit->isAccepted()) {
+            return new JsonResponse(['error' => 'Demasiadas solicitudes', 'retry_after' => $limit->getRetryAfter()->getTimestamp()], Response::HTTP_TOO_MANY_REQUESTS);
+        }
+        $end = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $start = $end->modify('-24 hours');
+        /** @var CitizenReportRepository $repository */
+        $repository = $this->entityManager->getRepository(CitizenReport::class);
+        $counts = $repository->countPublishedBySeverity($start, $end);
+
+        return new JsonResponse([
+            'metric' => 'published_reports',
+            'window_hours' => 24,
+            'window_start' => $start->format(\DATE_ATOM),
+            'window_end' => $end->format(\DATE_ATOM),
+            'total' => array_sum($counts),
+            'by_severity' => $counts,
+        ], headers: ['Cache-Control' => 'no-store']);
     }
 
     public function list(Request $request): JsonResponse

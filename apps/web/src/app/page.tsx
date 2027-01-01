@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import Button from "@/components/ui/Button";
-import { api } from "@/lib/api";
 import { readSessionState } from "@/lib/session-state";
+import PublishedReportStats from "@/components/stats/PublishedReportStats";
+import SafetyNotice from "@/components/safety/SafetyNotice";
 
 const FireMap = dynamic(
   () => import("@/components/map/FireMap"),
@@ -24,34 +25,6 @@ export default function HomePage() {
   const { data: currentSession } = useSession();
   const session = readSessionState(currentSession).kind === "active" ? currentSession : null;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [severityCounts, setSeverityCounts] = useState<Record<string, number>>({});
-  const severityLegend = [
-    { label: "Baixo", color: "bg-green-500", key: "bajo" },
-    { label: "Moderado", color: "bg-yellow-500", key: "moderado" },
-    { label: "Alto", color: "bg-orange-500", key: "alto" },
-    { label: "Extremo", color: "bg-red-500", key: "extremo" },
-    { label: "Crítico", color: "bg-red-700", key: "critico" },
-  ];
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const severities = ["bajo", "moderado", "alto", "extremo", "critico"];
-        const counts: Record<string, number> = {};
-        await Promise.all(
-          severities.map(async (sev) => {
-            const res = await api.getFireIncidents({ severity: sev, limit: 1 });
-            if (!cancelled) counts[sev] = res.total;
-          })
-        );
-        if (!cancelled) setSeverityCounts(counts);
-      } catch {
-        // Keep empty counts on error
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden">
@@ -201,7 +174,9 @@ export default function HomePage() {
         )}
       </nav>
 
-      <main className="relative flex-1">
+      <SafetyNotice />
+
+      <main className="relative min-h-0 flex-1">
         <FireMap />
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-gray-950/80 to-transparent" />
@@ -226,22 +201,7 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="absolute left-6 top-4 z-[1000] glass-panel p-3">
-          <h2 className="mb-2 text-sm font-semibold text-gray-200">
-            Incendios activos
-          </h2>
-          <div className="flex flex-wrap gap-1.5">
-            {severityLegend.map(({ label, color, key }) => (
-              <div
-                key={label}
-                className="flex items-center gap-1.5 rounded-full bg-gray-800/50 px-2.5 py-1 text-xs text-gray-300"
-              >
-                <span className={`h-2 w-2 rounded-full ${color}`} />
-                {label}: {severityCounts[key] ?? "—"}
-              </div>
-            ))}
-          </div>
-        </div>
+        <PublishedReportStats />
       </main>
     </div>
   );

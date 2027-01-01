@@ -2,12 +2,23 @@ import { test, expect } from "@playwright/test";
 
 test.describe("Home Page", () => {
   test("loads the landing page with map", async ({ page }) => {
+    const aggregateRequests: string[] = [];
+    const severityRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/reports/statistics") aggregateRequests.push(request.url());
+      if (url.pathname === "/api/reports" && url.searchParams.has("severity")) severityRequests.push(request.url());
+    });
     await page.goto("/");
     await expect(page.getByText("LumeGalicia")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Reportar incendio" }),
     ).toBeVisible();
-    await expect(page.getByText("Incendios activos")).toBeVisible();
+    await expect(page.getByText("Avisos publicados · 24 h")).toBeVisible();
+    await expect(page.getByText("Non é un reconto de incendios activos.")).toBeVisible();
+    await expect(page.getByText(/^Total: \d+$/)).toBeVisible();
+    expect(aggregateRequests).toHaveLength(1);
+    expect(severityRequests).toHaveLength(0);
   });
 
   test("shows mobile menu toggle on small viewport", async ({ page }) => {
@@ -28,4 +39,58 @@ test.describe("Home Page", () => {
     await page.goto("/perfil");
     await expect(page).toHaveURL(/\/auth\/login/);
   });
+});
+
+test.describe("Public safety", () => {
+  for (const width of [320, 375, 1440]) {
+    test(`shows official safety channels before interacting at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const riskRequests: string[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/municipalities/risks") riskRequests.push(request.url());
+      });
+      await page.goto("/");
+      const safety = page.getByRole("region", { name: "Información de seguridade" });
+      await expect(safety.getByRole("link", { name: "085" })).toHaveAttribute("href", "tel:085");
+      await expect(safety.getByRole("link", { name: "112" })).toHaveAttribute("href", "tel:112");
+      await expect(safety.getByRole("link", { name: "085" })).toBeInViewport();
+      await expect(safety.getByRole("link", { name: "112" })).toBeInViewport();
+      await expect(safety.getByText("O mapa non indica que unha zona sexa segura.", { exact: false })).toBeVisible();
+      await expect(safety.getByRole("link", { name: "IRDI oficial" })).toHaveAttribute("href", "https://mediorural.xunta.gal/gl/temas/defensa-monte/irdi");
+      await expect(page.getByRole("button", { name: "Amosar risco municipal" })).toHaveCount(0);
+      await page.goto("/map?report=true");
+      await expect(page.getByRole("heading", { name: "Reportar incendio forestal" })).toBeVisible();
+      const disclaimer = page.getByRole("region", { name: "Antes de enviar un aviso" });
+      await expect(disclaimer.getByRole("link", { name: "085" })).toBeVisible();
+      await expect(disclaimer.getByRole("link", { name: "112" })).toBeVisible();
+      await expect(disclaimer.getByRole("link", { name: "085" })).toBeInViewport();
+      await expect(disclaimer.getByRole("link", { name: "112" })).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await expect(disclaimer.getByText("Enviar un aviso aquí non contacta cos servizos de emerxencias.", { exact: false })).toBeVisible();
+      expect(riskRequests).toHaveLength(0);
+    });
+  }
+});
+
+test("explains detail provenance instead of presenting it as official", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/map");
+  await expect(page.locator(".leaflet-container")).toBeVisible();
+  await page.getByRole("button", { name: "Amosar lista de avisos" }).click();
+  await page.getByRole("button", { name: /Columna de humo visible/ }).click();
+  await expect(page.getByRole("heading", { name: "Detalles do aviso" })).toBeVisible();
+  const detail = page.getByRole("region", { name: "Información de seguridade" }).last();
+  await expect(detail.getByText("Non é unha confirmación oficial", { exact: false })).toBeVisible();
+  await expect(detail.getByRole("link", { name: "085" })).toBeVisible();
+  await expect(detail.getByRole("link", { name: "112" })).toBeVisible();
+  await expect(detail.getByRole("link", { name: "085" })).toBeInViewport();
+  await expect(detail.getByRole("link", { name: "112" })).toBeInViewport();
+  await expect(page.getByText("Publicado na plataforma", { exact: true })).toBeVisible();
+});
+
+test("explicitly shows unavailable data without withdrawing the safety warning", async ({ page }) => {
+  await page.route(/\/api\/reports(\?|$)/, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByText("Datos dos avisos non dispoñibles.")).toBeVisible();
+  await expect(page.getByText("O mapa non indica que unha zona sexa segura.", { exact: false })).toBeVisible();
 });
