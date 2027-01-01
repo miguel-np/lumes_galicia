@@ -6,6 +6,12 @@
 
 ---
 
+> **Guía histórica, no certificada para el stack actual.** Los ejemplos de Compose,
+> runtimes y fixtures que siguen no son el procedimiento recomendado y pueden
+> ser incompatibles. No ejecutes comandos de creación/reset/carga de fixtures
+> sobre bases existentes. Consulta la [guía local de calidad actual](development/local-quality.md).
+> Los procedimientos de despliegue y servicios externos están aplazados.
+
 ## 1. Requisitos Previos
 
 ### 1.1 Software obligatorio
