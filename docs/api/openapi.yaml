@@ -211,11 +211,13 @@ paths:
 
   /reports/{id}/status:
     get:
-      summary: "Consultar el estado de una notificación"
+      summary: "Consultar el estado público de un aviso validado"
       description: >
-        Devuelve el estado actual de una notificación ciudadana, incluyendo las
-        puntuaciones técnicas, de IA y combinada, y las etiquetas generadas por
-        la IA.
+        Solo devuelve avisos validados por la plataforma. Los avisos pendientes,
+        rechazados e inexistentes responden de forma indistinguible con 404.
+        No expone puntuaciones internas, etiquetas, EXIF ni información del
+        informante. La revisión de estados privados se realiza mediante los
+        endpoints autenticados de moderación. Respuestas sin almacenamiento en caché.
       operationId: getReportStatus
       tags:
         - Notificaciones
@@ -231,19 +233,21 @@ paths:
           example: "018f9c2e-8a7b-7f3d-9e1a-4b6c8d0e2f3a"
       responses:
         "200":
-          description: "Detalles de la notificación"
+          description: "Representación pública del aviso validado"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReportStatusResponse"
         "404":
-          description: "Notificación no encontrada"
+          description: "Aviso inexistente o no validado"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "Report not found"
+        "429":
+          description: "Límite global de consultas alcanzado."
 
   /moderator/queue:
     get:
@@ -626,67 +630,18 @@ components:
 
     ReportStatusResponse:
       type: object
-      required:
-        - id
-        - status
-        - severity
-        - scores
-        - ai_labels
-        - created_at
-        - updated_at
+      required: [id, status, severity, municipality, province, location_source, created_at, updated_at]
+      additionalProperties: false
       properties:
-        id:
-          type: string
-          format: uuid
-          description: "Identificador UUID v7 de la notificación"
-        status:
-          $ref: "#/components/schemas/ValidationStatus"
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [validated] }
         severity:
           $ref: "#/components/schemas/SeverityLevel"
-        scores:
-          type: object
-          required:
-            - technical
-            - ai
-            - combined
-          properties:
-            technical:
-              type: number
-              format: float
-              nullable: true
-              description: "Puntuación técnica basada en coherencia de metadatos EXIF (0.0–1.0)"
-              example: 0.85
-            ai:
-              type: number
-              format: float
-              nullable: true
-              description: "Puntuación de inteligencia artificial basada en análisis de imagen (0.0–1.0)"
-              example: 0.92
-            combined:
-              type: number
-              format: float
-              nullable: true
-              description: "Puntuación combinada final (0.0–1.0)"
-              example: 0.89
-        ai_labels:
-          type: array
-          nullable: true
-          description: "Etiquetas generadas por los servicios de IA (Google Vision, AWS Rekognition, Hive)"
-          items:
-            type: string
-          example:
-            - "smoke"
-            - "forest"
-            - "wildfire"
-            - "outdoor"
-        created_at:
-          type: string
-          format: date-time
-          description: "Fecha de creación en formato ISO 8601"
-        updated_at:
-          type: string
-          format: date-time
-          description: "Fecha de la última actualización en formato ISO 8601"
+        municipality: { type: string }
+        province: { type: string }
+        location_source: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     ModerationQueueResponse:
       type: object

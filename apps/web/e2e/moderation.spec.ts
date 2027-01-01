@@ -36,6 +36,7 @@ test("claims a submitted synthetic report, reads private photo and confirms the 
   } });
   expect(submitted.status()).toBe(201);
   const { id } = await submitted.json();
+  expect((await request.get(`${apiBase}/api/reports/${id}/status`)).status()).toBe(404);
   await page.goto("/auth/login?callbackUrl=%2Fmoderacion");
   await page.getByLabel("Correo electrónico").fill("moderador@test.com");
   await page.getByLabel("Contrasinal", { exact: true }).fill("password");
@@ -64,8 +65,15 @@ test("claims a submitted synthetic report, reads private photo and confirms the 
   await expect(page.getByRole("heading", { name: "Cola de revisión" })).toBeVisible();
   await expect(page.getByText(description)).toHaveCount(0);
   const status = await request.get(`${apiBase}/api/reports/${id}/status`);
-  expect(status.ok()).toBeTruthy();
-  expect((await status.json()).status).toBe("rejected");
+  expect(status.status()).toBe(404);
+  expect(await status.json()).toEqual({ error: "Report not found" });
+  // Internal moderation records remain available to authorized reviewers.
+  const session = await page.evaluate(async () => (await fetch("/api/auth/session")).json());
+  const internal = await request.get(`${apiBase}/api/moderator/queue?status=rejected`, {
+    headers: { Authorization: `Bearer ${session.user.accessToken}` },
+  });
+  expect(internal.ok()).toBeTruthy();
+  expect((await internal.json()).items.some((item: { report_id: string; status: string }) => item.report_id === id && item.status === "rejected")).toBe(true);
 });
 
 test("administrator can enter the moderation supervision view", async ({ page }) => {

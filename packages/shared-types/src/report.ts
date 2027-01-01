@@ -72,15 +72,14 @@ export interface CreateReportDTO {
   contact_phone?: string;
 }
 
+/** Public status exposes only validated reports, never moderation evidence. */
 export interface ReportStatusResponse {
   id: string;
-  status: ValidationStatus;
-  severity: SeverityLevel;
-  title: string;
+  status: "validated";
+  severity: "low" | "medium" | "high" | "critical";
+  municipality: string;
+  province: string;
+  location_source: string | null;
   created_at: string;
   updated_at: string;
-  validated_at: string | null;
-  published_at: string | null;
-  moderator_notes: string | null;
-  ai_confidence_score: number | null;
 }
