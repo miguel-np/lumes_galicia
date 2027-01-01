@@ -63,6 +63,7 @@ def evaluate(lines: list[str], status: int, approved: dict[tuple, str], diagnost
             print(f"Scanner exit status {status}; expected 0 or 183.", file=sys.stderr)
         return False, 0
     count = 0
+    failed = False
     for line in lines:
         if not line.strip():
             continue
@@ -86,27 +87,33 @@ def evaluate(lines: list[str], status: int, approved: dict[tuple, str], diagnost
                     safe_commit = commit if isinstance(commit, str) and re.fullmatch(r"[a-f0-9]{40}", commit) else "unknown"
                     safe_detector = detector if detector in ("PhraseAccessToken", "Postgres") else "other"
                     path_fingerprint = hashlib.sha256(str(file).encode()).hexdigest()[:16]
+                    decoder = result.get("DecoderName")
+                    safe_decoder = decoder if decoder in ("PLAIN", "BASE64", "UTF8", "UTF16", "UNKNOWN", "Plain", "Base64", "UTF-8", "UTF-16") else "other"
                     print(
                         f"Unmatched record: detector={safe_detector} commit={safe_commit} "
                         f"path_fingerprint={path_fingerprint} line={line_number if type(line_number) is int else 'unknown'} "
                         f"exact_location={matched is not None} unverified={result.get('Verified') is False} "
-                        f"plain={result.get('DecoderName') == 'PLAIN'} raw_matches="
+                        f"decoder={safe_decoder} plain={result.get('DecoderName') == 'PLAIN'} raw_matches="
                         f"{matched is not None and isinstance(raw, str) and hmac.compare_digest(raw.encode(), matched.encode())}",
                         file=sys.stderr,
                     )
-                return False, count
+                failed = True
+                continue
             raw_v2 = result.get("RawV2", "")
             if raw_v2 and (not isinstance(raw_v2, str) or not hmac.compare_digest(raw_v2, raw)):
                 if diagnostics:
                     print("Unmatched secondary raw value.", file=sys.stderr)
-                return False, count
+                failed = True
+                continue
             count += 1
         except (ValueError, KeyError, TypeError):
             if diagnostics:
                 print("Malformed scanner result.", file=sys.stderr)
-            return False, count
+            failed = True
     # Inconsistent exit code/output is a scanner failure, not a clean scan.
-    return (status == 0 and count == 0 or status == 183 and count > 0), count
+    if diagnostics:
+        print(f"Exact approved records: {count}; unmatched/malformed records: {failed}.", file=sys.stderr)
+    return (not failed and (status == 0 and count == 0 or status == 183 and count > 0)), count
 
 
 def main() -> int:

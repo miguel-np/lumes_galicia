@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import pathlib
+import secrets
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ class SecretScanTest(unittest.TestCase):
     def setUp(self):
         self.approved, self.values = check.fixture_values(
             '<env name="JWT_PASSPHRASE" value="' + "a" * 64 + '"/>',
-            "DATABASE_URL: postgresql://lume:synthetic@postgres:5432/test",
+            "DATABASE_URL: " + "postgresql://lume:" + secrets.token_hex(16) + "@postgres:5432/test",
         )
         self.records = []
         for (detector, commit, path, line), raw in self.approved.items():
