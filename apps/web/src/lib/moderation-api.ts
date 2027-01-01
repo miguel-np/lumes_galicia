@@ -46,6 +46,16 @@ const detailSchema = z.object({
     ? value.nearest_distance !== null && value.nearest_distance <= value.max_distance
     : value.nearest_distance === null).optional(),
   created_at: dateSchema,
+  post_publication_check: z.object({
+    status: z.enum(["scheduled", "completed", "obsolete"]),
+    due_at: dateSchema,
+    checked_at: dateSchema.nullable(),
+    nearby_published_count: z.number().int().nonnegative().nullable(),
+    stored_firms_matches: z.number().int().min(0).max(100).nullable(),
+    firms_matches_capped: z.boolean(),
+    coverage: z.literal("historical_stored_only"),
+  }).refine((value) => value.status !== "completed" ||
+    (value.checked_at !== null && value.nearby_published_count !== null && value.stored_firms_matches !== null)).nullable().optional(),
   can_review: z.boolean(),
   override: z.boolean(),
 });
@@ -54,7 +64,7 @@ const mutationSchema = z.object({ id: z.uuid(), status: statusSchema });
 export type ModerationSummary = z.infer<typeof summarySchema>;
 export type ModerationQueue = z.infer<typeof queueSchema>;
 export type ModerationDetail = z.infer<typeof detailSchema>;
-export type ModerationStatusFilter = "active" | "supervision" | "pending" | "in_review";
+export type ModerationStatusFilter = "active" | "supervision" | "pending" | "in_review" | "approved";
 export type ModerationDecision = "approve" | "reject";
 
 export class ModerationApiError extends Error {

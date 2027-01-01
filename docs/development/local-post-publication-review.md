@@ -1,0 +1,10 @@
+# Comprobación local posterior a publicación (#91)
+
+Decisión de producto aprobada 01/01/2027: una comprobación interna, local, a las 72 h de aprobar un aviso; solo evidencias almacenadas. Sin reputación automática ni penalizaciones (el moderador no es el informante; el aviso no tiene identidad verificada de informante). La comprobación no valida ni invalida el aviso, no publica ni cambia su estado, no llama a proveedores y no vuelve a leer fotografías privadas.
+
+## Diseño
+
+- En la misma transacción de aprobación, el evento de moderación notifica al subscriber. Solo aprobación validada con fecha de publicación genera una fila de comprobación única por aviso y fecha de publicación, y un mensaje en transport Doctrine local con DelayStamp 72 horas. Reintento del evento no duplica fila/mensaje; transporte usa la misma conexión. Fallo de escritura o envío revierte la decisión.
+- Tabla interna con FK del aviso, fecha de publicación, estado scheduled/completed/obsolete, fecha de revisión y dos recuentos de evidencias almacenadas. No se guarda ubicación exacta, texto, identidad ni fotografía adicional en la tabla. El handler compara la publicación actual bajo bloqueo de fila y no actúa antes del tiempo previsto ni sobre publicación distinta/retirada. Repeticiones no modifican un resultado terminal.
+- Consulta local acotada (radio 1 km; intervalo ±72 h respecto a creación del aviso) de otros avisos validados y detecciones FIRMS históricas almacenadas; distinguir recuento almacenado de cobertura real, nunca inferir fuego confirmado, riesgo ni ausencia de peligro. Sin lectura de imágenes/ML, sin proveedor externo, sin reputación. Las comprobaciones son evidencia interna, no datos públicos. El moderador autorizado puede consultar sus avisos aprobados y el resultado en el detalle privado, con estado pendiente/completado/obsoleto y una advertencia de cobertura incompleta.
+- No se ejecutan tareas programadas de producción, no se hace backfill ni se activan proveedores. Tests con datos sintéticos, PostgreSQL/Redis y transports reales, en local y CI.

@@ -13,10 +13,11 @@ framework:
                     queue_name: scoring_standard
                     table_name: messenger_messages
             post_publication_watcher:
-                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                dsn: 'doctrine://default'
                 options:
                     queue_name: post_publication_watcher
                     table_name: messenger_messages
+                    auto_setup: false
             failed:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
                 options:

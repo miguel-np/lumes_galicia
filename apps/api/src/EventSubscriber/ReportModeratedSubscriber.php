@@ -7,9 +7,7 @@ namespace App\EventSubscriber;
 use App\Entity\Enum\ValidationStatus;
 use App\Event\ReportModeratedEvent;
 use App\Message\Command\PostPublicationWatchCommand;
-use App\Service\Reputation\ReputationServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -17,53 +15,45 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 #[AsEventListener]
 final readonly class ReportModeratedSubscriber
 {
+    public const int REVIEW_DELAY_SECONDS = 72 * 60 * 60;
+
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private ReputationServiceInterface $reputationService,
         private MessageBusInterface $messageBus,
-        private LoggerInterface $logger,
     ) {
     }
 
     public function __invoke(ReportModeratedEvent $event): void
     {
         $report = $event->report;
-        $moderator = $event->moderator;
-
-        if ('approve' === $event->action) {
-            $publishedAt = new \DateTimeImmutable();
-
-            $report->setPublishedAt($publishedAt);
-            $report->setValidationStatus(ValidationStatus::VALIDATED);
-            $report->setModerator($moderator);
-
-            $this->entityManager->persist($report);
-            $this->entityManager->flush();
-
-            $this->messageBus->dispatch(
-                new PostPublicationWatchCommand($report->getId(), $publishedAt),
-                [new DelayStamp(72 * 3600 * 1000)],
-            );
-
-            $this->reputationService->recordValidatedReport($moderator);
-
-            $this->logger->info('ReportModeratedSubscriber: report {reportId} approved by moderator {moderatorId}', [
-                'reportId' => $report->getId()->toRfc4122(),
-                'moderatorId' => $moderator->getId()->toRfc4122(),
-            ]);
-        } elseif ('reject' === $event->action) {
-            $report->setValidationStatus(ValidationStatus::REJECTED);
-            $report->setModerator($moderator);
-
-            $this->entityManager->persist($report);
-            $this->entityManager->flush();
-
-            $this->reputationService->recordRejectedReport($moderator);
-
-            $this->logger->info('ReportModeratedSubscriber: report {reportId} rejected by moderator {moderatorId}', [
-                'reportId' => $report->getId()->toRfc4122(),
-                'moderatorId' => $moderator->getId()->toRfc4122(),
-            ]);
+        $publishedAt = $report->getPublishedAt();
+        if ('approve' !== $event->action || ValidationStatus::VALIDATED !== $report->getValidationStatus() || null === $publishedAt) {
+            return;
         }
+
+        $connection = $this->entityManager->getConnection();
+        $published = \DateTimeImmutable::createFromInterface($publishedAt);
+        $parameters = [$report->getId()->toRfc4122(), $published->format(\DATE_ATOM)];
+        if (!$connection->isTransactionActive()) {
+            if (false !== $connection->fetchOne('SELECT 1 FROM post_publication_checks WHERE report_id = CAST(? AS uuid) AND published_at = CAST(? AS timestamptz)', $parameters)) {
+                return;
+            }
+
+            throw new \LogicException('New post-publication checks require the moderation transaction.');
+        }
+
+        $inserted = $connection->executeStatement(<<<'SQL'
+            INSERT INTO post_publication_checks (report_id,published_at,due_at)
+            VALUES (CAST(? AS uuid),CAST(? AS timestamptz),CAST(? AS timestamptz) + INTERVAL '72 hours')
+            ON CONFLICT (report_id,published_at) DO NOTHING
+            SQL, [...$parameters, $parameters[1]]);
+        if (1 !== $inserted) {
+            return;
+        }
+
+        $this->messageBus->dispatch(
+            new PostPublicationWatchCommand($report->getId(), $published),
+            [new DelayStamp(self::REVIEW_DELAY_SECONDS * 1000)],
+        );
     }
 }

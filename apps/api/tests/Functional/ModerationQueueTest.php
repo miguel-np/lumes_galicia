@@ -310,6 +310,105 @@ class ModerationQueueTest extends IsolatedWebTestCase
         self::assertSame('', $data['items'][0]['description']);
     }
 
+    public function testApprovalEnqueuesExactlyOneLocalReviewDelayed72HoursWithoutReputation(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $queue = $this->createAssignedQueueItem();
+        $reportId = $queue->getReport()->getId();
+        $transport = static::getContainer()->get('messenger.transport.post_publication_watcher');
+        self::assertInstanceOf(\Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport::class, $transport);
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review', [
+            'action' => 'approve',
+        ]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertCount(1, $transport->getSent());
+        $envelope = $transport->getSent()[0];
+        $command = $envelope->getMessage();
+        self::assertInstanceOf(\App\Message\Command\PostPublicationWatchCommand::class, $command);
+        self::assertTrue($reportId->equals($command->reportId));
+        self::assertSame(72 * 60 * 60 * 1000, $envelope->last(\Symfony\Component\Messenger\Stamp\DelayStamp::class)?->getDelay());
+        $em = static::entityManager();
+        $report = $em->find(CitizenReport::class, $reportId);
+        self::assertInstanceOf(CitizenReport::class, $report);
+        $moderator = $report->getModerator();
+        self::assertInstanceOf(User::class, $moderator);
+        self::assertSame(0, $moderator->getTotalReports());
+        self::assertSame(0, (int) $em->getConnection()->fetchOne('SELECT COUNT(*) FROM user_reputations'));
+        $dispatcher = static::getContainer()->get(\Symfony\Contracts\EventDispatcher\EventDispatcherInterface::class);
+        self::assertInstanceOf(\Symfony\Contracts\EventDispatcher\EventDispatcherInterface::class, $dispatcher);
+        $dispatcher->dispatch(new \App\Event\ReportModeratedEvent($report, $moderator, 'approve'));
+        self::assertCount(1, $transport->getSent());
+        self::assertSame(1, (int) $em->getConnection()->fetchOne('SELECT COUNT(*) FROM post_publication_checks'));
+    }
+
+    public function testAuthorizedModerationDetailDisplaysScheduledAndCompletedLocalCheckOnlyPrivately(): void
+    {
+        $client = static::createClient();
+        $queue = $this->createAssignedQueueItem();
+        $id = $queue->getId()->toRfc4122();
+        $reportId = $queue->getReport()->getId()->toRfc4122();
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve']);
+        self::assertResponseIsSuccessful();
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$id);
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('scheduled', $data['post_publication_check']['status']);
+        self::assertNull($data['post_publication_check']['nearby_published_count']);
+        self::assertNull($data['post_publication_check']['stored_firms_matches']);
+
+        static::entityManager()->getConnection()->executeStatement("UPDATE post_publication_checks SET status='completed',checked_at=due_at,nearby_published_count=2,stored_firms_matches=100 WHERE report_id=CAST(? AS uuid)", [$reportId]);
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$id);
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('completed', $data['post_publication_check']['status']);
+        self::assertSame(2, $data['post_publication_check']['nearby_published_count']);
+        self::assertSame(100, $data['post_publication_check']['stored_firms_matches']);
+        self::assertTrue($data['post_publication_check']['firms_matches_capped']);
+        self::assertSame('historical_stored_only', $data['post_publication_check']['coverage']);
+
+        $client->request('GET', '/api/reports/'.$reportId.'/status');
+        self::assertResponseIsSuccessful();
+        self::assertStringNotContainsString('post_publication_check', (string) $client->getResponse()->getContent());
+    }
+
+    public function testFailedLocalReviewDeliveryRollsBackModeration(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $queue = $this->createAssignedQueueItem();
+        $reportId = $queue->getReport()->getId();
+        $bus = $this->createMock(\Symfony\Component\Messenger\MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willThrowException(new \Symfony\Component\Messenger\Exception\TransportException('Synthetic outage'));
+        static::getContainer()->set(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
+        $connection = \Doctrine\DBAL\DriverManager::getConnection(static::entityManager()->getConnection()->getParams());
+
+        try {
+            $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review', ['action' => 'approve']);
+            self::assertResponseStatusCodeSame(503);
+            self::assertSame('pending', $connection->fetchOne('SELECT validation_status FROM citizen_reports WHERE id = CAST(? AS uuid)', [$reportId->toRfc4122()]));
+            self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM post_publication_checks'));
+        } finally {
+            $connection->close();
+        }
+    }
+
+    public function testRejectedReportNeverSchedulesLocalReview(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $queue = $this->createAssignedQueueItem();
+        $transport = static::getContainer()->get('messenger.transport.post_publication_watcher');
+        self::assertInstanceOf(\Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport::class, $transport);
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review', [
+            'action' => 'reject',
+            'notes' => 'Synthetic reason',
+        ]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertCount(0, $transport->getSent());
+        self::assertSame(0, (int) static::entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM post_publication_checks'));
+    }
+
     public function testItRejectsReport(): void
     {
         $client = static::createClient();
