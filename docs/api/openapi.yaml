@@ -21,22 +21,22 @@ paths:
     get:
       summary: "Verificación de salud del sistema"
       description: >
-        Comprueba el estado de todos los servicios externos de los que depende
-        la API. Devuelve 200 si todos están sanos, o 503 si algún servicio está
-        caído.
+        Comprueba la disponibilidad básica de PostgreSQL, Redis y el limitador.
+        No realiza peticiones a proveedores externos ni acredita su disponibilidad.
+        Devuelve 200 si los controles esenciales pasan o 503 si alguno falla.
       operationId: healthCheck
       tags:
         - Sistema
       security: []
       responses:
         "200":
-          description: "Todos los servicios funcionan correctamente"
+          description: "Servicios esenciales disponibles"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
         "503":
-          description: "Uno o más servicios están degradados o no disponibles"
+          description: "Uno o más servicios esenciales no están disponibles"
           content:
             application/json:
               schema:
@@ -539,34 +539,30 @@ components:
     HealthResponse:
       type: object
       required:
+        - scope
         - status
         - timestamp
         - services
       properties:
+        scope:
+          type: string
+          enum: [core_readiness]
         status:
           type: string
-          enum:
-            - healthy
-            - degraded
-          description: >
-            `healthy` si todos los servicios responden correctamente.
-            `degraded` si algún servicio presenta problemas.
+          enum: [healthy, degraded]
+          description: "Disponibilidad básica; no certifica proveedores opcionales."
         timestamp:
           type: string
           format: date-time
-          description: "Marca de tiempo ISO 8601 de la comprobación"
         services:
           type: object
-          required:
-            - database
-            - redis
-            - google_vision
-            - aws_rekognition
-            - hive_moderation
+          required: [database, redis, rate_limiter, google_vision, aws_rekognition, hive_moderation]
           properties:
             database:
               $ref: "#/components/schemas/ServiceHealth"
             redis:
+              $ref: "#/components/schemas/ServiceHealth"
+            rate_limiter:
               $ref: "#/components/schemas/ServiceHealth"
             google_vision:
               $ref: "#/components/schemas/ServiceHealth"
@@ -575,36 +571,25 @@ components:
             hive_moderation:
               $ref: "#/components/schemas/ServiceHealth"
       example:
-        status: "healthy"
+        scope: core_readiness
+        status: healthy
         timestamp: "2025-06-14T12:00:00+02:00"
         services:
-          database:
-            status: "healthy"
-          redis:
-            status: "healthy"
-          google_vision:
-            status: "healthy"
-          aws_rekognition:
-            status: "healthy"
-          hive_moderation:
-            status: "healthy"
+          database: {status: healthy}
+          redis: {status: healthy}
+          rate_limiter: {status: healthy}
+          google_vision: {status: not_checked}
+          aws_rekognition: {status: not_checked}
+          hive_moderation: {status: not_checked}
 
     ServiceHealth:
       type: object
-      required:
-        - status
+      required: [status]
       properties:
         status:
           type: string
-          enum:
-            - healthy
-            - degraded
-            - unhealthy
-          description: "Estado del servicio"
-        message:
-          type: string
-          description: "Mensaje adicional en caso de error o degradación"
-          example: "HTTP 503"
+          enum: [healthy, unhealthy, not_checked]
+          description: "Sin mensajes de excepción ni detalles internos."
 
     LoginRequest:
       type: object
