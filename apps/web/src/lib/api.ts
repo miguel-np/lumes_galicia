@@ -206,7 +206,7 @@ export const api = {
     });
   },
 
-  async getUserStats(userId: string): Promise<{ totalReports: number; validatedReports: number; rejectedReports: number; reputationScore: number }> {
+  async getUserStats(userId: string): Promise<{ totalReports: number; validatedReports: number; rejectedReports: number; reputationScore: number; reputationActive: boolean }> {
     return fetchApi(`/users/${encodeURIComponent(userId)}/stats`, {}, "required");
   },
 

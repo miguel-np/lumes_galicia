@@ -47,6 +47,7 @@ class UserStatsEndpointTest extends IsolatedWebTestCase
         self::assertArrayHasKey('validatedReports', $data);
         self::assertArrayHasKey('rejectedReports', $data);
         self::assertArrayHasKey('reputationScore', $data);
+        self::assertFalse($data['reputationActive']);
     }
 
     public function testItReturnsDefaultValuesForNewUser(): void

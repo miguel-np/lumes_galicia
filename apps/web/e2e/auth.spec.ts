@@ -54,7 +54,7 @@ test("signed-in account reaches its own profile through a verified session", asy
   await expect(page).toHaveURL(/\/perfil/);
   const stats = await statsResponse;
   expect(stats.status()).toBe(200);
-  await expect(page.getByText("Total de reportes")).toBeVisible();
+  await expect(page.getByText("A reputación automática non está activa.")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
   const session = await page.evaluate(async () => (await fetch("/api/auth/session", { cache: "no-store" })).json());
   expect(session.user.id).toMatch(/^[a-f0-9-]{36}$/i);

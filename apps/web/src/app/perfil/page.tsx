@@ -13,6 +13,7 @@ interface UserStats {
   validatedReports: number;
   rejectedReports: number;
   reputationScore: number;
+  reputationActive?: boolean;
 }
 
 export default function ProfilePage() {
@@ -28,7 +29,7 @@ export default function ProfilePage() {
     let cancelled = false;
     void api.getUserStats(userId).then(
       (data) => {
-        if (!cancelled) setStatsResult({ userId, stats: data ? data as unknown as UserStats : null });
+        if (!cancelled) setStatsResult({ userId, stats: data ?? null });
       },
       (error: unknown) => {
         if (!cancelled) setStatsResult({ userId, stats: null, expired: error instanceof ApiError && error.status === 401 });
@@ -117,7 +118,7 @@ export default function ProfilePage() {
             <div className="mt-4 flex justify-center py-4">
               <LoadingSpinner size="md" />
             </div>
-          ) : stats ? (
+          ) : stats?.reputationActive === true ? (
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-lg border border-gray-800 bg-gray-900/50 p-3 text-center">
                 <p className="text-2xl font-bold text-forest-400">
@@ -144,8 +145,13 @@ export default function ProfilePage() {
                 <p className="mt-1 text-xs text-gray-400">Puntuación</p>
               </div>
             </div>
+          ) : stats ? (
+            <div className="mt-4 space-y-1 text-sm text-gray-300">
+              <p>A reputación automática non está activa.</p>
+              <p>Non se calculan puntuacións nin se atribúen avisos a contas sen unha vinculación fiable.</p>
+            </div>
           ) : (
-            <p className="mt-4 text-sm text-gray-500">
+            <p className="mt-4 text-sm text-gray-400">
               As estatísticas de reputación non están dispoñibles neste momento.
             </p>
           )}

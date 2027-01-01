@@ -6,7 +6,7 @@ test("actual short-lived backend JWT expires and requires fresh login safely", a
   await page.getByLabel("Contrasinal", { exact: true }).fill("password");
   await page.getByRole("button", { name: "Acceder" }).click();
   await expect(page).toHaveURL("/perfil");
-  await expect(page.getByText("Total de reportes")).toBeVisible();
+  await expect(page.getByText("A reputación automática non está activa.")).toBeVisible();
   const expires = await page.evaluate(async () => {
     const session = await (await fetch("/api/auth/session", { cache: "no-store" })).json();
     if (!session.user?.accessToken) throw new Error("Missing fresh access token");
@@ -25,7 +25,7 @@ test("actual short-lived backend JWT expires and requires fresh login safely", a
   await page.getByLabel("Contrasinal", { exact: true }).fill("password");
   await page.getByRole("button", { name: "Acceder" }).click();
   await expect(page).toHaveURL("/perfil");
-  await expect(page.getByText("Total de reportes")).toBeVisible();
+  await expect(page.getByText("A reputación automática non está activa.")).toBeVisible();
   await page.getByRole("button", { name: "Pechar sesión" }).click();
   await expect(page).toHaveURL("/");
   await page.goto("/perfil");
