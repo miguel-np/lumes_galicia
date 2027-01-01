@@ -42,6 +42,51 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
 
+  /auth/register:
+    post:
+      summary: "Crear una cuenta de usuario"
+      description: >
+        Solicitud JSON limitada a 32 KiB. Campos email y contraseña de tipo
+        string; máximo 180 caracteres de email y 4096 bytes de contraseña.
+        Límite específico de registro separado de los avisos ciudadanos.
+        La creación confirmada no acredita la recepción de un correo.
+      operationId: registerUser
+      security: []
+      tags:
+        - Autenticación
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 180 }
+                password: { type: string, minLength: 8, maxLength: 4096, format: password }
+      responses:
+        "201":
+          description: "Cuenta creada"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, email, message]
+                properties:
+                  id: { type: string, format: uuid }
+                  email: { type: string, format: email }
+                  message: { type: string }
+        "400":
+          description: "Solicitud o campos no válidos."
+        "409":
+          description: "El email ya está registrado."
+        "413":
+          description: "Solicitud demasiado grande."
+        "429":
+          description: "Límite de solicitudes de registro; consultar Retry-After."
+        "503":
+          description: "Protección de registro temporalmente no disponible."
+
   /auth/login:
     post:
       summary: "Iniciar sesión"

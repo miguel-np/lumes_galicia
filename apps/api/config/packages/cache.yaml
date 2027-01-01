@@ -12,3 +12,6 @@ framework:
             cache.login_throttling:
                 adapter: cache.adapter.redis
                 provider: '%env(REDIS_RATE_LIMITER_URL)%'
+            cache.registration_throttling:
+                adapter: cache.adapter.redis
+                provider: '%env(REDIS_RATE_LIMITER_URL)%'
