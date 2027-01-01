@@ -140,8 +140,7 @@ export const api = {
     const body = JSON.stringify({
       latitude: payload.latitude,
       longitude: payload.longitude,
-      phone_hash: payload.reporterPhone ?? "anonymous",
-      severity: payload.reporterPhone ? undefined : "low",
+      severity: "low",
       description: payload.description,
       photo_base64: photoBase64,
     });

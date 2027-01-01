@@ -28,7 +28,7 @@ class CreateReportDtoTest extends TestCase
 
         $this->assertSame(42.8778, $dto->latitude);
         $this->assertSame(-8.5472, $dto->longitude);
-        $this->assertSame('abc123hash', $dto->phoneHash);
+        self::assertArrayNotHasKey('phoneHash', get_object_vars($dto));
         $this->assertSame('high', $dto->severity);
         $this->assertSame('Fuego en el monte', $dto->description);
         $this->assertSame('https://example.com/photo.jpg', $dto->photoUrl);
@@ -41,14 +41,13 @@ class CreateReportDtoTest extends TestCase
         $data = [
             'latitude' => 43.0,
             'longitude' => -8.0,
-            'phone_hash' => 'minimalhash',
         ];
 
         $dto = CreateReportDto::fromRequest($data);
 
         $this->assertSame(43.0, $dto->latitude);
         $this->assertSame(-8.0, $dto->longitude);
-        $this->assertSame('minimalhash', $dto->phoneHash);
+        self::assertArrayNotHasKey('phoneHash', get_object_vars($dto));
         $this->assertNull($dto->severity);
         $this->assertNull($dto->description);
         $this->assertNull($dto->photoUrl);
@@ -61,7 +60,6 @@ class CreateReportDtoTest extends TestCase
         $dto = new CreateReportDto(
             latitude: 42.0,
             longitude: -8.0,
-            phoneHash: 'hash',
             severity: null,
         );
 
@@ -73,7 +71,6 @@ class CreateReportDtoTest extends TestCase
         $dto = new CreateReportDto(
             latitude: 42.0,
             longitude: -8.0,
-            phoneHash: 'hash',
             severity: '',
         );
 
@@ -93,7 +90,6 @@ class CreateReportDtoTest extends TestCase
             $dto = new CreateReportDto(
                 latitude: 42.0,
                 longitude: -8.0,
-                phoneHash: 'hash',
                 severity: $string,
             );
 
@@ -120,12 +116,10 @@ class CreateReportDtoTest extends TestCase
             'minimal data' => [[
                 'latitude' => 43.0,
                 'longitude' => -7.0,
-                'phone_hash' => 'minhash',
             ]],
             'with float strings' => [[
                 'latitude' => '42.5',
                 'longitude' => '-8.3',
-                'phone_hash' => 'hash',
             ]],
         ];
     }
@@ -152,11 +146,13 @@ class CreateReportDtoTest extends TestCase
         $dto = new CreateReportDto(
             latitude: 0.0,
             longitude: 0.0,
-            phoneHash: '',
         );
 
         $violations = $validator->validate($dto);
 
-        $this->assertGreaterThan(0, $violations->count());
+        self::assertGreaterThan(0, $violations->count());
+        foreach ($violations as $violation) {
+            self::assertContains($violation->getPropertyPath(), ['latitude', 'longitude']);
+        }
     }
 }

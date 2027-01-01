@@ -10,6 +10,8 @@ test("requires explicit coordinates, preserves them on failure and persists the 
   const oldIds = new Set((await existing.json()).items.map((item: { id: string }) => item.id));
   await page.setViewportSize({ width: 375, height: 900 });
   await page.goto("/map?report=true");
+  await expect(page.getByText("Nome (opcional)", { exact: true })).toHaveCount(0);
+  await expect(page.locator('input[type="tel"]')).toHaveCount(0);
   const latitude = page.getByLabel("Latitude", { exact: true });
   const longitude = page.getByLabel("Lonxitude", { exact: true });
   const confirm = page.getByRole("checkbox", { name: "Confirmo que esta é a localización do foco." });
@@ -61,7 +63,11 @@ test("requires explicit coordinates, preserves them on failure and persists the 
   await submit.click();
   const result = await resultPromise;
   expect(result.status()).toBe(201);
-  expect(result.request().postDataJSON()).toMatchObject({ latitude: 43.51234, longitude: -8.34713, description });
+  const payload = result.request().postDataJSON();
+  expect(payload).toMatchObject({ latitude: 43.51234, longitude: -8.34713, description, severity: "low" });
+  for (const field of ["phone_hash", "reporterPhone", "reporterName", "reporterEmail"]) {
+    expect(payload).not.toHaveProperty(field);
+  }
   const { id } = await result.json();
   await expect(page.getByRole("heading", { name: "Reportar incendio forestal" })).toHaveCount(0);
 
@@ -84,6 +90,8 @@ for (const width of [320, 1440]) {
       if (request.method() === "POST" && new URL(request.url()).pathname === "/api/reports") requests++;
     });
     await page.goto("/map?report=true");
+    await expect(page.getByText("Nome (opcional)", { exact: true })).toHaveCount(0);
+    await expect(page.locator('input[type="tel"]')).toHaveCount(0);
     const latitude = page.getByLabel("Latitude", { exact: true });
     const longitude = page.getByLabel("Lonxitude", { exact: true });
     const confirm = page.getByRole("checkbox", { name: "Confirmo que esta é a localización do foco." });

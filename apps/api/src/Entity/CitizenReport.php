@@ -24,6 +24,8 @@ class CitizenReport
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private Uuid $id;
 
+    // Legacy storage column: new submissions contain a random per-report
+    // marker unrelated to a contact, never a new telephone-derived hash.
     #[ORM\Column(type: Types::STRING, length: 128)]
     private string $reporterPhoneHash;
 

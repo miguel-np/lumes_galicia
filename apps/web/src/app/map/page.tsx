@@ -52,9 +52,6 @@ interface ReportFormData {
   latitude: string;
   longitude: string;
   description: string;
-  reporterName: string;
-  reporterEmail: string;
-  reporterPhone: string;
   photo: File | null;
 }
 
@@ -85,9 +82,6 @@ function MapContent() {
     latitude: "",
     longitude: "",
     description: "",
-    reporterName: "",
-    reporterEmail: "",
-    reporterPhone: "",
     photo: null,
   });
   const [submitting, setSubmitting] = useState(false);
@@ -140,9 +134,6 @@ function MapContent() {
         longitude: location.longitude,
         description: reportForm.description,
         photo: reportForm.photo,
-        reporterName: reportForm.reporterName || undefined,
-        reporterEmail: reportForm.reporterEmail || undefined,
-        reporterPhone: reportForm.reporterPhone || undefined,
       });
       toast.success("Aviso recibido pola plataforma. Non se enviou a emerxencias.");
       setReportModalOpen(false);
@@ -151,9 +142,6 @@ function MapContent() {
         latitude: "",
         longitude: "",
         description: "",
-        reporterName: "",
-        reporterEmail: "",
-        reporterPhone: "",
         photo: null,
       });
     } catch (err) {
@@ -570,40 +558,9 @@ function MapContent() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-sm text-gray-400">
-                Nome (opcional)
-              </label>
-              <input
-                type="text"
-                value={reportForm.reporterName}
-                onChange={(e) =>
-                  setReportForm((prev) => ({
-                    ...prev,
-                    reporterName: e.target.value,
-                  }))
-                }
-                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm text-gray-400">
-                Teléfono (opcional)
-              </label>
-              <input
-                type="tel"
-                value={reportForm.reporterPhone}
-                onChange={(e) =>
-                  setReportForm((prev) => ({
-                    ...prev,
-                    reporterPhone: e.target.value,
-                  }))
-                }
-                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
-              />
-            </div>
-          </div>
+          <p className="text-xs text-gray-400">
+            Non pedimos o teu nome nin teléfono. Evita incluír datos persoais na descrición ou na foto.
+          </p>
         </div>
       </Modal>
     </div>

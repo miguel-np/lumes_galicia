@@ -720,7 +720,6 @@ components:
       required:
         - latitude
         - longitude
-        - phone_hash
       properties:
         latitude:
           type: number
@@ -734,8 +733,8 @@ components:
           example: -8.5448
         phone_hash:
           type: string
-          description: "Hash SHA-256 del número de teléfono del notificante (anonimizado)"
-          example: "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"
+          deprecated: true
+          description: "Campo legado opcional: se acepta e ignora; no enviar un teléfono, hash ni ningún otro dato de contacto."
         severity:
           $ref: "#/components/schemas/SeverityLevel"
         description:
@@ -743,11 +742,15 @@ components:
           description: "Descripción textual del avistamiento"
           maxLength: 2000
           example: "Columna de humo visible desde la carretera N-550, dirección sur"
+        photo_base64:
+          type: string
+          format: byte
+          description: "Bytes de la foto codificados en base64, máximo 10 MiB decodificados; se guardan en privado. No se debe incluir información identificable."
         photo_url:
           type: string
-          format: uri
-          description: "URL de la foto del avistamiento (debe ser accesible públicamente para su procesado)"
-          example: "https://storage.example.com/photos/incendio-123.jpg"
+          nullable: true
+          deprecated: true
+          description: "No se admiten URLs externas suministradas por el cliente; un valor no nulo devuelve 422."
         exif_data:
           type: object
           description: >

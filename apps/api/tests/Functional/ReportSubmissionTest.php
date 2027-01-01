@@ -171,20 +171,61 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         self::assertResponseStatusCodeSame(400);
     }
 
-    public function testItRequiresPhoneHash(): void
+    public function testItAcceptsSubmissionWithoutContactAndKeepsDefaultSeverity(): void
     {
         $client = static::createClient();
-        $this->postReport($client, [
-            'latitude' => 42.8778,
-            'longitude' => -8.5472,
-        ]);
+        $this->postReport($client, ['latitude' => 42.8778, 'longitude' => -8.5472]);
+        self::assertResponseStatusCodeSame(201);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $report = static::entityManager()->find(\App\Entity\CitizenReport::class, Uuid::fromString($data['id']));
+        self::assertInstanceOf(\App\Entity\CitizenReport::class, $report);
+        self::assertSame(\App\Entity\Enum\SeverityLevel::LOW, $report->getSeverityLevel());
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $report->getReporterPhoneHash());
+        self::assertNotSame(hash('sha256', 'anonymous'), $report->getReporterPhoneHash());
+    }
 
-        self::assertResponseStatusCodeSame(400);
+    public function testLegacyContactFieldIsIgnoredAndCannotLinkReports(): void
+    {
+        $client = static::createClient();
+        $legacy = 'synthetic-legacy-contact-fixture';
+        $markers = [];
+        foreach ([$legacy, $legacy, ['unexpected' => 'synthetic-only']] as $value) {
+            $this->postReport($client, $this->validReportPayload([
+                'phone_hash' => $value,
+                'reporterName' => 'Synthetic name',
+                'reporterEmail' => 'synthetic@example.invalid',
+                'reporterPhone' => 'Synthetic phone',
+            ]));
+            self::assertResponseStatusCodeSame(201);
+            $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            $report = static::entityManager()->find(\App\Entity\CitizenReport::class, Uuid::fromString($data['id']));
+            self::assertInstanceOf(\App\Entity\CitizenReport::class, $report);
+            $marker = $report->getReporterPhoneHash();
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $marker);
+            self::assertNotSame(hash('sha256', $legacy), $marker);
+            self::assertNotContains($marker, $markers);
+            $markers[] = $marker;
+            self::assertStringNotContainsString($legacy, (string) $client->getResponse()->getContent());
+        }
+    }
 
-        $content = (string) $client->getResponse()->getContent();
-        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-
-        $this->assertStringContainsString('Phone hash is required', $data['error']);
+    public function testExistingLegacyMarkerRemainsUnchangedAfterNewSubmission(): void
+    {
+        $client = static::createClient();
+        $old = new \App\Entity\CitizenReport();
+        $historical = hash('sha256', 'synthetic-historical-contact');
+        $old->setReporterPhoneHash($historical);
+        $old->setReportedLatitude(42.8);
+        $old->setReportedLongitude(-8.5);
+        $old->setSeverityLevel(\App\Entity\Enum\SeverityLevel::LOW);
+        static::entityManager()->persist($old);
+        static::entityManager()->flush();
+        $id = $old->getId();
+        $this->postReport($client, ['latitude' => 42.8778, 'longitude' => -8.5472]);
+        self::assertResponseStatusCodeSame(201);
+        $stored = static::entityManager()->find(\App\Entity\CitizenReport::class, $id);
+        self::assertInstanceOf(\App\Entity\CitizenReport::class, $stored);
+        self::assertSame($historical, $stored->getReporterPhoneHash());
     }
 
     public function testItRejectsInvalidJson(): void
