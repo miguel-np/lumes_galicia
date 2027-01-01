@@ -14,6 +14,7 @@ class SecretScanTest(unittest.TestCase):
     def setUp(self):
         self.approved, self.values = check.fixture_values(
             '<env name="JWT_PASSPHRASE" value="' + "a" * 64 + '"/>',
+            "DATABASE_URL: " + "postgresql://lume:" + secrets.token_hex(16) + "@postgres:5432/fixture",
             "DATABASE_URL: " + "postgresql://lume:" + secrets.token_hex(16) + "@postgres:5432/test",
         )
         self.records = []
@@ -27,6 +28,7 @@ class SecretScanTest(unittest.TestCase):
         return check.evaluate([json.dumps(item) for item in records], status, self.approved)[0]
 
     def test_exact_records_only(self):
+        self.assertEqual(3, len(self.records))
         self.assertTrue(self.evaluate(self.records))
         self.assertTrue(self.evaluate([], 0))
         self.assertFalse(self.evaluate(self.records, 0))
@@ -54,6 +56,8 @@ class SecretScanTest(unittest.TestCase):
                 self.assertEqual(expected, check.current_values_absent(self.values))
             args = run.call_args.args[0]
             self.assertNotIn(self.values[1], args)
+            self.assertNotIn(self.values[2], args)
+            self.assertIn(self.values[2], run.call_args.kwargs["input"])
 
 
 if __name__ == "__main__":

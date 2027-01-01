@@ -9,10 +9,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Owner confirmed on 2027-01-01 that these two immutable historical
+# Owner confirmed on 2027-01-01 that the first two immutable historical
 # fixtures were exclusively local development/test values and never real
-# credentials. The exact blob, commit, file, line, detector and raw match
-# are required. No detector, path, branch or future occurrence is exempt.
+# credentials. The third is a synthetic value created in our own scanner
+# test; the owner explicitly approved documenting that exact match as well.
+# Exact blob, commit, file, line, detector and raw match are required.
+# No detector, path, branch or future occurrence is exempt.
 JWT = (
     "PhraseAccessToken", "601acb6264f24b7f9b20ecbadc940a67a0e274ce",
     "apps/api/phpunit.xml.dist", 62, "58942b9546bc8cf51d3bea12fe0cccc48ed8ec2e",
@@ -21,6 +23,11 @@ PG = (
     "Postgres", "031d66a2220f3f58fa2a640575aa650e6de6ca69",
     "infra/docker/docker-compose.yml", 50, "0ecd460eeaf4fa5d10d24f16f1acfae6e0af94ad",
 )
+PG_TEST = (
+    "Postgres", "31c4df4721a072911b941507fe4abee98f9d8672",
+    ".github/ci/test-secret-scan.py", 16, "16bbe47c76f9897a309abd4045e5ff25239dc003",
+)
+
 
 
 def historical_line(entry: tuple[str, str, str, int, str]) -> str:
@@ -37,14 +44,19 @@ def historical_line(entry: tuple[str, str, str, int, str]) -> str:
     return content.splitlines()[line - 1]
 
 
-def fixture_values(jwt_line: str, pg_line: str) -> tuple[dict[tuple, str], list[str]]:
+def fixture_values(jwt_line: str, pg_line: str, pg_test_line: str) -> tuple[dict[tuple, str], list[str]]:
     jwt = re.search(r'name="JWT_PASSPHRASE"\s+value="([a-z0-9]{64})"', jwt_line)
     pg = re.search(r"(postgresql://lume:([^@\s]+)@postgres:5432)/", pg_line)
-    if jwt is None or pg is None:
+    pg_test = re.search(r"(postgresql://lume:([^@\s]+)@postgres:5432)/test", pg_test_line)
+    if jwt is None or pg is None or pg_test is None:
         raise ValueError("Historical fixture did not match expected format")
     # TruffleHog v3.101.0 Postgres Raw is a normalized URI without the
     # database path/query; PhraseAccessToken Raw is the detected token.
-    return {JWT[:4]: jwt[1], PG[:4]: pg[1]}, [jwt[1], pg[2]]
+    # The test fixture used a generic English word as the fabricated password.
+    # Check its exact normalized DSN, not that unrelated word in other files.
+    return {
+        JWT[:4]: jwt[1], PG[:4]: pg[1], PG_TEST[:4]: pg_test[1],
+    }, [jwt[1], pg[2], pg_test[1]]
 
 
 def current_values_absent(values: list[str]) -> bool:
@@ -118,7 +130,7 @@ def evaluate(lines: list[str], status: int, approved: dict[tuple, str], diagnost
 
 def main() -> int:
     try:
-        approved, values = fixture_values(historical_line(JWT), historical_line(PG))
+        approved, values = fixture_values(historical_line(JWT), historical_line(PG), historical_line(PG_TEST))
         if not current_values_absent(values):
             print("Current tracked tree still contains a retired local fixture or could not be checked.", file=sys.stderr)
             return 1
