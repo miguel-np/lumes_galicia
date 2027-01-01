@@ -1,15 +1,12 @@
-export enum ModerationStatus {
-  PENDIENTE = "pendiente",
-  EN_REVISION = "en_revision",
-  APROBADO = "aprobado",
-  RECHAZADO = "rechazado",
-}
+import type { SeverityLevel } from "./report";
+export const moderationStatuses = ["pending", "in_review", "approved", "rejected"] as const;
+export type ModerationStatus = (typeof moderationStatuses)[number];
 
 export interface ModerationQueueItem {
   id: string;
   report_id: string;
   report_title: string;
-  report_severity: string;
+  report_severity: SeverityLevel;
   report_images: string[];
   submitted_at: string;
   ai_confidence_score: number | null;

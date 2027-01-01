@@ -13,6 +13,8 @@ import { createFireIcon } from "./FireMarker";
 import SeverityBadge from "../ui/SeverityBadge";
 import { api } from "@/lib/api";
 import type { FireReport } from "@/lib/adapters";
+import { severityLevels } from "@lume-galicia/shared-types";
+import { severityLabel, severityColors } from "@/lib/domain-presentation";
 
 interface FireMapProps {
   reports?: FireReport[];
@@ -64,31 +66,13 @@ function MapLegend() {
     <div className="absolute bottom-6 left-6 z-[1000] glass-panel p-3 text-xs">
       <h4 className="mb-2 font-semibold text-gray-200">Severidade estimada do aviso</h4>
       <p className="mb-2 max-w-40 text-gray-300">Localizacións aproximadas (arredor de 1 km)</p>
-      {(
-        ["bajo", "moderado", "alto", "extremo", "critico"] as const
-      ).map((level) => (
+      {severityLevels.map((level) => (
         <div key={level} className="mb-1 flex items-center gap-2">
           <span
             className="inline-block h-3 w-3 rounded-full border border-white/80"
-            style={{
-              backgroundColor: {
-                bajo: "#22c55e",
-                moderado: "#eab308",
-                alto: "#f97316",
-                extremo: "#ef4444",
-                critico: "#7c0000",
-              }[level],
-            }}
+            style={{ backgroundColor: severityColors[level] }}
           />
-          <span className="text-gray-300">
-            {{
-              bajo: "Baixo",
-              moderado: "Moderado",
-              alto: "Alto",
-              extremo: "Extremo",
-              critico: "Crítico",
-            }[level] || level}
-          </span>
+          <span className="text-gray-300">{severityLabel(level)}</span>
         </div>
       ))}
     </div>
@@ -139,7 +123,7 @@ export default function FireMap({
       if (!externalReports) {
         const data = await api.getFireIncidents({
           limit: 500,
-          status: "verificado",
+          status: "validated",
         });
         setReports(data.items);
         setDataUnavailable(false);

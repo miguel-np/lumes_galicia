@@ -14,6 +14,8 @@ import { useFireReports } from "@/hooks/useFireReports";
 import { api, ApiError } from "@/lib/api";
 import { parseReportLocation } from "@/lib/report-location";
 import type { FireReport } from "@/lib/adapters";
+import { severityLevels, type SeverityLevel } from "@lume-galicia/shared-types";
+import { severityLabel, isSeverityLevel, reportStatusLabel } from "@/lib/domain-presentation";
 import SafetyNotice from "@/components/safety/SafetyNotice";
 
 const FireMap = dynamic(() => import("@/components/map/FireMap"), {
@@ -44,7 +46,7 @@ function isDesktopViewport() {
 
 const getServerViewport = () => false;
 
-type SeverityFilter = "" | "bajo" | "moderado" | "alto" | "extremo" | "critico";
+type SeverityFilter = "" | SeverityLevel;
 
 interface ReportFormData {
   latitude: string;
@@ -259,18 +261,16 @@ function MapContent() {
                 </h3>
                 <div className="space-y-2">
                   <select
+                    aria-label="Severidade do aviso"
                     value={severityFilter}
-                    onChange={(e) =>
-                      setSeverityFilter(e.target.value as SeverityFilter)
-                    }
+                    onChange={(e) => {
+                      setSeverityFilter(isSeverityLevel(e.target.value) ? e.target.value : "");
+                      setPage(1);
+                    }}
                     className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
                   >
                     <option value="">Todas as severidades</option>
-                    <option value="bajo">Baixo</option>
-                    <option value="moderado">Moderado</option>
-                    <option value="alto">Alto</option>
-                    <option value="extremo">Extremo</option>
-                    <option value="critico">Crítico</option>
+                    {severityLevels.map((level) => <option key={level} value={level}>{severityLabel(level)}</option>)}
                   </select>
 
                   <div>
@@ -408,7 +408,7 @@ function MapContent() {
             <div className="flex items-center gap-3">
               <SeverityBadge severity={selectedReport.severity} />
               <span className="rounded-full bg-gray-800 px-2.5 py-0.5 text-xs text-gray-400">
-                {selectedReport.status === "verificado" ? "Publicado na plataforma" : "Sen corroboración oficial"}
+                {reportStatusLabel(selectedReport.status)}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm">

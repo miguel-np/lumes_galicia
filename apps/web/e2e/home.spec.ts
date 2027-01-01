@@ -94,3 +94,21 @@ test("explicitly shows unavailable data without withdrawing the safety warning",
   await expect(page.getByText("Datos dos avisos non dispoñibles.")).toBeVisible();
   await expect(page.getByText("O mapa non indica que unha zona sexa segura.", { exact: false })).toBeVisible();
 });
+
+test("filters by the canonical severity and never conflates an extra extreme category", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/map");
+  const filter = page.getByLabel("Severidade do aviso");
+  await expect(filter.locator("option")).toHaveCount(5);
+  await expect(filter.locator("option", { hasText: "Extremo" })).toHaveCount(0);
+  const filtered = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/reports" && url.searchParams.get("contract") === "2" && url.searchParams.get("severity") === "medium" && response.ok();
+  });
+  await filter.selectOption("medium");
+  const result = await (await filtered).json();
+  expect(result.items.length).toBeGreaterThan(0);
+  expect(result.items.every((item: { severity: string; status: string }) => item.severity === "medium" && item.status === "validated")).toBe(true);
+  await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Monte Pedroso/ })).toHaveCount(0);
+});

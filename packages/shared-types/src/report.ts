@@ -1,18 +1,8 @@
-export enum SeverityLevel {
-  BAJO = "bajo",
-  MODERADO = "moderado",
-  ALTO = "alto",
-  MUY_ALTO = "muy_alto",
-  CRITICO = "critico",
-}
+export const severityLevels = ["low", "medium", "high", "critical"] as const;
+export type SeverityLevel = (typeof severityLevels)[number];
 
-export enum ValidationStatus {
-  PENDIENTE = "pendiente",
-  EN_VALIDACION = "en_validacion",
-  VALIDADO = "validado",
-  RECHAZADO = "rechazado",
-  PUBLICADO = "publicado",
-}
+export const validationStatuses = ["pending", "validated", "rejected"] as const;
+export type ValidationStatus = (typeof validationStatuses)[number];
 
 export interface Coordinates {
   lat: number;
@@ -76,7 +66,7 @@ export interface CreateReportDTO {
 export interface ReportStatusResponse {
   id: string;
   status: "validated";
-  severity: "low" | "medium" | "high" | "critical";
+  severity: SeverityLevel;
   municipality: string;
   province: string;
   location_source: string | null;

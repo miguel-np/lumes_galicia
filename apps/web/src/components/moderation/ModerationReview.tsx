@@ -5,7 +5,6 @@ import { moderationApi, type ModerationDecision, type ModerationDetail } from "@
 import Button from "../ui/Button";
 import SeverityBadge from "../ui/SeverityBadge";
 
-const severity = { low: "bajo", medium: "moderado", high: "alto", critical: "critico" } as const;
 
 interface Props {
   detail: ModerationDetail;
@@ -95,7 +94,7 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-2">
           <h2 id="moderation-detail-heading" className="text-xl font-semibold text-white">Revisión do reporte</h2>
-          <div className="flex flex-wrap gap-2"><SeverityBadge severity={severity[detail.report.severity]} /><span className="text-sm text-gray-300">Prioridade {detail.priority}</span></div>
+          <div className="flex flex-wrap gap-2"><SeverityBadge severity={detail.report.severity} /><span className="text-sm text-gray-300">Prioridade {detail.priority}</span></div>
           {detail.override && <p className="text-sm font-medium text-amber-300">Supervisión administrativa · acceso e decisión rexistrados.</p>}
         </div>
         <Button variant="ghost" onClick={onClose} disabled={busy}>Volver á cola</Button>

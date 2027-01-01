@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { api } from "@/lib/api";
-import type { FireReport } from "@/lib/adapters";
+import type { FireReport, FireReportFilters } from "@/lib/adapters";
 
 interface UseFireReportsOptions {
   page?: number;
   limit?: number;
-  severity?: string;
-  status?: string;
+  severity?: FireReportFilters["severity"];
+  status?: FireReportFilters["status"];
   municipality?: string;
   province?: string;
   startDate?: string;

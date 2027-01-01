@@ -4,26 +4,33 @@ import { api } from "./api";
 const report = {
   id: "0189c5d5-6f33-7c1d-8ace-120000000001",
   latitude: 42.88, longitude: -8.54, locationApproximate: true, locationGridDegrees: 0.01,
-  severity: "critico", status: "verificado",
+  severity: "critical", status: "validated",
   description: "Synthetic fixture",
   photoUrl: null, thumbnailUrl: null, reporterName: null,
   createdAt: "2026-12-31T12:00:00Z", updatedAt: "2026-12-31T12:00:00Z",
+  municipality: "", province: "", addressDescription: null,
 };
-
 const page = (item: object) => ({ items: [item], total: 1, totalPages: 1, page: 1, limit: 20 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("approximate legacy public reports", () => {
-  const publicFixture = { ...report, municipality: "", province: "", addressDescription: null };
-  it("accepts explicitly approximate published coordinates", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json(page(publicFixture))));
-    expect((await api.getFireIncidents()).items[0]?.latitude).toBe(42.88);
+describe("canonical public report contract", () => {
+  it.each(["low", "medium", "high", "critical"] as const)("preserves the %s domain and sends a canonical filter", async (severity) => {
+    const fetchMock = vi.fn(async (_url: string) => Response.json(page({ ...report, severity })));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await api.getFireIncidents({ severity, status: "validated" });
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+    expect(url.searchParams.get("contract")).toBe("2");
+    expect(url.searchParams.get("severity")).toBe(severity);
+    expect(url.searchParams.get("status")).toBe("validated");
+    expect(result.items[0]?.severity).toBe(severity);
   });
+
   it.each([
-    { latitude: 42.8778 }, { longitude: -8.5472 }, { locationApproximate: false }, { locationGridDegrees: undefined }, { status: "pendiente" },
-  ])("rejects precise or nonpublic report data: %o", async (override) => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json(page({ ...publicFixture, ...override }))));
+    { severity: "extremo" }, { severity: "unknown" }, { status: "pending" }, { status: "rejected" }, { status: "verificado" },
+    { latitude: 42.8778 }, { longitude: -8.5472 }, { locationApproximate: false }, { locationGridDegrees: undefined },
+  ])("rejects unknown or nonpublic values instead of displaying invented labels: %o", async (override) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(page({ ...report, ...override }))));
     await expect(api.getFireIncidents()).rejects.toMatchObject({ status: 502 });
   });
 });

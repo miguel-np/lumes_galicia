@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ReportStatusResponse } from "@lume-galicia/shared-types";
+import { severityLevels, type ReportStatusResponse } from "@lume-galicia/shared-types";
 import { readSessionState } from "./session-state";
 import type {
   FireReport,
@@ -87,15 +87,15 @@ async function fetchApi<T>(endpoint: string, options: RequestInit = {}, auth: Au
 }
 
 const reportDate = z.string().refine((value) => Number.isFinite(Date.parse(value)));
-const legacyReportList = z.object({
+const canonicalReportList = z.object({
   items: z.array(z.object({
     id: z.uuid(),
     latitude: z.number().min(-90).max(90).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8),
     longitude: z.number().min(-180).max(180).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8),
     locationApproximate: z.literal(true),
     locationGridDegrees: z.literal(0.01),
-    severity: z.enum(["bajo", "moderado", "alto", "extremo", "critico"]),
-    status: z.literal("verificado"),
+    severity: z.enum(severityLevels),
+    status: z.literal("validated"),
     description: z.string(),
     photoUrl: z.string().nullable(),
     thumbnailUrl: z.string().nullable(),
@@ -115,7 +115,7 @@ const legacyReportList = z.object({
 const canonicalReportStatus = z.object({
   id: z.uuid(),
   status: z.literal("validated"),
-  severity: z.enum(["low", "medium", "high", "critical"]),
+  severity: z.enum(severityLevels),
   municipality: z.string(),
   province: z.string(),
   location_source: z.string().nullable(),
@@ -181,7 +181,7 @@ export const api = {
   },
 
   async getFireIncidents(filters?: FireReportFilters): Promise<FireReportPaginated> {
-    const searchParams = new URLSearchParams();
+    const searchParams = new URLSearchParams({ contract: "2" });
     if (filters?.page) searchParams.set("page", String(filters.page));
     if (filters?.limit) searchParams.set("limit", String(filters.limit));
     if (filters?.severity) searchParams.set("severity", filters.severity);
@@ -193,8 +193,8 @@ export const api = {
     if (filters?.sortBy) searchParams.set("sortBy", filters.sortBy);
     if (filters?.sortOrder) searchParams.set("sortOrder", filters.sortOrder);
     const qs = searchParams.toString();
-    const data = await fetchApi<unknown>(`/reports${qs ? `?${qs}` : ""}`);
-    const parsed = legacyReportList.safeParse(data);
+    const data = await fetchApi<unknown>(`/reports?${qs}`);
+    const parsed = canonicalReportList.safeParse(data);
     if (!parsed.success) throw new ApiError("Non se puideron interpretar os avisos. Actualiza a páxina ou téntao máis tarde.", 502);
     return parsed.data;
   },
