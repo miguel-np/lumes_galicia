@@ -63,10 +63,6 @@ services:
 
     App\Service\Storage\S3StorageServiceInterface: '@App\Service\Storage\S3StorageService'
 
-    App\Service\Anonymization\AnonymizationService:
-        arguments:
-            $awsRekognitionRegion: '%env(string:AWS_REKOGNITION_REGION)%'
-
     App\Service\Anonymization\AnonymizationServiceInterface: '@App\Service\Anonymization\AnonymizationService'
     App\Service\Geocoding\GeocodingServiceInterface: '@App\Service\Geocoding\GeocodingService'
     App\Service\Notification\EmailServiceInterface: '@App\Service\Notification\EmailService'

@@ -23,7 +23,11 @@ final class ImageScoringSecurityTest extends TestCase
         });
         $service = new ImageScoringService(new CircuitBreakerService(), new ResolutionValidationService(), googleVisionApiKey: 'synthetic', hiveModerationApiKey: 'synthetic', httpClient: $http);
         $score = $service->scoreBytes($this->jpeg());
-        self::assertTrue($score->usedLocalFallback);
+        self::assertFalse($score->usedLocalFallback);
+        self::assertNull($score->localModelScore);
+        self::assertNull($score->localModelLabels);
+        self::assertNull($score->combinedScore);
+        self::assertSame('not_assessed', $score->decision);
         self::assertSame(0, $calls);
     }
 
@@ -46,7 +50,9 @@ final class ImageScoringSecurityTest extends TestCase
             return new MockResponse('{"status":[]}');
         });
         $service = new ImageScoringService(new CircuitBreakerService(), new ResolutionValidationService(), hiveModerationApiKey: 'synthetic', allowExternalPrivateMedia: true, httpClient: $http);
-        $service->scoreBytes($this->jpeg());
+        $score = $service->scoreBytes($this->jpeg());
+        self::assertNull($score->combinedScore);
+        self::assertSame('not_assessed', $score->decision);
         self::assertCount(1, $requests);
         self::assertSame('POST', $requests[0][0]);
         self::assertSame('https://api.thehive.ai/api/v2/task/sync', $requests[0][1]);

@@ -78,18 +78,13 @@ final class ImageScoringService implements ImageScoringServiceInterface
             }
         }
 
-        $scoringServicesUnavailable = !$this->canUseGoogleVision() && !$this->canUseAwsRekognition() && !$this->canUseHiveModeration();
-
-        if ($scoringServicesUnavailable || $score->getDecisionConfidence() < 0.3) {
-            $this->logger?->info('ImageScoringService: using local fallback model');
-            $localScore = $this->runLocalModel($imageBytes);
-            $score->usedLocalFallback = true;
-            $score->localModelScore = $localScore['score'];
-            $score->localModelLabels = $localScore['labels'];
-        }
-
-        $score->combinedScore = $score->getDecisionConfidence();
-        $score->decision = $this->determineDecision($score);
+        // Provider annotations may be auxiliary evidence, but an average of
+        // unrelated classifiers or a colour heuristic is not a calibrated
+        // probability of a real fire. No verified local weights are installed.
+        $score->decision = null === $score->googleVisionScore && null === $score->awsRekognitionScore && null === $score->hiveModerationScore
+            ? 'not_assessed'
+            : 'manual_review';
+        $score->flags[] = 'no_calibrated_fire_model';
 
         return $score;
     }
@@ -114,9 +109,10 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 ],
             ]);
 
+            $data = $response->toArray();
             $this->circuitBreaker->recordSuccess();
 
-            return $response->toArray();
+            return $data;
         };
     }
 
@@ -138,9 +134,10 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 ]),
             ]);
 
+            $data = $response->toArray();
             $this->circuitBreaker->recordSuccess();
 
-            return $response->toArray();
+            return $data;
         };
     }
 
@@ -158,9 +155,10 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 'body' => $media->bodyToIterable(),
             ]);
 
+            $data = $response->toArray();
             $this->circuitBreaker->recordSuccess();
 
-            return $response->toArray();
+            return $data;
         };
     }
 
@@ -190,7 +188,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
         $relevantLabels = array_filter($labels, static fn ($l) => $l['confidence'] >= 0.7);
         $score->googleVisionScore = \count($relevantLabels) > 0
             ? round(array_sum(array_column($relevantLabels, 'confidence')) / \count($relevantLabels), 4)
-            : 0.1;
+            : null;
 
         $safeSearch = $response['safeSearchAnnotation'] ?? [];
 
@@ -226,7 +224,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
         $relevantLabels = array_filter($labels, static fn ($l) => $l['confidence'] >= 0.7);
         $score->awsRekognitionScore = \count($relevantLabels) > 0
             ? round(array_sum(array_column($relevantLabels, 'confidence')) / \count($relevantLabels), 4)
-            : 0.1;
+            : null;
     }
 
     /** @param array<string, mixed> $data */
@@ -258,7 +256,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
         $score->hiveModerationFlags = $flags;
         $score->hiveModerationScore = \count($classes) > 0
             ? round(array_sum(array_column($classes, 'score')) / \count($classes), 4)
-            : 0.1;
+            : null;
 
         $nsfwScore = array_reduce($classes, static function (float $carry, array $class) {
             $nsfwClasses = ['general_nsfw', 'yes_nsfw', 'explicit_nudity', 'suggestive'];
@@ -271,100 +269,6 @@ final class ImageScoringService implements ImageScoringServiceInterface
         }, 0.0);
 
         $score->hiveModerationNsfwScore = $nsfwScore;
-    }
-
-    /**
-     * @return array{score: float, labels: list<array{name: string, confidence: float}>}
-     */
-    private function runLocalModel(string $imageBytes): array
-    {
-        $resource = @imagecreatefromstring($imageBytes);
-
-        if (false === $resource) {
-            return ['score' => 0.0, 'labels' => []];
-        }
-
-        $width = imagesx($resource);
-        $height = imagesy($resource);
-
-        // Sample pixels at reduced resolution for performance
-        $step = max(1, intdiv(min($width, $height), 50));
-        $pixels = 0;
-        $firePixels = 0;
-        $smokePixels = 0;
-
-        for ($x = 0; $x < $width; $x += $step) {
-            for ($y = 0; $y < $height; $y += $step) {
-                $rgb = imagecolorat($resource, $x, $y);
-                $r = ($rgb >> 16) & 0xFF;
-                $g = ($rgb >> 8) & 0xFF;
-                $b = $rgb & 0xFF;
-
-                // Fire detection: high red, moderate green, low blue
-                // Orange/red/yellow flame colors
-                if ($r > 180 && $g > 60 && $g < 180 && $b < 100 && $g > $b) {
-                    ++$firePixels;
-                }
-
-                // Smoke detection: gray tones (R≈G≈B, medium brightness)
-                $avg = ($r + $g + $b) / 3;
-                $variance = max(abs($r - $avg), abs($g - $avg), abs($b - $avg));
-                if ($avg > 80 && $avg < 220 && $variance < 30) {
-                    ++$smokePixels;
-                }
-
-                ++$pixels;
-            }
-        }
-
-        imagedestroy($resource);
-
-        $fireRatio = $firePixels / $pixels;
-        $smokeRatio = $smokePixels / $pixels;
-
-        $labels = [];
-
-        if ($fireRatio > 0.05) {
-            $confidence = min(0.95, round($fireRatio * 10, 4));
-            $labels[] = ['name' => 'fire', 'confidence' => $confidence];
-        }
-
-        if ($smokeRatio > 0.10) {
-            $confidence = min(0.90, round($smokeRatio * 5, 4));
-            $labels[] = ['name' => 'smoke', 'confidence' => $confidence];
-        }
-
-        if (empty($labels)) {
-            $labels[] = ['name' => 'unrelated', 'confidence' => 0.80];
-        }
-
-        $score = round(array_sum(array_column($labels, 'confidence')) / count($labels), 4);
-
-        return [
-            'score' => $score,
-            'labels' => $labels,
-        ];
-    }
-
-    private function determineDecision(AggregatedScore $score): string
-    {
-        if ($score->isExplicitContent()) {
-            return 'rejected_explicit';
-        }
-
-        if ($score->hasSmokeOrFire()) {
-            if ($score->getDecisionConfidence() > 0.8) {
-                return 'high_confidence_fire';
-            }
-
-            if ($score->getDecisionConfidence() > 0.5) {
-                return 'medium_confidence_fire';
-            }
-
-            return 'low_confidence_fire';
-        }
-
-        return 'no_fire_detected';
     }
 
     private function canUseGoogleVision(): bool

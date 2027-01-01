@@ -70,20 +70,11 @@ final class AggregatedScore
         return false;
     }
 
-    public function getDecisionConfidence(): float
+    public function getDecisionConfidence(): ?float
     {
-        $scores = array_filter([
-            $this->googleVisionScore,
-            $this->awsRekognitionScore,
-            $this->hiveModerationScore,
-            $this->localModelScore,
-        ], static fn ($s) => null !== $s);
-
-        if (0 === \count($scores)) {
-            return 0.0;
-        }
-
-        return round(array_sum($scores) / \count($scores), 4);
+        // Only a calibrated assessment may supply a combined confidence.
+        // Missing scores must not be interpreted as a zero probability.
+        return $this->combinedScore;
     }
 
     /** @return array<string, mixed> */

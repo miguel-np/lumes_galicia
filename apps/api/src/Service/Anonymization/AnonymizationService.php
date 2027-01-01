@@ -4,232 +4,26 @@ declare(strict_types=1);
 
 namespace App\Service\Anonymization;
 
-use App\Service\CircuitBreakerInterface;
-use Psr\Log\LoggerInterface;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
-
+/**
+ * Quarantines images until a verified local anonymizer and publication
+ * policy exist. Pixelation and face-only heuristics cannot attest removal
+ * of identifying faces, plates and text. Never send private media outside
+ * the platform as a side effect of report submission.
+ */
 final readonly class AnonymizationService implements AnonymizationServiceInterface
 {
-    public function __construct(
-        private HttpClientInterface $httpClient,
-        private CircuitBreakerInterface $circuitBreaker,
-        private string $awsRekognitionRegion = 'eu-west-1',
-        private ?LoggerInterface $logger = null,
-    ) {
-    }
-
-    /**
-     * Process an image through the full anonymization pipeline.
-     *
-     * @param string $imageBytes Raw image bytes
-     *
-     * @return array{anonymizedBytes: string, hasFaces: bool, faceCount: int, safe: bool, explicitContent: bool}
-     */
     public function process(string $imageBytes): array
     {
-        $cleaned = $this->stripExifMetadata($imageBytes);
-
-        $faceResult = $this->detectAndBlurFaces($cleaned);
-        $processed = $faceResult['bytes'];
-        $hasFaces = $faceResult['hasFaces'];
-        $faceCount = $faceResult['faceCount'];
-
-        $webp = $this->reencodeAsWebp($processed);
-
-        $this->logger?->info('AnonymizationService: image processed', [
-            'hasFaces' => $hasFaces,
-            'faceCount' => $faceCount,
-        ]);
-
+        // The authorized original is retained in private storage by the
+        // caller. There is no verified public derivative; do not generate or
+        // return an original disguised as one, or assert unknown face/content
+        // detection results.
         return [
-            'anonymizedBytes' => $webp,
-            'hasFaces' => $hasFaces,
-            'faceCount' => $faceCount,
-            // Face detection and heuristic pixelation do not attest removal of all identifying content.
+            'anonymizedBytes' => '',
+            'hasFaces' => null,
+            'faceCount' => null,
             'safe' => false,
-            'explicitContent' => false,
+            'explicitContent' => null,
         ];
-    }
-
-    private function stripExifMetadata(string $imageBytes): string
-    {
-        $resource = @\imagecreatefromstring($imageBytes);
-
-        if (false === $resource) {
-            $this->logger?->warning('AnonymizationService: failed to create image from bytes');
-
-            return $imageBytes;
-        }
-
-        \ob_start();
-        \imagejpeg($resource, null, 85);
-        $cleaned = \ob_get_clean();
-        \imagedestroy($resource);
-
-        return false !== $cleaned ? $cleaned : $imageBytes;
-    }
-
-    /**
-     * Detect faces using AWS Rekognition and apply blur.
-     * If AWS Rekognition is unavailable, tries local face detection via pixel analysis.
-     *
-     * @return array{bytes: string, hasFaces: bool, faceCount: int}
-     */
-    private function detectAndBlurFaces(string $imageBytes): array
-    {
-        if (!$this->circuitBreaker->isAvailable()) {
-            return $this->localFaceBlur($imageBytes);
-        }
-
-        try {
-            $response = $this->httpClient->request('POST', \sprintf(
-                'https://rekognition.%s.amazonaws.com/',
-                $this->awsRekognitionRegion,
-            ), [
-                'headers' => [
-                    'Content-Type' => 'application/x-amz-json-1.1',
-                    'X-Amz-Target' => 'RekognitionService.DetectFaces',
-                ],
-                'body' => \json_encode([
-                    'Image' => ['Bytes' => \base64_encode($imageBytes)],
-                    'Attributes' => ['ALL'],
-                ]),
-                'timeout' => 15,
-            ]);
-
-            $data = $response->toArray();
-            $this->circuitBreaker->recordSuccess();
-
-            $faceDetails = $data['FaceDetails'] ?? [];
-            $faceCount = \count($faceDetails);
-
-            if (0 === $faceCount) {
-                return ['bytes' => $imageBytes, 'hasFaces' => false, 'faceCount' => 0];
-            }
-
-            $blurred = $this->applyFaceBlurWithGD($imageBytes, $faceDetails);
-
-            return ['bytes' => $blurred, 'hasFaces' => true, 'faceCount' => $faceCount];
-        } catch (\Throwable $e) {
-            $this->circuitBreaker->recordFailure();
-            $this->logger?->warning('AnonymizationService: AWS Rekognition face detection failed: {message}', [
-                'message' => $e->getMessage(),
-            ]);
-
-            return $this->localFaceBlur($imageBytes);
-        }
-    }
-
-    /**
-     * Apply Gaussian-like blur to face regions using GD.
-     *
-     * @param array<int, array{BoundingBox: array{Left: float, Top: float, Width: float, Height: float}}> $faceDetails
-     */
-    private function applyFaceBlurWithGD(string $imageBytes, array $faceDetails): string
-    {
-        $resource = @\imagecreatefromstring($imageBytes);
-
-        if (false === $resource) {
-            return $imageBytes;
-        }
-
-        $width = \imagesx($resource);
-        $height = \imagesy($resource);
-
-        foreach ($faceDetails as $face) {
-            $box = $face['BoundingBox'];
-
-            $x = \max(0, (int) ($box['Left'] * $width) - 10);
-            $y = \max(0, (int) ($box['Top'] * $height) - 10);
-            $boxW = \min($width - $x, (int) ($box['Width'] * $width) + 20);
-            $boxH = \min($height - $y, (int) ($box['Height'] * $height) + 20);
-
-            if ($boxW < 10 || $boxH < 10) {
-                continue;
-            }
-
-            $faceRegion = \imagecrop($resource, ['x' => $x, 'y' => $y, 'width' => $boxW, 'height' => $boxH]);
-
-            if (false === $faceRegion) {
-                continue;
-            }
-
-            $smallW = \max(1, (int) ($boxW * 0.1));
-            $smallH = \max(1, (int) ($boxH * 0.1));
-            $small = \imagecreatetruecolor($smallW, $smallH);
-
-            \imagecopyresampled($small, $faceRegion, 0, 0, 0, 0, $smallW, $smallH, $boxW, $boxH);
-            \imagecopyresampled($resource, $small, $x, $y, 0, 0, $boxW, $boxH, $smallW, $smallH);
-
-            \imagedestroy($small);
-            \imagedestroy($faceRegion);
-        }
-
-        \ob_start();
-        \imagejpeg($resource, null, 85);
-        $blurred = \ob_get_clean();
-        \imagedestroy($resource);
-
-        return false !== $blurred ? $blurred : $imageBytes;
-    }
-
-    /**
-     * Local fallback: apply a full-image Gaussian blur when faces can't be detected.
-     *
-     * @return array{bytes: string, hasFaces: bool, faceCount: int}
-     */
-    private function localFaceBlur(string $imageBytes): array
-    {
-        $resource = @\imagecreatefromstring($imageBytes);
-
-        if (false === $resource) {
-            return ['bytes' => $imageBytes, 'hasFaces' => false, 'faceCount' => 0];
-        }
-
-        $width = \imagesx($resource);
-        $height = \imagesy($resource);
-
-        $blurred = \imagecreatetruecolor($width, $height);
-        $smallW = \max(1, (int) ($width * 0.25));
-        $smallH = \max(1, (int) ($height * 0.25));
-        $small = \imagecreatetruecolor($smallW, $smallH);
-
-        \imagecopyresampled($small, $resource, 0, 0, 0, 0, $smallW, $smallH, $width, $height);
-        \imagecopyresampled($blurred, $small, 0, 0, 0, 0, $width, $height, $smallW, $smallH);
-
-        \imagedestroy($small);
-
-        \ob_start();
-        \imagejpeg($blurred, null, 85);
-        $result = \ob_get_clean();
-        \imagedestroy($resource);
-        \imagedestroy($blurred);
-
-        $this->logger?->warning('AnonymizationService: applied local full-image pixelation fallback');
-
-        return [
-            'bytes' => false !== $result ? $result : $imageBytes,
-            'hasFaces' => true,
-            'faceCount' => 0,
-        ];
-    }
-
-    /**
-     * Re-encode image as WebP for optimized storage.
-     */
-    private function reencodeAsWebp(string $imageBytes): string
-    {
-        $resource = @\imagecreatefromstring($imageBytes);
-
-        if (false === $resource) {
-            return $imageBytes;
-        }
-
-        \ob_start();
-        \imagewebp($resource, null, 80);
-        $webp = \ob_get_clean();
-        \imagedestroy($resource);
-
-        return false !== $webp ? $webp : $imageBytes;
     }
 }
