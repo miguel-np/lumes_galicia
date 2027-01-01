@@ -5,19 +5,17 @@ declare(strict_types=1);
 namespace App\Dto;
 
 use App\Entity\CitizenReport;
+use App\Entity\Enum\ValidationStatus;
 
+/** Public status only; moderation evidence belongs to authorized endpoints. */
 final readonly class ReportStatusDto
 {
-    /**
-     * @param array<string, mixed>      $scores
-     * @param array<string, mixed>|null $aiLabels
-     */
-    public function __construct(
+    private function __construct(
         public string $id,
-        public string $status,
         public string $severity,
-        public array $scores,
-        public ?array $aiLabels,
+        public string $municipality,
+        public string $province,
+        public ?string $locationSource,
         public string $createdAt,
         public string $updatedAt,
     ) {
@@ -25,32 +23,32 @@ final readonly class ReportStatusDto
 
     public static function fromEntity(CitizenReport $report): self
     {
+        if (ValidationStatus::VALIDATED !== $report->getValidationStatus()) {
+            throw new \LogicException('A report must be validated to have a public status.');
+        }
+        $geo = $report->getResolvedLocation();
+
         return new self(
             id: $report->getId()->toRfc4122(),
-            status: $report->getValidationStatus()->value,
             severity: $report->getSeverityLevel()->value,
-            scores: [
-                'technical' => $report->getTechnicalScore(),
-                'ai' => $report->getAiScore(),
-                'combined' => $report->getCombinedScore(),
-            ],
-            aiLabels: $report->getAiLabels(),
+            municipality: $geo['municipality'],
+            province: $geo['province'],
+            locationSource: $geo['source_version'],
             createdAt: $report->getCreatedAt()->format('c'),
             updatedAt: $report->getUpdatedAt()->format('c'),
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, string|null> */
     public function toArray(): array
     {
         return [
             'id' => $this->id,
-            'status' => $this->status,
+            'status' => ValidationStatus::VALIDATED->value,
             'severity' => $this->severity,
-            'scores' => $this->scores,
-            'ai_labels' => $this->aiLabels,
+            'municipality' => $this->municipality,
+            'province' => $this->province,
+            'location_source' => $this->locationSource,
             'created_at' => $this->createdAt,
             'updated_at' => $this->updatedAt,
         ];

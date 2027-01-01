@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Dto\CreateReportDto;
+use App\Dto\ReportStatusDto;
 use App\Entity\CitizenReport;
+use App\Entity\Enum\ValidationStatus;
 use App\Entity\User;
 use App\Event\ReportSubmittedEvent;
 use App\Service\Anonymization\AnonymizationServiceInterface;
@@ -20,7 +22,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
@@ -41,6 +42,7 @@ class CitizenReportController
         private readonly S3StorageServiceInterface $storageService,
         private readonly AnonymizationServiceInterface $anonymizationService,
         private readonly GeocodingServiceInterface $geocodingService,
+        private readonly RateLimiterFactory $apiGlobalLimiter,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -239,32 +241,26 @@ class CitizenReportController
         }
     }
 
-    public function status(string $id): JsonResponse
+    public function status(string $id, Request $request): JsonResponse
     {
-        $uuid = Uuid::fromString($id);
-        $report = $this->entityManager->getRepository(CitizenReport::class)->find($uuid);
-
-        if (!$report instanceof CitizenReport) {
-            throw new NotFoundHttpException('Report not found');
+        $headers = ['Cache-Control' => 'no-store'];
+        $limit = $this->apiGlobalLimiter->create($request->getClientIp())->consume();
+        if (!$limit->isAccepted()) {
+            return new JsonResponse(['error' => 'Too many requests'], Response::HTTP_TOO_MANY_REQUESTS, $headers);
         }
 
-        $geo = $report->getResolvedLocation();
+        // A report UUID identifies an object; it is not proof of permission.
+        // Match the public list and never disclose private states by direct ID.
+        $report = Uuid::isValid($id)
+            ? $this->entityManager->getRepository(CitizenReport::class)->findOneBy([
+                'id' => Uuid::fromString($id),
+                'validationStatus' => ValidationStatus::VALIDATED,
+            ])
+            : null;
+        if (!$report instanceof CitizenReport) {
+            return new JsonResponse(['error' => 'Report not found'], Response::HTTP_NOT_FOUND, $headers);
+        }
 
-        return new JsonResponse([
-            'id' => $report->getId()->toRfc4122(),
-            'status' => $report->getValidationStatus()->value,
-            'severity' => $report->getSeverityLevel()->value,
-            'scores' => [
-                'technical' => $report->getTechnicalScore(),
-                'ai' => $report->getAiScore(),
-                'combined' => $report->getCombinedScore(),
-            ],
-            'ai_labels' => $report->getAiLabels(),
-            'municipality' => $geo['municipality'],
-            'province' => $geo['province'],
-            'location_source' => $geo['source_version'],
-            'created_at' => $report->getCreatedAt()->format('c'),
-            'updated_at' => $report->getUpdatedAt()->format('c'),
-        ]);
+        return new JsonResponse(ReportStatusDto::fromEntity($report)->toArray(), headers: $headers);
     }
 }

@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { ReportStatusResponse } from "@lume-galicia/shared-types";
 import { readSessionState } from "./session-state";
 import type {
   FireReport,
@@ -84,6 +86,18 @@ async function fetchApi<T>(endpoint: string, options: RequestInit = {}, auth: Au
   }
 }
 
+const reportDate = z.string().refine((value) => Number.isFinite(Date.parse(value)));
+const canonicalReportStatus = z.object({
+  id: z.uuid(),
+  status: z.literal("validated"),
+  severity: z.enum(["low", "medium", "high", "critical"]),
+  municipality: z.string(),
+  province: z.string(),
+  location_source: z.string().nullable(),
+  created_at: reportDate,
+  updated_at: reportDate,
+});
+
 export const api = {
   async submitReport(
     payload: Omit<SubmitReportPayload, "photo"> & { photo: File }
@@ -110,8 +124,11 @@ export const api = {
     return fetchApi<SubmitReportResponse>("/reports", { method: "POST", body }, "optional");
   },
 
-  async getReportStatus(reportId: string): Promise<FireReport> {
-    return fetchApi<FireReport>(`/reports/${reportId}/status`);
+  async getReportStatus(reportId: string): Promise<ReportStatusResponse> {
+    const data = await fetchApi<unknown>(`/reports/${encodeURIComponent(reportId)}/status`);
+    const parsed = canonicalReportStatus.safeParse(data);
+    if (!parsed.success) throw new ApiError("Non se puido interpretar o estado público do aviso.", 502);
+    return parsed.data;
   },
 
   async getModerationQueue(params?: {
