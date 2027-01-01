@@ -9,6 +9,7 @@ use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use App\Repository\CitizenReportRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -126,14 +127,22 @@ final readonly class PublicIncidentController
             $qb->andWhere('r.resolvedProvince = :province')->setParameter('province', $province);
         }
 
-        if (null !== $startDate && '' !== $startDate) {
-            $qb->andWhere('r.createdAt >= :startDate')
-               ->setParameter('startDate', new \DateTimeImmutable($startDate));
+        try {
+            [$from] = self::parseDateBoundary($startDate, false);
+            [$to, $exclusiveEnd] = self::parseDateBoundary($endDate, true);
+        } catch (\InvalidArgumentException|\DateMalformedStringException) {
+            return new JsonResponse(['error' => 'Invalid report date'], Response::HTTP_BAD_REQUEST);
         }
 
-        if (null !== $endDate && '' !== $endDate) {
-            $qb->andWhere('r.createdAt <= :endDate')
-               ->setParameter('endDate', new \DateTimeImmutable($endDate));
+        if (null !== $from && null !== $to && ($from > $to || ($exclusiveEnd && $from == $to))) {
+            return new JsonResponse(['error' => 'Invalid report date range'], Response::HTTP_BAD_REQUEST);
+        }
+        if (null !== $from) {
+            $qb->andWhere('r.createdAt >= :startDate')->setParameter('startDate', $from, Types::DATETIMETZ_IMMUTABLE);
+        }
+        if (null !== $to) {
+            $qb->andWhere($exclusiveEnd ? 'r.createdAt < :endDate' : 'r.createdAt <= :endDate')
+                ->setParameter('endDate', $to, Types::DATETIMETZ_IMMUTABLE);
         }
 
         $sortField = self::SORT_FIELD_MAP[$sortBy] ?? 'r.createdAt';
@@ -164,5 +173,43 @@ final readonly class PublicIncidentController
             'limit' => $limit,
             'totalPages' => (int) ceil($total / $limit),
         ]);
+    }
+
+    /**
+     * Date-only input is a Galician calendar day; explicit RFC3339 timestamps
+     * retain inclusive instant semantics. Normalize to UTC for database comparison.
+     *
+     * @return array{?\DateTimeImmutable, bool}
+     */
+    private static function parseDateBoundary(?string $value, bool $isEnd): array
+    {
+        if (null === $value || '' === $value) {
+            return [null, false];
+        }
+
+        if (str_starts_with($value, '0000-')) {
+            throw new \InvalidArgumentException('Invalid calendar year');
+        }
+
+        $isDay = 1 === preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value);
+        if ($isDay) {
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('Europe/Madrid'));
+        } elseif (1 === preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/D', $value)) {
+            $date = new \DateTimeImmutable($value);
+        } else {
+            throw new \InvalidArgumentException('Invalid date format');
+        }
+
+        $errors = \DateTimeImmutable::getLastErrors();
+        if (false === $date || (false !== $errors && ($errors['error_count'] > 0 || $errors['warning_count'] > 0))) {
+            throw new \InvalidArgumentException('Invalid calendar date');
+        }
+
+        $exclusive = $isDay && $isEnd;
+        if ($exclusive) {
+            $date = $date->modify('+1 day');
+        }
+
+        return [$date->setTimezone(new \DateTimeZone('UTC')), $exclusive];
     }
 }

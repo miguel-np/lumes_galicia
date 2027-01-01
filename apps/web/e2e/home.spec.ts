@@ -112,3 +112,28 @@ test("filters by the canonical severity and never conflates an extra extreme cat
   await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Monte Pedroso/ })).toHaveCount(0);
 });
+
+test("prevents reversed date queries, hides stale results, and recovers when corrected", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const invalidRequests: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    const from = url.searchParams.get("startDate");
+    const to = url.searchParams.get("endDate");
+    if (url.pathname === "/api/reports" && from && to && from > to) invalidRequests.push(request.url());
+  });
+  await page.goto("/map");
+  await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
+  const dates = page.locator('input[type="date"]');
+  await dates.nth(0).fill("2026-03-29");
+  await dates.nth(1).fill("2026-03-28");
+  await expect(page.getByRole("alert").filter({ hasText: "A data de fin non pode ser anterior á de inicio." })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toHaveCount(0);
+  expect(invalidRequests).toHaveLength(0);
+  await expect(page.getByLabel("Data inicio")).toBeVisible();
+  await expect(page.getByLabel("Data fin")).toBeVisible();
+  await dates.nth(0).fill("");
+  await dates.nth(1).fill("");
+  await expect(page.getByRole("alert").filter({ hasText: "A data de fin non pode ser anterior á de inicio." })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
+});

@@ -237,9 +237,11 @@ paths:
         - name: startDate
           in: query
           schema: { type: string, format: date }
+          description: "Inicio inclusivo del día en Europe/Madrid. También admite un instante RFC3339 explícito."
         - name: endDate
           in: query
           schema: { type: string, format: date }
+          description: "Incluye todo el día en Europe/Madrid; un instante RFC3339 explícito conserva el límite inclusivo. Fechas inválidas o intervalos invertidos devuelven 400."
       responses:
         "200":
           description: "Página de avisos publicados; sin datos de identidad del informante ni originales privados."

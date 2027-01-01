@@ -103,14 +103,17 @@ function MapContent() {
   }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { reports, loading, error, totalPages, page, setPage } =
+  const invalidDateRange = Boolean(startDate && endDate && startDate > endDate);
+  const { reports: fetchedReports, loading, error, totalPages, page, setPage } =
     useFireReports({
       limit: 20,
       severity: severityFilter || undefined,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       pollInterval: 30000,
+      enabled: !invalidDateRange,
     });
+  const reports = invalidDateRange ? [] : fetchedReports;
 
   const handleReportClick = useCallback((report: FireReport) => {
     setSelectedReport(report);
@@ -274,28 +277,37 @@ function MapContent() {
                   </select>
 
                   <div>
-                    <label className="mb-1 block text-xs text-gray-500">
+                    <label htmlFor="report-start-date" className="mb-1 block text-xs text-gray-500">
                       Data inicio
                     </label>
                     <input
+                      id="report-start-date"
                       type="date"
                       value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
+                      onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
                       className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs text-gray-500">
+                    <label htmlFor="report-end-date" className="mb-1 block text-xs text-gray-500">
                       Data fin
                     </label>
                     <input
+                      id="report-end-date"
                       type="date"
                       value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
+                      aria-invalid={invalidDateRange}
+                      aria-describedby={invalidDateRange ? "report-date-error" : undefined}
+                      onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
                       className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
                     />
                   </div>
+                  {invalidDateRange && (
+                    <p id="report-date-error" role="alert" className="text-sm text-red-400">
+                      A data de fin non pode ser anterior á de inicio.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -303,7 +315,9 @@ function MapContent() {
                 <h3 className="mb-3 text-sm font-semibold text-gray-200">
                   Reportes ({reports.length})
                 </h3>
-                {loading && reports.length === 0 ? (
+                {invalidDateRange ? (
+                  <p className="py-4 text-sm text-gray-400">Corrixe as datas para ver os avisos.</p>
+                ) : loading && reports.length === 0 ? (
                   <SkeletonList count={5} />
                 ) : error ? (
                   <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
@@ -381,7 +395,7 @@ function MapContent() {
         <div className={`relative min-w-0 flex-1 ${sidebarOpen ? "hidden sm:block" : ""}`}>
           <FireMap
             reports={reports}
-            externalDataUnavailable={!!error}
+            externalDataUnavailable={!invalidDateRange && !!error}
             onReportClick={handleReportClick}
             showFilters={false}
             centerOnGalicia={true}
