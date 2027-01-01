@@ -77,6 +77,47 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IgeHistoricalYear" }
 
+  /official/history/ige/series:
+    get:
+      summary: "Comparaciones históricas con filas publicadas de Galicia o una provincia"
+      description: >
+        Consulta una sola selección territorial común a ambas tablas IGE, hasta 30 años completos.
+        No agrega provincias, distritos, comarcas ni municipios. Cada año conserva su propio documento,
+        filas originales e indicadores, incluidos valores ausentes. 2007 es el cambio de fuente;
+        la tabla 238 no publica la métrica de superficie total presente en la tabla 3726.
+        row_count es el recuento contractual de origen, selected_row_count es el subconjunto mostrado;
+        ninguno es una cifra de incendios. No realiza peticiones a IGE.
+      operationId: igeHistoricalSeries
+      tags: [Estadística histórica]
+      security: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9]{4}$' }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9]{4}$' }
+        - name: region
+          in: query
+          required: true
+          description: "Galicia (12), A Coruña (15), Lugo (27), Ourense (32), Pontevedra (36)."
+          schema: { type: string, enum: ['12', '15', '27', '32', '36'] }
+      responses:
+        "200":
+          description: "Serie disponible o parcial; años ausentes explícitos."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IgeHistoricalSeries" }
+        "400": { description: "Selección, ámbito o intervalo anual inválido." }
+        "429": { description: "Límite de solicitudes excedido." }
+        "503":
+          description: "Ningún año disponible, o lectura de la base no disponible (years nulo)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IgeHistoricalSeries" }
+
   /auth/register:
     post:
       summary: "Crear una cuenta de usuario"
@@ -714,6 +755,27 @@ components:
         cabecera `Authorization: Bearer <token>`.
 
   schemas:
+    IgeHistoricalSeries:
+      type: object
+      required: [status, years]
+      properties:
+        status: { type: string, enum: [available, partial, unavailable] }
+        region_code: { type: string, enum: ['12', '15', '27', '32', '36'] }
+        region_label: { type: string }
+        from: { type: integer, minimum: 2001 }
+        to: { type: integer, minimum: 2001 }
+        source_break_year: { type: integer, enum: [2007] }
+        attribution: { type: string }
+        years:
+          type: array
+          nullable: true
+          items:
+            allOf:
+              - $ref: "#/components/schemas/IgeHistoricalYear"
+              - type: object
+                required: [selected_row_count]
+                properties:
+                  selected_row_count: { type: integer, nullable: true }
     IgeHistoricalYear:
       type: object
       required: [status, provider, metric, table, year, source_url, retrieved_at, sha256, row_count, attribution, data]

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Service\OfficialData\IgeHistoricalYearContract;
 use App\Service\OfficialData\IgeHistoricalYearReader;
 use Doctrine\DBAL\Connection;
+use Psr\Log\LoggerInterface;
 
 /**
  * Reads only previously validated official source documents; no HTTP client or writes.
@@ -15,33 +16,82 @@ use Doctrine\DBAL\Connection;
  */
 final readonly class IgeHistoricalYearView
 {
-    public function __construct(private Connection $connection, private IgeHistoricalYearContract $contract)
+    public function __construct(private Connection $connection, private IgeHistoricalYearContract $contract, private ?LoggerInterface $logger = null)
     {
     }
 
     /** @return HistoryView */
     public function view(int $year, \DateTimeImmutable $now): array
     {
-        $view = $this->emptyView($year, $now, 'not_imported');
-        $table = $view['table'];
-        $rows = $this->connection->fetchAllAssociative(<<<'SQL'
-            SELECT s.source_url, s.sha256, s.row_count, encode(s.raw_document, 'base64') AS raw, r.retrieved_at
-            FROM ige_historical_retrievals r
-            JOIN ige_historical_snapshots s USING (table_id, observed_year, sha256)
-            WHERE r.table_id = ? AND r.observed_year = ? AND r.retrieved_at = (
-                SELECT MAX(retrieved_at) FROM ige_historical_retrievals WHERE table_id = ? AND observed_year = ?
-            )
-            ORDER BY s.sha256 LIMIT 2
-            SQL, [$table, $year, $table, $year]);
-        if ([] === $rows) {
+        foreach ($this->range($year, $year, $now) as $view) {
             return $view;
         }
-        $row = $rows[0];
-        if (!\is_string($row['retrieved_at'])) {
+
+        return $this->emptyView($year, $now, 'not_imported');
+    }
+
+    /** @return iterable<HistoryView> */
+    public function range(int $from, int $to, \DateTimeImmutable $now): iterable
+    {
+        if ($from < 2001 || $to < $from || $to - $from >= 30 || $to >= (int) $now->format('Y')) {
+            throw new \InvalidArgumentException('Unsupported IGE year range.');
+        }
+        $observations = $this->connection->iterateAssociative(<<<'SQL'
+            WITH latest AS (
+                SELECT table_id, observed_year, MAX(retrieved_at) AS retrieved_at
+                FROM ige_historical_retrievals
+                WHERE observed_year BETWEEN ? AND ?
+                GROUP BY table_id, observed_year
+            ), ranked AS (
+                SELECT r.table_id, r.observed_year, r.retrieved_at, r.sha256,
+                    COUNT(*) OVER (PARTITION BY r.table_id, r.observed_year) AS revisions,
+                    ROW_NUMBER() OVER (PARTITION BY r.table_id, r.observed_year ORDER BY r.sha256) AS position
+                FROM ige_historical_retrievals r
+                JOIN latest l USING (table_id, observed_year, retrieved_at)
+            )
+            SELECT r.table_id, r.observed_year, r.retrieved_at, r.revisions, s.source_url, s.sha256, s.row_count,
+                CASE WHEN r.revisions = 1 THEN encode(s.raw_document, 'base64') ELSE NULL END AS raw
+            FROM ranked r
+            JOIN ige_historical_snapshots s USING (table_id, observed_year, sha256)
+            WHERE r.position = 1 ORDER BY r.observed_year
+            SQL, [$from, $to]);
+        $year = $from;
+        foreach ($observations as $row) {
+            $observedYear = (int) $row['observed_year'];
+            if ($observedYear < $year || $observedYear > $to) {
+                throw new \UnexpectedValueException('Unexpected stored IGE time selection.');
+            }
+            while ($year < $observedYear) {
+                yield $this->emptyView($year++, $now, 'not_imported');
+            }
+
+            try {
+                yield $this->hydrate($year, $now, $row);
+            } catch (\UnexpectedValueException|\InvalidArgumentException|\DateMalformedStringException) {
+                $this->logger?->warning('IGE historical document could not be validated');
+                yield $this->emptyView($year, $now, 'unavailable');
+            }
+            ++$year;
+        }
+        while ($year <= $to) {
+            yield $this->emptyView($year++, $now, 'not_imported');
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     *
+     * @return HistoryView
+     */
+    private function hydrate(int $year, \DateTimeImmutable $now, array $row): array
+    {
+        $view = $this->emptyView($year, $now, 'not_imported');
+        $table = $view['table'];
+        if ((int) $row['table_id'] !== $table || !\is_string($row['retrieved_at'])) {
             throw new \UnexpectedValueException('Invalid IGE retrieval metadata.');
         }
         $view['retrieved_at'] = (new \DateTimeImmutable($row['retrieved_at']))->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM);
-        if (\count($rows) > 1) {
+        if ((int) $row['revisions'] > 1) {
             $view['status'] = 'revision_conflict';
 
             return $view;

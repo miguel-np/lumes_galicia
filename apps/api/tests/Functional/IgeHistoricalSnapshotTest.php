@@ -158,6 +158,90 @@ final class IgeHistoricalSnapshotTest extends IsolatedWebTestCase
         self::assertSame('7', $result['data']['datos'][0][5]);
     }
 
+    public function testComparativeSeriesUsesOnlyPublishedRegionalRowsAcrossSourceBreak(): void
+    {
+        $client = static::createClient();
+        $at = new \DateTimeImmutable('2027-01-01T10:00:00Z');
+        self::store()->record(238, 2006, $at, self::raw('7'));
+        self::store()->record(3726, 2007, $at, self::districtRaw());
+        $client->request('GET', '/api/official/history/ige/series?from=2005&to=2007&region=12');
+        self::assertResponseIsSuccessful();
+        $view = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('partial', $view['status']);
+        self::assertSame('12', $view['region_code']);
+        self::assertSame('Galicia', $view['region_label']);
+        self::assertSame(2007, $view['source_break_year']);
+        self::assertSame([2005, 2006, 2007], array_column($view['years'], 'year'));
+        self::assertSame('not_imported', $view['years'][0]['status']);
+        self::assertNull($view['years'][0]['data']);
+        self::assertSame(1125, $view['years'][1]['row_count']);
+        self::assertSame(3, $view['years'][1]['selected_row_count']);
+        self::assertSame(['7', '7', '7'], array_column($view['years'][1]['data']['datos'], 5));
+        self::assertSame(238, $view['years'][1]['table']);
+        self::assertSame(3726, $view['years'][2]['table']);
+        self::assertSame(96, $view['years'][2]['row_count']);
+        self::assertSame(4, $view['years'][2]['selected_row_count']);
+        self::assertSame(['100', '450', '450', '450'], array_column($view['years'][2]['data']['datos'], 4));
+        self::assertSame(['Galicia', 'Galicia', 'Galicia', 'Galicia'], array_column($view['years'][2]['data']['datos'], 3));
+        self::assertStringContainsString('non está certificado', $view['attribution']);
+    }
+
+    public function testComparisonsPreserveMissingProvinceValuesAndNeverAliasMunicipalitiesToDistricts(): void
+    {
+        $client = static::createClient();
+        $at = new \DateTimeImmutable('2027-01-01T10:00:00Z');
+        self::store()->record(238, 2006, $at, self::raw('7'));
+        self::store()->record(3726, 2007, $at, self::districtRaw());
+        $client->request('GET', '/api/official/history/ige/series?from=2006&to=2007&region=15');
+        self::assertResponseIsSuccessful();
+        $view = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('available', $view['status']);
+        self::assertSame(['', '', ''], array_column($view['years'][0]['data']['datos'], 5));
+        self::assertSame(['-', '-', '-'], array_column($view['years'][0]['data']['datos'], 6));
+        self::assertSame(['A Coruña', 'A Coruña', 'A Coruña', 'A Coruña'], array_column($view['years'][1]['data']['datos'], 3));
+        self::assertSame('25', $view['years'][1]['data']['datos'][0][4]);
+        // Current municipality Cerdedo-Cotobade spans two forest districts; a district code or municipality is not a comparable province.
+        foreach (['region=36902', 'region=XVI', 'region[]=12', 'region=12&from=2007&to=2006'] as $query) {
+            $client->request('GET', '/api/official/history/ige/series?from=2006&to=2007&'.$query);
+            self::assertResponseStatusCodeSame(400);
+        }
+        $client->request('GET', '/api/official/history/ige/series?from=2001&to=9999&region=12');
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    public function testComparativeSeriesReportsConflictingYearWithoutInventingCounts(): void
+    {
+        $client = static::createClient();
+        $at = new \DateTimeImmutable('2027-01-01T10:00:00Z');
+        self::store()->record(238, 2006, $at, self::raw('7'));
+        self::store()->record(238, 2006, $at, self::raw('8'));
+        $client->request('GET', '/api/official/history/ige/series?from=2006&to=2006&region=12');
+        self::assertResponseStatusCodeSame(503);
+        $view = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('unavailable', $view['status']);
+        self::assertSame('revision_conflict', $view['years'][0]['status']);
+        self::assertNull($view['years'][0]['row_count']);
+        self::assertNull($view['years'][0]['selected_row_count']);
+        self::assertNull($view['years'][0]['data']);
+    }
+
+    private static function districtRaw(): string
+    {
+        $regions = ['Galicia', 'A Coruña', 'Lugo', 'Ourense', 'Pontevedra', 'Distrito I - Ferrol ', 'Distrito II - Bergantiños-Mariñas Coruñesas', 'Distrito III - Santiago-Meseta Interior', 'Distrito IV - O Barbanza', 'Distrito V - Fisterra', 'Distrito VI - A Mariña Lucense', 'Distrito VII - A Fonsagrada-Os Ancares', 'Distrito VIII- Terra de Lemos', 'Distrito IX - Lugo-Sarria', 'Distrito X - Terra Chá', 'Distrito XI - O Ribeiro-Arenteiro', 'Distrito XII - Miño-A Arnoia', 'Distrito XIII - Valdeorras-Trives           ', 'Distrito XIV - Verín-Viana', 'Distrito XV - A Limia', 'Distrito XVI - Deza-Tabeirós', 'Distrito XVII - O Condado-A Paradanta', 'Distrito XVIII - Vigo-Baixo Miño', 'Distrito XIX - Caldas-O Salnés'];
+        $rows = [];
+        foreach (['Número de incendios forestais', 'Superficie total (ha)', 'Superficie arborada (ha)', 'Superfice rasa (ha)'] as $metric) {
+            foreach ($regions as $index => $region) {
+                // Synthetic overlapping parent and child rows, not official observed figures.
+                $value = 0 === $index ? ('Número de incendios forestais' === $metric ? '100' : '450') : ($index <= 4 ? '25' : '1');
+                $rows[] = [$metric, '2007', '2007', $region, $value, $value];
+            }
+        }
+        $raw = iconv('UTF-8', 'ISO-8859-1', json_encode(['variables' => ['Incendios e superficie afectada', 'CodTempo', 'Tempo', 'Distritos forestais', 'DatoN', 'DatoT'], 'datos' => $rows], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        self::assertIsString($raw);
+
+        return $raw;
+    }
+
     private static function store(): IgeHistoricalSnapshotStore
     {
         $store = static::getContainer()->get(IgeHistoricalSnapshotStore::class);
