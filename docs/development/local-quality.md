@@ -98,8 +98,12 @@ fijadas, genera claves JWT locales si no existen y aplica migraciones; no carga
 fixtures ni reinicia datos automáticamente. Los originales de imágenes se guardan
 fuera del directorio público, en `var/local-media/private`, sin proveedores
 externos, y el entorno de desarrollo no genera URLs públicas remotas. El perfil
-`worker` consume las tres colas; `ml` es independiente y no configura inferencia
-externa ni requiere un modelo. No se monta ni transmite una imagen real en CI.
+`worker` consume las tres colas por sondeo local (Doctrine), no por
+notificaciones PostgreSQL compartidas: una cola anterior podría consumir una
+notificación destinada a otra y retrasar la entrega hasta un minuto. La
+regresión comprueba recepción posterior al reposo en las colas estándar y de
+revisión. No cambia la configuración de producción. El perfil `ml` es
+independiente y no configura inferencia externa ni requiere un modelo. No se monta ni transmite una imagen real en CI.
 
 Para conservar compatibilidad con los volúmenes previos, el Compose local mantiene
 PostgreSQL 16/PostGIS 3.4 y Redis 7. El entorno de calidad usa PostgreSQL 17 y Redis 8;
