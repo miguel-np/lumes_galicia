@@ -121,7 +121,8 @@ export interface SubmitReportPayload {
   latitude: number;
   longitude: number;
   description: string;
-  photo: File;
+  severity: SeverityLevel;
+  photo?: File | null;
 }
 
 export interface SubmitReportResponse {

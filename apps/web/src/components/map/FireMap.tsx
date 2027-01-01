@@ -19,7 +19,7 @@ import { severityLabel, severityColors } from "@/lib/domain-presentation";
 interface FireMapProps {
   reports?: FireReport[];
   onReportClick?: (report: FireReport) => void;
-  showFilters?: boolean;
+  externalTotal?: number;
   centerOnGalicia?: boolean;
   externalDataUnavailable?: boolean;
 }
@@ -63,11 +63,10 @@ function FitBounds({ bounds }: { bounds: [[number, number], [number, number]] })
 
 function MapLegend() {
   return (
-    <div className="absolute bottom-6 left-6 z-[1000] glass-panel p-3 text-xs">
-      <h4 className="mb-2 font-semibold text-gray-200">Severidade estimada do aviso</h4>
-      <p className="mb-2 max-w-40 text-gray-300">Localizacións aproximadas (arredor de 1 km)</p>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
+      <span className="font-medium text-gray-200">Severidade estimada</span>
       {severityLevels.map((level) => (
-        <div key={level} className="mb-1 flex items-center gap-2">
+        <div key={level} className="flex items-center gap-1">
           <span
             className="inline-block h-3 w-3 rounded-full border border-white/80"
             style={{ backgroundColor: severityColors[level] }}
@@ -87,14 +86,16 @@ function MapLayerToggle({
   onChange: (layer: TileLayerType) => void;
 }) {
   return (
-    <div className="absolute right-4 top-4 z-[1000] glass-panel overflow-hidden p-0">
+    <div role="group" aria-label="Capas do mapa" className="flex flex-wrap gap-1">
       {(Object.keys(TILE_LAYERS) as TileLayerType[]).map((key) => (
         <button
           key={key}
-          onClick={() => onChange(key)}
-          className={`block w-full px-3 py-1.5 text-xs transition-colors ${
+          type="button"
+          aria-pressed={current === key}
+          onClick={() => { if (key !== current) onChange(key); }}
+          className={`min-h-11 rounded-md px-2 text-sm transition-colors focus-ring ${
             current === key
-              ? "bg-forest-600 text-white"
+              ? "bg-forest-700 font-semibold text-white"
               : "text-gray-300 hover:bg-gray-800"
           }`}
         >
@@ -110,129 +111,137 @@ export default function FireMap({
   onReportClick,
   centerOnGalicia = true,
   externalDataUnavailable = false,
+  externalTotal,
 }: FireMapProps) {
   const [fetchedReports, setReports] = useState<FireReport[]>([]);
   const reports = externalDataUnavailable ? [] : externalReports ?? fetchedReports;
+  const [total, setTotal] = useState(0);
+  const [failedLayer, setFailedLayer] = useState<TileLayerType | null>(null);
   const [tileLayer, setTileLayer] = useState<TileLayerType>("standard");
   const [loadingInternal, setLoading] = useState(true);
   const [dataUnavailable, setDataUnavailable] = useState(false);
   const loading = !externalReports && loadingInternal;
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal: AbortSignal) => {
     try {
       if (!externalReports) {
         const data = await api.getFireIncidents({
-          limit: 500,
+          limit: 100,
           status: "validated",
-        });
+        }, signal);
+        if (signal.aborted) return;
+        setTotal(data.total);
         setReports(data.items);
         setDataUnavailable(false);
       }
     } catch {
+      if (signal.aborted) return;
       setReports([]);
       setDataUnavailable(true);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [externalReports]);
 
   useEffect(() => {
     if (externalReports) return;
-    const timer = setTimeout(() => void fetchData(), 0);
-    return () => clearTimeout(timer);
+    let request: AbortController | undefined;
+    function refresh() {
+      request?.abort();
+      request = new AbortController();
+      void fetchData(request.signal);
+    }
+    const timer = setTimeout(refresh, 0);
+    const interval = setInterval(refresh, 60000);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+      request?.abort();
+    };
   }, [externalReports, fetchData]);
 
-  useEffect(() => {
-    if (externalReports) return;
-    const interval = setInterval(fetchData, 60000);
-    return () => clearInterval(interval);
-  }, [externalReports, fetchData]);
-
+  const unavailable = externalDataUnavailable || (!externalReports && dataUnavailable);
   return (
-    <div className="relative isolate h-full w-full overflow-hidden rounded-xl">
-      {loading && (
-        <div className="absolute inset-0 z-[999] flex items-center justify-center bg-gray-950/50">
-          <div className="glass-panel px-6 py-3 text-sm text-gray-300">
-            Cargando datos do mapa...
-          </div>
-        </div>
-      )}
+    <section aria-label="Mapa de avisos" className="flex h-full flex-col overflow-hidden rounded-lg border border-gray-800 bg-gray-900">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-gray-800 px-3 py-1">
+        <MapLayerToggle current={tileLayer} onChange={(layer) => { setFailedLayer(null); setTileLayer(layer); }} />
+        <p role="status" className="py-1 text-sm text-gray-200">
+          {loading ? "Cargando avisos…" : unavailable ? "Datos dos avisos non dispoñibles." :
+            `No mapa: ${reports.length} de ${externalTotal ?? total} avisos publicados`}
+        </p>
+      </div>
+      {failedLayer === tileLayer && <p role="status" className="px-3 py-2 text-sm text-amber-200">Parte da cartografía non está dispoñible. Proba outra capa.</p>}
+      <div className="relative isolate min-h-64 flex-1">
+        <MapContainer
+          center={GALICIA_CENTER}
+          zoom={7}
+          minZoom={7}
+          maxZoom={18}
+          maxBounds={GALICIA_BOUNDS}
+          maxBoundsViscosity={0.8}
+          className="h-full w-full"
+          zoomControl={false}
+        >
+          {centerOnGalicia && <FitBounds bounds={GALICIA_BOUNDS} />}
 
-      <MapContainer
-        center={GALICIA_CENTER}
-        zoom={7}
-        minZoom={7}
-        maxZoom={18}
-        maxBounds={GALICIA_BOUNDS}
-        maxBoundsViscosity={0.8}
-        className="h-full w-full"
-        zoomControl={false}
-      >
-        {centerOnGalicia && <FitBounds bounds={GALICIA_BOUNDS} />}
+          <TileLayer
+            key={tileLayer}
+            url={TILE_LAYERS[tileLayer].url}
+            attribution={TILE_LAYERS[tileLayer].attribution}
+            eventHandlers={{ tileerror: () => setFailedLayer(tileLayer) }}
+          />
 
-        <TileLayer
-          key={tileLayer}
-          url={TILE_LAYERS[tileLayer].url}
-          attribution={TILE_LAYERS[tileLayer].attribution}
-        />
-
-        {reports.map((report) => (
-          <Marker
-            key={report.id}
-            position={[report.latitude, report.longitude]}
-            title="Localización aproximada do aviso"
-            alt="Localización aproximada do aviso"
-            icon={createFireIcon(report.severity, false)}
-            eventHandlers={{
-              click: () => {
-                if (onReportClick) onReportClick(report);
-              },
-            }}
-          >
-            <Popup maxWidth={280} className="fire-popup">
-              <div className="min-w-[220px] font-sans text-sm">
-                {report.thumbnailUrl && (
-                  <img
-                    src={report.thumbnailUrl}
-                    alt="Foto do incendio"
-                    className="mb-2 h-28 w-full rounded-lg object-cover"
-                    loading="lazy"
-                  />
-                )}
-                <p className="mb-1 text-xs text-gray-600">Aviso cidadán · non é un parte oficial</p>
-                <p className="mb-2 text-xs text-gray-700">Aviso de incendio: <a href="tel:085" className="underline">085</a> · Emerxencias: <a href="tel:112" className="underline">112</a></p>
-                <div className="mb-1">
-                  <SeverityBadge severity={report.severity} size="sm" />
-                </div>
-                <div className="text-xs text-gray-500">
-                  <div>{[report.municipality, report.province].filter(Boolean).join(", ") || "Municipio non dispoñible"}</div>
-                  <div className="mt-0.5">Localización aproximada (arredor de 1 km)</div>
-                  <div className="mt-0.5">
-                    {new Date(report.createdAt).toLocaleDateString("gl-ES", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+          {reports.map((report) => (
+            <Marker
+              key={report.id}
+              position={[report.latitude, report.longitude]}
+              title="Localización aproximada do aviso"
+              alt="Localización aproximada do aviso"
+              icon={createFireIcon(report.severity, false)}
+              eventHandlers={{
+                click: () => {
+                  if (onReportClick) onReportClick(report);
+                },
+              }}
+            >
+              <Popup maxWidth={280} className="fire-popup">
+                <div className="min-w-[220px] font-sans text-sm">
+                  {report.thumbnailUrl && (
+                    <img
+                      src={report.thumbnailUrl}
+                      alt="Foto do incendio"
+                      className="mb-2 h-28 w-full rounded-lg object-cover"
+                      loading="lazy"
+                    />
+                  )}
+                  <p className="mb-1 text-xs text-gray-600">Aviso cidadán · non é un parte oficial</p>
+                  <p className="mb-2 text-xs text-gray-700">Aviso de incendio: <a href="tel:085" className="underline">085</a> · Emerxencias: <a href="tel:112" className="underline">112</a></p>
+                  <div className="mb-1">
+                    <SeverityBadge severity={report.severity} size="sm" />
                   </div>
-                  <p className="mt-1.5 line-clamp-3 text-gray-600">
-                    {report.description || "Sen descrición pública revisada."}
-                  </p>
+                  <div className="text-xs text-gray-600">
+                    <div>{[report.municipality, report.province].filter(Boolean).join(", ") || "Municipio non dispoñible"}</div>
+                    <div className="mt-0.5">Localización aproximada (arredor de 1 km)</div>
+                    <div className="mt-0.5">
+                      {new Date(report.createdAt).toLocaleDateString("gl-ES", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                    <p className="mt-1.5 line-clamp-3 text-gray-600">
+                      {report.description || "Sen descrición pública revisada."}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-      </MapContainer>
-
-      <MapLayerToggle current={tileLayer} onChange={setTileLayer} />
-
-      {(externalDataUnavailable || (dataUnavailable && !externalReports)) && (
-        <p role="status" className="absolute bottom-28 right-4 z-[1000] max-w-xs rounded-lg bg-gray-900 p-3 text-sm text-amber-200">Datos dos avisos non dispoñibles.</p>
-      )}
-
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+      </div>
       <MapLegend />
-    </div>
+    </section>
   );
 }

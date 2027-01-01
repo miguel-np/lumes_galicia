@@ -125,22 +125,26 @@ const canonicalReportStatus = z.object({
 
 export const api = {
   async submitReport(
-    payload: Omit<SubmitReportPayload, "photo"> & { photo: File }
+    payload: SubmitReportPayload
   ): Promise<SubmitReportResponse> {
-    const photoBase64 = await new Promise<string>((resolve, reject) => {
+    const photo = payload.photo;
+    if (photo && photo.size > 10 * 1024 * 1024) {
+      throw new ApiError("A foto supera o tamaño permitido.", 413);
+    }
+    const photoBase64 = photo ? await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
         const result = reader.result as string;
         resolve(result.split(",")[1] ?? result);
       };
       reader.onerror = reject;
-      reader.readAsDataURL(payload.photo);
-    });
+      reader.readAsDataURL(photo);
+    }) : undefined;
 
     const body = JSON.stringify({
       latitude: payload.latitude,
       longitude: payload.longitude,
-      severity: "low",
+      severity: payload.severity,
       description: payload.description,
       photo_base64: photoBase64,
     });
@@ -179,7 +183,7 @@ export const api = {
     }, "required");
   },
 
-  async getFireIncidents(filters?: FireReportFilters): Promise<FireReportPaginated> {
+  async getFireIncidents(filters?: FireReportFilters, signal?: AbortSignal): Promise<FireReportPaginated> {
     const searchParams = new URLSearchParams({ contract: "2" });
     if (filters?.page) searchParams.set("page", String(filters.page));
     if (filters?.limit) searchParams.set("limit", String(filters.limit));
@@ -192,7 +196,7 @@ export const api = {
     if (filters?.sortBy) searchParams.set("sortBy", filters.sortBy);
     if (filters?.sortOrder) searchParams.set("sortOrder", filters.sortOrder);
     const qs = searchParams.toString();
-    const data = await fetchApi<unknown>(`/reports?${qs}`);
+    const data = await fetchApi<unknown>(`/reports?${qs}`, { signal });
     const parsed = canonicalReportList.safeParse(data);
     if (!parsed.success) throw new ApiError("Non se puideron interpretar os avisos. Actualiza a páxina ou téntao máis tarde.", 502);
     return parsed.data;

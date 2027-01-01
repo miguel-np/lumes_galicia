@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 interface ModalProps {
   isOpen: boolean;
@@ -28,44 +28,51 @@ export default function Modal({
   size = "md",
   closeOnOverlay = true,
 }: ModalProps) {
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    },
-    [onClose]
-  );
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
-    if (isOpen) {
-      document.addEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "hidden";
-    }
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "unset";
-    };
-  }, [isOpen, handleKeyDown]);
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    const previouslyFocused = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    dialog.showModal();
+    titleRef.current?.focus();
+    document.body.style.overflow = "hidden";
 
-  if (!isOpen) return null;
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      const target = previouslyFocused instanceof HTMLElement && previouslyFocused !== document.body && previouslyFocused.isConnected
+        ? previouslyFocused
+        : document.querySelector<HTMLElement>("main h1, nav h1");
+      target?.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm animate-in"
-        onClick={closeOnOverlay ? onClose : undefined}
-      />
-      <div
-        className={`relative z-10 w-full ${sizeClasses[size]} animate-slide-up`}
-      >
-        <div className="glass-panel-solid overflow-hidden shadow-2xl">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : "Diálogo"}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (closeOnOverlay && event.target === event.currentTarget) onClose();
+      }}
+      className={`fixed inset-0 m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-hidden rounded-xl border border-gray-700 bg-gray-900 p-0 text-gray-100 shadow-2xl backdrop:bg-black/70 ${sizeClasses[size]}`}
+    >
+      {isOpen && (
+        <div className="flex max-h-[calc(100dvh-1rem)] flex-col">
           {title && (
-            <div className="flex items-center justify-between border-b border-gray-700/50 px-6 py-4">
-              <h2 className="text-lg font-semibold text-gray-100">{title}</h2>
+            <div className="flex shrink-0 items-center justify-between border-b border-gray-700/50 px-4 py-2 sm:px-6">
+              <h2 ref={titleRef} id={titleId} tabIndex={-1} className="text-lg font-semibold text-gray-100">{title}</h2>
               <button
                 onClick={onClose}
-                className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-800 hover:text-gray-200 focus-ring"
+                className="grid size-11 shrink-0 place-items-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800 hover:text-gray-200 focus-ring"
                 aria-label="Pechar"
               >
                 <svg
@@ -83,16 +90,16 @@ export default function Modal({
               </button>
             </div>
           )}
-          <div className="max-h-[70vh] overflow-y-auto px-6 py-4">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
             {children}
           </div>
           {footer && (
-            <div className="flex items-center justify-end gap-3 border-t border-gray-700/50 px-6 py-4">
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-gray-700/50 px-4 py-2 sm:px-6">
               {footer}
             </div>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </dialog>
   );
 }

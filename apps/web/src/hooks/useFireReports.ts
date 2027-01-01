@@ -74,7 +74,7 @@ export function useFireReports(
         province: province || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-      });
+      }, controller.signal);
       if (controller.signal.aborted) return;
       setReports(data.items);
       setTotal(data.total);

@@ -19,7 +19,7 @@ test.describe("Moderation (requires auth)", () => {
 });
 
 test("claims a submitted synthetic report, reads private photo and confirms the selected decision", async ({ page, request }) => {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const photo = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 640;
@@ -87,7 +87,7 @@ test("administrator can enter the moderation supervision view", async ({ page })
 });
 
 test("similar synthetic images are accepted and only suggest review evidence", async ({ page, request }) => {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const photo = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 640;
@@ -138,7 +138,7 @@ test("similar synthetic images are accepted and only suggest review evidence", a
 });
 
 test("moderator publishes a reviewed summary without disclosing original text or exact coordinates", async ({ page, request }) => {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const privateText = "Aviso sintético privado E2E, teléfono ficticio 600000000";
   const publicText = "Fume observado nunha zona de proba";
   const submitted = await request.post(`${apiBase}/api/reports`, { data: {

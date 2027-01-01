@@ -2,18 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --color-forest-600: #2d702d;
-  --color-forest-700: #265a25;
-  --color-forest-800: #214821;
-  --color-forest-900: #1c3b1c;
-  --color-danger-500: #f53f3f;
-  --color-danger-600: #e32424;
-  --color-danger-700: #bf1a1a;
-  --color-heat-500: #ff6f0f;
-  --color-heat-600: #f05305;
-}
-
 @layer base {
   body {
     @apply bg-gray-950 text-gray-100 antialiased;
@@ -105,3 +93,22 @@
 }
 
 :root { --font-inter: "Inter Variable"; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in, .animate-slide-up, .animate-fade-in { animation: none; }
+}
+
+.map-page-canvas {
+  min-height: 28rem;
+}
+
+@media (min-width: 640px) and (min-height: 600px) {
+  .map-page-shell {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .map-page-canvas {
+    min-height: 0;
+  }
+}

@@ -12,7 +12,7 @@ test.describe("Home Page", () => {
     await page.goto("/");
     await expect(page.getByText("LumeGalicia")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Reportar incendio" }),
+      page.getByRole("link", { name: "Reportar incendio" }),
     ).toBeVisible();
     await expect(page.getByText("Avisos publicados · 24 h")).toBeVisible();
     await expect(page.getByText("Non é un reconto de incendios activos.")).toBeVisible();
@@ -136,4 +136,29 @@ test("prevents reversed date queries, hides stale results, and recovers when cor
   await dates.nth(1).fill("");
   await expect(page.getByRole("alert").filter({ hasText: "A data de fin non pode ser anterior á de inicio." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
+});
+
+test("shows the map coverage and makes the data failure readable on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  let fail = false;
+  await page.route(/\/api\/reports\?/, async (route) => {
+    if (fail) {
+      await route.abort();
+      return;
+    }
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, json: { ...data, total: 101, totalPages: 2 } });
+  });
+
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Mapa de avisos" });
+  await expect(map.getByRole("status").filter({ hasText: /No mapa: \d+ de 101 avisos publicados/ })).toBeVisible();
+  await map.getByRole("button", { name: "Satélite" }).click();
+  await expect(map.getByRole("button", { name: "Satélite" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("link", { name: "Reportar incendio" })).toBeVisible();
+
+  fail = true;
+  await page.reload();
+  await expect(map.getByText("Datos dos avisos non dispoñibles.")).toBeVisible();
 });
