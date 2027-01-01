@@ -13,7 +13,7 @@ final class SyntheticHttpResponseFactory
     {
         $host = parse_url($url, PHP_URL_HOST);
         if ('nominatim.openstreetmap.org' === $host) {
-            return new MockResponse('{"address":{"municipality":"Synthetic municipality","state":"Synthetic province"}}', ['response_headers' => ['content-type: application/json']]);
+            throw new \LogicException('A report must not send coordinates to remote geocoding.');
         }
         if (in_array($host, ['vision.googleapis.com', 'rekognition.eu-west-1.amazonaws.com', 'api.thehive.ai'], true)) {
             return new MockResponse('{}', ['http_code' => 200]);

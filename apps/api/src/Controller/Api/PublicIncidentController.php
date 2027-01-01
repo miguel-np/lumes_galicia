@@ -8,7 +8,6 @@ use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use App\Repository\CitizenReportRepository;
-use App\Service\Geocoding\GeocodingServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -48,7 +47,6 @@ final readonly class PublicIncidentController
 
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private GeocodingServiceInterface $geocodingService,
         private RateLimiterFactory $apiGlobalLimiter,
     ) {
     }
@@ -113,6 +111,13 @@ final readonly class PublicIncidentController
             }
         }
 
+        if (null !== $municipality && '' !== $municipality) {
+            $qb->andWhere('r.resolvedMunicipality = :municipality')->setParameter('municipality', $municipality);
+        }
+        if (null !== $province && '' !== $province) {
+            $qb->andWhere('r.resolvedProvince = :province')->setParameter('province', $province);
+        }
+
         if (null !== $startDate && '' !== $startDate) {
             $qb->andWhere('r.createdAt >= :startDate')
                ->setParameter('startDate', new \DateTimeImmutable($startDate));
@@ -137,10 +142,7 @@ final readonly class PublicIncidentController
 
         $items = [];
         foreach ($reports as $report) {
-            $geo = $this->geocodingService->resolve(
-                $report->getReportedLatitude(),
-                $report->getReportedLongitude(),
-            );
+            $geo = $report->getResolvedLocation();
 
             $items[] = [
                 'id' => $report->getId()->toRfc4122(),
@@ -153,6 +155,7 @@ final readonly class PublicIncidentController
                 'thumbnailUrl' => null,
                 'municipality' => $geo['municipality'],
                 'province' => $geo['province'],
+                'locationSource' => $geo['source_version'],
                 'createdAt' => $report->getCreatedAt()->format('c'),
                 'updatedAt' => $report->getUpdatedAt()->format('c'),
                 'addressDescription' => null,

@@ -39,6 +39,15 @@ class CitizenReport
     #[ORM\Column(type: Types::FLOAT)]
     private float $reportedLongitude;
 
+    #[ORM\Column(type: Types::STRING, length: 150, nullable: true)]
+    private ?string $resolvedMunicipality = null;
+
+    #[ORM\Column(type: Types::STRING, length: 50, nullable: true)]
+    private ?string $resolvedProvince = null;
+
+    #[ORM\Column(type: Types::STRING, length: 100, nullable: true)]
+    private ?string $geocodingSourceVersion = null;
+
     #[ORM\Column(type: Types::FLOAT, nullable: true)]
     private ?float $exifLatitude = null;
 
@@ -161,6 +170,7 @@ class CitizenReport
     public function setReportedLatitude(float $reportedLatitude): self
     {
         $this->reportedLatitude = $reportedLatitude;
+        $this->clearResolvedLocation();
 
         return $this;
     }
@@ -173,8 +183,39 @@ class CitizenReport
     public function setReportedLongitude(float $reportedLongitude): self
     {
         $this->reportedLongitude = $reportedLongitude;
+        $this->clearResolvedLocation();
 
         return $this;
+    }
+
+    /** @param array{municipality: string, province: string, source_version: ?string} $location */
+    public function setResolvedLocation(array $location): void
+    {
+        if (null === $location['source_version'] || '' === $location['municipality'] || '' === $location['province']) {
+            $this->clearResolvedLocation();
+
+            return;
+        }
+        $this->resolvedMunicipality = $location['municipality'];
+        $this->resolvedProvince = $location['province'];
+        $this->geocodingSourceVersion = $location['source_version'];
+    }
+
+    private function clearResolvedLocation(): void
+    {
+        $this->resolvedMunicipality = null;
+        $this->resolvedProvince = null;
+        $this->geocodingSourceVersion = null;
+    }
+
+    /** @return array{municipality: string, province: string, source_version: ?string} */
+    public function getResolvedLocation(): array
+    {
+        return [
+            'municipality' => $this->resolvedMunicipality ?? '',
+            'province' => $this->resolvedProvince ?? '',
+            'source_version' => $this->geocodingSourceVersion,
+        ];
     }
 
     public function getExifLatitude(): ?float

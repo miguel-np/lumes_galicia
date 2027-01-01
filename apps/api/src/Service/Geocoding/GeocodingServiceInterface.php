@@ -6,6 +6,6 @@ namespace App\Service\Geocoding;
 
 interface GeocodingServiceInterface
 {
-    /** @return array{municipality: string, province: string} */
+    /** @return array{municipality: string, province: string, source_version: ?string} */
     public function resolve(float $lat, float $lng): array;
 }
