@@ -17,6 +17,9 @@ class ModerationQueueTest extends IsolatedWebTestCase
 {
     use AuthenticationHelperTrait;
 
+    /**
+     * @param array<string, mixed>|null $payload
+     */
     private function requestWithToken(KernelBrowser $client, string $method, string $uri, ?array $payload = null): void
     {
         $token = $this->authenticateAsModerator($client);
@@ -426,6 +429,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
 
         $report = $em->getRepository(CitizenReport::class)->find($queueItem->getReport()->getId());
 
+        self::assertNotNull($report);
         $this->assertSame('Verificado por Cruz Roja', $report->getModerationNotes());
     }
 

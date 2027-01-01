@@ -77,4 +77,14 @@ class MunicipalityRiskRepository extends ServiceEntityRepository
 
         return $risk;
     }
+
+    public function save(MunicipalityRisk $risk): void
+    {
+        $this->getEntityManager()->persist($risk);
+    }
+
+    public function flush(): void
+    {
+        $this->getEntityManager()->flush();
+    }
 }

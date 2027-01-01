@@ -171,7 +171,6 @@ class ExifValidationServiceTest extends TestCase
         $result = $this->service->validate($exifData, 42.8778, -8.5472);
         $array = $result->toArray();
 
-        $this->assertIsArray($array);
         $this->assertArrayHasKey('is_valid', $array);
         $this->assertArrayHasKey('confidence', $array);
         $this->assertArrayHasKey('exif_latitude', $array);

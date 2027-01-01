@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace App\Service\Anonymization;
 
 use App\Service\CircuitBreakerInterface;
-use App\Service\Storage\S3StorageServiceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class AnonymizationService implements AnonymizationServiceInterface
 {
     public function __construct(
-        private S3StorageServiceInterface $storageService,
         private HttpClientInterface $httpClient,
         private CircuitBreakerInterface $circuitBreaker,
         private string $awsRekognitionRegion = 'eu-west-1',
@@ -32,9 +30,9 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
         $cleaned = $this->stripExifMetadata($imageBytes);
 
         $faceResult = $this->detectAndBlurFaces($cleaned);
-        $processed = $faceResult['bytes'] ?? $cleaned;
-        $hasFaces = $faceResult['hasFaces'] ?? false;
-        $faceCount = $faceResult['faceCount'] ?? 0;
+        $processed = $faceResult['bytes'];
+        $hasFaces = $faceResult['hasFaces'];
+        $faceCount = $faceResult['faceCount'];
 
         $webp = $this->reencodeAsWebp($processed);
 
@@ -47,7 +45,8 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
             'anonymizedBytes' => $webp,
             'hasFaces' => $hasFaces,
             'faceCount' => $faceCount,
-            'safe' => true,
+            // Face detection and heuristic pixelation do not attest removal of all identifying content.
+            'safe' => false,
             'explicitContent' => false,
         ];
     }

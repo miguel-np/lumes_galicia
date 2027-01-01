@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Service\Anonymization;
 
 use App\Service\Anonymization\AnonymizationService;
 use App\Service\CircuitBreakerInterface;
-use App\Service\Storage\S3StorageServiceInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -16,13 +15,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class AnonymizationServiceTest extends TestCase
 {
-    private S3StorageServiceInterface&MockObject $storageService;
     private HttpClientInterface&MockObject $httpClient;
     private CircuitBreakerInterface&MockObject $circuitBreaker;
 
     protected function setUp(): void
     {
-        $this->storageService = $this->createMock(S3StorageServiceInterface::class);
         $this->httpClient = $this->createMock(HttpClientInterface::class);
         $this->circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
     }
@@ -32,19 +29,13 @@ class AnonymizationServiceTest extends TestCase
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
         $service = new AnonymizationService(
-            $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $result = $service->process('not-a-valid-image');
+        self::assertFalse($result['safe'], 'Invalid image must never be published');
 
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('anonymizedBytes', $result);
-        $this->assertArrayHasKey('hasFaces', $result);
-        $this->assertArrayHasKey('faceCount', $result);
-        $this->assertArrayHasKey('safe', $result);
-        $this->assertArrayHasKey('explicitContent', $result);
         $this->assertSame('not-a-valid-image', $result['anonymizedBytes']);
         $this->assertFalse($result['hasFaces']);
         $this->assertSame(0, $result['faceCount']);
@@ -55,17 +46,13 @@ class AnonymizationServiceTest extends TestCase
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
         $service = new AnonymizationService(
-            $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $result = $service->process('');
+        self::assertFalse($result['safe']);
 
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('anonymizedBytes', $result);
-        $this->assertArrayHasKey('hasFaces', $result);
-        $this->assertArrayHasKey('faceCount', $result);
         $this->assertSame('', $result['anonymizedBytes']);
     }
 
@@ -74,15 +61,14 @@ class AnonymizationServiceTest extends TestCase
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
         $service = new AnonymizationService(
-            $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $imageBytes = $this->createTestImage();
         $result = $service->process($imageBytes);
+        self::assertFalse($result['safe'], 'Fallback or partial anonymization is not a privacy attestation');
 
-        $this->assertIsArray($result);
         $this->assertNotEmpty($result['anonymizedBytes']);
         $this->assertNotSame($imageBytes, $result['anonymizedBytes']);
     }
@@ -98,15 +84,14 @@ class AnonymizationServiceTest extends TestCase
             ->method('recordSuccess');
 
         $service = new AnonymizationService(
-            $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $imageBytes = $this->createTestImage();
         $result = $service->process($imageBytes);
+        self::assertFalse($result['safe'], 'Fallback or partial anonymization is not a privacy attestation');
 
-        $this->assertIsArray($result);
         $this->assertNotEmpty($result['anonymizedBytes']);
         $this->assertTrue($result['hasFaces']);
     }
@@ -123,6 +108,10 @@ class AnonymizationServiceTest extends TestCase
         $blue = imagecolorallocate($image, 0, 0, 255);
         $white = imagecolorallocate($image, 255, 255, 255);
 
+        self::assertNotFalse($red);
+        self::assertNotFalse($green);
+        self::assertNotFalse($blue);
+        self::assertNotFalse($white);
         imagefilledrectangle($image, 0, 0, 43, 127, $red);
         imagefilledrectangle($image, 44, 0, 85, 127, $green);
         imagefilledrectangle($image, 86, 0, 127, 127, $blue);

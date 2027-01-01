@@ -9,7 +9,7 @@ use App\Entity\User;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
-/** @extends Voter<string, ModerationQueue> */
+/** @extends Voter<string, ModerationQueue|null> */
 final class ModerationQueueVoter extends Voter
 {
     public const VIEW = 'MODERATION_VIEW';
@@ -54,6 +54,6 @@ final class ModerationQueueVoter extends Voter
             };
         }
 
-        return true;
+        return self::VIEW === $attribute;
     }
 }

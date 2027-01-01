@@ -8,10 +8,7 @@ use App\Entity\Enum\ModerationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\Persistence\Event\LifecycleEventArgs;
-use Symfony\Bridge\Doctrine\Attribute\AsDoctrineListener;
 
-#[AsDoctrineListener(event: 'postPersist')]
 final class ModerationQueueAutoAssignSubscriber
 {
     public function __construct(
@@ -19,25 +16,15 @@ final class ModerationQueueAutoAssignSubscriber
     ) {
     }
 
-    public function __invoke(LifecycleEventArgs $args): void
+    /** Explicit pre-flush assignment, to be called by the queue workflow; never flush inside Doctrine postPersist. */
+    public function assign(ModerationQueue $entity): void
     {
-        $entity = $args->getObject();
-
-        if (!$entity instanceof ModerationQueue) {
-            return;
-        }
-
         if (ModerationStatus::PENDING !== $entity->getStatus() || null !== $entity->getAssignedTo()) {
             return;
         }
 
-        $moderators = $this->entityManager->createQueryBuilder()
-            ->select('u')
-            ->from(User::class, 'u')
-            ->where('u.roles LIKE :role')
-            ->setParameter('role', '%ROLE_MODERATOR%')
-            ->getQuery()
-            ->getResult();
+        $moderators = $this->entityManager->getRepository(User::class)->findAll();
+        $moderators = array_values(array_filter($moderators, static fn (User $user): bool => $user->hasRole('ROLE_MODERATOR')));
 
         if ([] === $moderators) {
             return;
@@ -65,7 +52,6 @@ final class ModerationQueueAutoAssignSubscriber
 
         if (null !== $leastLoaded) {
             $entity->markInReview($leastLoaded);
-            $this->entityManager->flush();
         }
     }
 }

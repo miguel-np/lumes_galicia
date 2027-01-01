@@ -11,6 +11,9 @@ use Symfony\Component\Uid\Uuid;
 
 class ReportStatusTest extends IsolatedWebTestCase
 {
+    /**
+     * @param array<string, mixed> $overrides
+     */
     private function createReport(array $overrides = []): CitizenReport
     {
         $container = static::getContainer();

@@ -139,9 +139,8 @@ class CreateReportDtoTest extends TestCase
     {
         $dto = CreateReportDto::fromRequest($data);
 
-        $this->assertInstanceOf(CreateReportDto::class, $dto);
-        $this->assertIsFloat($dto->latitude);
-        $this->assertIsFloat($dto->longitude);
+        self::assertSame((float) ($data['latitude'] ?? 0.0), $dto->latitude);
+        self::assertSame((float) ($data['longitude'] ?? 0.0), $dto->longitude);
     }
 
     public function testValidationConstraintsExistOnRequiredFields(): void

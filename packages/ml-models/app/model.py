@@ -6,7 +6,9 @@ from typing import Optional
 
 import numpy as np
 import onnxruntime as ort
-from PIL import Image
+from .image import resize_rgb
+
+ort.disable_telemetry_events()
 
 logger = logging.getLogger(__name__)
 
@@ -55,11 +57,8 @@ class MlModel:
             self.session.get_providers(),
         )
 
-    def _preprocess(self, image: Image.Image) -> np.ndarray:
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-
-        image = image.resize((INPUT_SIZE, INPUT_SIZE), Image.BICUBIC)
+    def _preprocess(self, image: np.ndarray) -> np.ndarray:
+        image = resize_rgb(image, INPUT_SIZE)
 
         img_array = np.array(image, dtype=np.float32) / 255.0
         img_array = (img_array - MEAN) / STD
@@ -72,7 +71,7 @@ class MlModel:
         e_x = np.exp(x - x_max)
         return e_x / np.sum(e_x, axis=-1, keepdims=True)
 
-    def predict(self, image: Image.Image) -> tuple[str, float, list[tuple[str, float]], float]:
+    def predict(self, image: np.ndarray) -> tuple[str, float, list[tuple[str, float]], float]:
         if self.session is None:
             raise RuntimeError("Model not loaded. Call load() first.")
 

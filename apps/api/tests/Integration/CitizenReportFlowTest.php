@@ -40,7 +40,7 @@ class CitizenReportFlowTest extends TestCase
 
         $perceptualHash = $this->perceptualHashService->generateFromBytes($imageBytes);
         $this->assertNotNull($perceptualHash, 'Image should produce a perceptual hash');
-        $this->assertIsString($perceptualHash);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]+$/i', $perceptualHash);
 
         $exifData = [
             'GPSLatitude' => ['42/1', '52/1', '40/1'],
@@ -72,10 +72,9 @@ class CitizenReportFlowTest extends TestCase
         $report->setSeverityLevel(SeverityLevel::HIGH);
         $report->setReportDescription('Vexo lume preto do monte');
 
-        $this->assertNotNull($report->getId());
+        self::assertNotSame((new CitizenReport())->getId()->toRfc4122(), $report->getId()->toRfc4122());
         $this->assertEquals(ValidationStatus::PENDING, $report->getValidationStatus());
-        $this->assertNotNull($report->getCreatedAt());
-        $this->assertNotNull($report->getUpdatedAt());
+        self::assertGreaterThanOrEqual($report->getCreatedAt(), $report->getUpdatedAt());
 
         $report->setTechnicalScore(0.95);
         $report->setAiScore(0.88);
@@ -171,10 +170,15 @@ class CitizenReportFlowTest extends TestCase
         return $this->createTestImageWithDimensions(200, 200);
     }
 
+    /**
+     * @param positive-int $width
+     * @param positive-int $height
+     */
     private function createTestImageWithDimensions(int $width, int $height): string
     {
         $image = imagecreatetruecolor($width, $height);
         $blue = imagecolorallocate($image, 100, 150, 200);
+        self::assertNotFalse($blue);
         imagefill($image, 0, 0, $blue);
 
         ob_start();

@@ -11,6 +11,7 @@ use App\Event\ReportSubmittedEvent;
 use App\EventSubscriber\ReportSubmittedSubscriber;
 use App\Message\Command\ScoreReportCommand;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -18,9 +19,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 class ReportSubmittedSubscriberTest extends TestCase
 {
-    private EntityManagerInterface $entityManager;
-    private MessageBusInterface $messageBus;
-    private LoggerInterface $logger;
+    private EntityManagerInterface&MockObject $entityManager;
+    private MessageBusInterface&MockObject $messageBus;
+    private LoggerInterface&MockObject $logger;
     private ReportSubmittedSubscriber $subscriber;
 
     protected function setUp(): void

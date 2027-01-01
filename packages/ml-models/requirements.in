@@ -1,6 +1,6 @@
 # Runtime inference only. Model training/download tooling is not needed for serving.
 fastapi
 uvicorn[standard]
-pillow
+opencv-python-headless
 numpy
 onnxruntime

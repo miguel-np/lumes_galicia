@@ -38,6 +38,11 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
         }
     }
 
+    /**
+     * @param array<string, string> $params
+     *
+     * @return array<string, mixed>
+     */
     private function getList(KernelBrowser $client, array $params = []): array
     {
         $queryString = [] !== $params ? '?'.http_build_query($params) : '';
@@ -49,7 +54,7 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
     public function testItReturnsPaginatedList(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
 
         $this->seedReports($em, 5, SeverityLevel::MEDIUM, ValidationStatus::VALIDATED);
 
@@ -71,7 +76,7 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
     public function testItFiltersBySeverity(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
 
         $this->seedReports($em, 3, SeverityLevel::LOW, ValidationStatus::VALIDATED);
         $this->seedReports($em, 2, SeverityLevel::HIGH, ValidationStatus::VALIDATED);
@@ -88,7 +93,7 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
     public function testItFiltersByStatus(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
 
         $this->seedReports($em, 2, SeverityLevel::LOW, ValidationStatus::VALIDATED);
         $this->seedReports($em, 2, SeverityLevel::LOW, ValidationStatus::PENDING);
@@ -105,7 +110,7 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
     public function testPrivateStatesCannotBeQueriedPublicly(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
         $this->seedReports($em, 1, SeverityLevel::LOW, ValidationStatus::VALIDATED);
         $this->seedReports($em, 1, SeverityLevel::LOW, ValidationStatus::PENDING);
         $this->seedReports($em, 1, SeverityLevel::LOW, ValidationStatus::REJECTED);
@@ -123,7 +128,7 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
     public function testOriginalImageIsNeverUsedAsPublicFallback(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
         $report = $this->createReport($em, SeverityLevel::LOW, ValidationStatus::VALIDATED);
         $report->setPhotoUrl('https://example.invalid/synthetic-private-original.jpg');
         $em->flush();
@@ -135,7 +140,7 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
     public function testItRespectsLimitParam(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
 
         $this->seedReports($em, 10, SeverityLevel::LOW, ValidationStatus::VALIDATED);
 

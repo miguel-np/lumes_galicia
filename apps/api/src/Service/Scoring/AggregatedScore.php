@@ -9,7 +9,7 @@ final class AggregatedScore
     /**
      * @param list<array<string, mixed>|string>|null $googleVisionLabels
      * @param list<array<string, mixed>|string>|null $awsRekognitionLabels
-     * @param array<string, mixed>|null              $hiveModerationFlags
+     * @param list<string>|null                      $hiveModerationFlags
      * @param list<array<string, mixed>|string>|null $localModelLabels
      * @param list<string>                           $flags
      */

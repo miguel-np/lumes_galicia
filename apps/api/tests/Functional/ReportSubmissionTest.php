@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Uid\Uuid;
 
 class ReportSubmissionTest extends IsolatedWebTestCase
 {
+    /**
+     * @param array<string, mixed> $overrides
+     *
+     * @return array<string, mixed>
+     */
     private function validReportPayload(array $overrides = []): array
     {
         return array_merge([
@@ -21,6 +25,9 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         ], $overrides);
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     private function postReport(KernelBrowser $client, array $payload): void
     {
         $client->request('POST', '/api/reports', [], [], [
@@ -189,7 +196,7 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         self::assertResponseStatusCodeSame(400);
         $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertContains('severity', array_column($data['violations'], 'property'));
-        self::assertSame(0, static::getContainer()->get(EntityManagerInterface::class)->getRepository(\App\Entity\CitizenReport::class)->count([]));
+        self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
     }
 
     public function testItRejectsImageThatDoesNotMeetQualityRequirements(): void
@@ -207,7 +214,24 @@ class ReportSubmissionTest extends IsolatedWebTestCase
 
         $this->assertArrayHasKey('error', $data);
         $this->assertStringContainsString('upload image data instead of a URL', $data['error']);
-        self::assertSame(0, static::getContainer()->get(EntityManagerInterface::class)->getRepository(\App\Entity\CitizenReport::class)->count([]));
+        self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
+    }
+
+    public function testValidImageRemainsPrivateWhenAnonymizationIsNotAttested(): void
+    {
+        $client = static::createClient();
+        $image = imagecreatetruecolor(640, 480);
+        ob_start();
+        imagejpeg($image);
+        $bytes = ob_get_clean();
+        self::assertIsString($bytes);
+        $this->postReport($client, $this->validReportPayload(['photo_base64' => base64_encode($bytes)]));
+        self::assertResponseStatusCodeSame(201);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $report = static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->find(Uuid::fromString($data['id']));
+        self::assertNotNull($report);
+        self::assertNotNull($report->getPhotoS3Key());
+        self::assertNull($report->getPublishedPhotoUrl());
     }
 
     public function testItRateLimitsAnonymousReports(): void

@@ -23,8 +23,7 @@ class PerceptualHashServiceTest extends TestCase
         $hash = $this->service->generateFromBytes($imageBytes);
 
         $this->assertNotNull($hash);
-        $this->assertIsString($hash);
-        $this->assertMatchesRegularExpression('/^[0-9a-f]+$/i', $hash);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/i', $hash);
     }
 
     public function testGenerateFromBytesReturnsNullForInvalidData(): void
@@ -92,6 +91,11 @@ class PerceptualHashServiceTest extends TestCase
         $this->assertSame(\PHP_INT_MAX, $distance);
     }
 
+    public function testHammingDistanceRejectsTruncatedHashes(): void
+    {
+        self::assertSame(\PHP_INT_MAX, $this->service->hammingDistance(str_repeat('0', 64), '00'));
+    }
+
     public function testGenerateFromNonexistentFile(): void
     {
         $hash = $this->service->generateFromFile('/tmp/nonexistent_image_'.uniqid().'.jpg');
@@ -110,6 +114,10 @@ class PerceptualHashServiceTest extends TestCase
         $blue = imagecolorallocate($image, 0, 0, 255);
         $white = imagecolorallocate($image, 255, 255, 255);
 
+        self::assertNotFalse($red);
+        self::assertNotFalse($green);
+        self::assertNotFalse($blue);
+        self::assertNotFalse($white);
         imagefilledrectangle($image, 0, 0, 43, 127, $red);
         imagefilledrectangle($image, 44, 0, 85, 127, $green);
         imagefilledrectangle($image, 86, 0, 127, 127, $blue);

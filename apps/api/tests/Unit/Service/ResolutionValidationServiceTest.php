@@ -18,26 +18,9 @@ class ResolutionValidationServiceTest extends TestCase
     }
 
     /**
-     * Creates a minimal valid JPEG image bytes (1x1 pixel, white).
+     * @param positive-int $width
+     * @param positive-int $height
      */
-    private function createMinimalJpegBytes(): string
-    {
-        $image = imagecreatetruecolor(1, 1);
-        if (false === $image) {
-            $this->markTestSkipped('GD library not available');
-        }
-
-        $white = imagecolorallocate($image, 255, 255, 255);
-        imagefill($image, 0, 0, (int) $white);
-
-        ob_start();
-        imagejpeg($image);
-        $data = ob_get_clean();
-        imagedestroy($image);
-
-        return false !== $data ? $data : '';
-    }
-
     private function createValidImageBytes(int $width, int $height): string
     {
         $image = imagecreatetruecolor($width, $height);
@@ -159,5 +142,17 @@ class ResolutionValidationServiceTest extends TestCase
     {
         $result = $this->service->validate($this->createValidImageBytes(2400, 600));
         self::assertEmpty($result->getWarnings());
+    }
+
+    public function testOversizedPixelHeaderIsRejectedBeforeDecode(): void
+    {
+        // A synthetic image header, deliberately without pixel data.
+        $ihdr = pack('NNCCCCC', 6000, 6000, 8, 2, 0, 0, 0);
+        $chunk = 'IHDR'.$ihdr;
+        $bytes = "\x89PNG\r\n\x1a\n".pack('N', strlen($ihdr)).$chunk.pack('N', crc32($chunk));
+        $result = $this->service->validate($bytes);
+        self::assertFalse($result->isValid);
+        self::assertTrue($result->sizeExceeded);
+        self::assertStringContainsString('pixel count', implode(' ', $result->getErrors()));
     }
 }

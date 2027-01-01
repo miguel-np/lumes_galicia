@@ -64,8 +64,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 match ($service) {
                     'google' => $this->processGoogleVisionResult($score, $result),
                     'aws' => $this->processAwsRekognitionResult($score, $result),
-                    'hive' => $this->processHiveModerationResult($score, $result),
-                    default => null,
+                    default => $this->processHiveModerationResult($score, $result),
                 };
             } catch (\Throwable $e) {
                 $this->logger?->warning('ImageScoringService: {service} scoring failed: {message}', [
@@ -73,12 +72,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
                     'message' => $e->getMessage(),
                 ]);
 
-                match ($service) {
-                    'google' => $this->circuitBreaker->recordFailure(),
-                    'aws' => $this->circuitBreaker->recordFailure(),
-                    'hive' => $this->circuitBreaker->recordFailure(),
-                    default => null,
-                };
+                $this->circuitBreaker->recordFailure();
             }
         }
 
@@ -185,6 +179,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
         };
     }
 
+    /** @param array<string, mixed> $data */
     private function processGoogleVisionResult(AggregatedScore $score, array $data): void
     {
         $responses = $data['responses'] ?? [];
@@ -228,6 +223,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
         }
     }
 
+    /** @param array<string, mixed> $data */
     private function processAwsRekognitionResult(AggregatedScore $score, array $data): void
     {
         $labels = [];
@@ -248,6 +244,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
             : 0.1;
     }
 
+    /** @param array<string, mixed> $data */
     private function processHiveModerationResult(AggregatedScore $score, array $data): void
     {
         $status = $data['status'] ?? [];
@@ -306,7 +303,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
         $height = imagesy($resource);
 
         // Sample pixels at reduced resolution for performance
-        $step = max(1, (int) min($width, $height) / 50);
+        $step = max(1, intdiv(min($width, $height), 50));
         $pixels = 0;
         $firePixels = 0;
         $smokePixels = 0;
@@ -320,7 +317,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
 
                 // Fire detection: high red, moderate green, low blue
                 // Orange/red/yellow flame colors
-                if ($r > 180 && $g > 60 && $g < 180 && $b < 100 && $r > $g && $g > $b) {
+                if ($r > 180 && $g > 60 && $g < 180 && $b < 100 && $g > $b) {
                     ++$firePixels;
                 }
 
@@ -337,8 +334,8 @@ final class ImageScoringService implements ImageScoringServiceInterface
 
         imagedestroy($resource);
 
-        $fireRatio = $pixels > 0 ? $firePixels / $pixels : 0;
-        $smokeRatio = $pixels > 0 ? $smokePixels / $pixels : 0;
+        $fireRatio = $firePixels / $pixels;
+        $smokeRatio = $smokePixels / $pixels;
 
         $labels = [];
 
@@ -356,9 +353,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
             $labels[] = ['name' => 'unrelated', 'confidence' => 0.80];
         }
 
-        $score = \count($labels) > 0
-            ? round(array_sum(array_column($labels, 'confidence')) / \count($labels), 4)
-            : 0.0;
+        $score = round(array_sum(array_column($labels, 'confidence')) / count($labels), 4);
 
         return [
             'score' => $score,

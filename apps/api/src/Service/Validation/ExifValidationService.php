@@ -10,7 +10,6 @@ final class ExifValidationService implements ExifValidationServiceInterface
 {
     private const float GPS_TOLERANCE_KM = 1.0;
     private const int MAX_IMAGE_AGE_HOURS = 168;
-    private const float DEGREES_TO_KM = 111.32;
 
     public function __construct(
         private readonly ?LoggerInterface $logger = null,

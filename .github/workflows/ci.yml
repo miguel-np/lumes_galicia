@@ -193,10 +193,13 @@ jobs:
           npx --no-install playwright install --with-deps chromium
       - name: Run real browser journeys against local API
         run: |
-          php -S 127.0.0.1:8000 -t apps/api/public apps/api/public/index.php > "$RUNNER_TEMP/lumes-api.log" 2>&1 &
+          php -S 127.0.0.1:8000 -t "$GITHUB_WORKSPACE/apps/api/public" "$GITHUB_WORKSPACE/apps/api/public/index.php" > "$RUNNER_TEMP/lumes-api.log" 2>&1 &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT
-          curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health
+          if ! curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health; then
+            tail -n 40 "$RUNNER_TEMP/lumes-api.log"
+            exit 1
+          fi
           npm run test:e2e --workspace apps/web
 
   quality-gate:

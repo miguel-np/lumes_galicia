@@ -9,7 +9,6 @@ use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
 use App\Repository\ModerationQueueRepository;
-use App\Service\Reputation\ReputationServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -27,7 +26,6 @@ class ModerationController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ModerationQueueRepository $moderationQueueRepository,
-        private readonly ReputationServiceInterface $reputationService,
         private readonly ValidatorInterface $validator,
         private readonly RateLimiterFactory $moderatorActionsLimiter,
         private readonly ?LoggerInterface $logger = null,
@@ -173,7 +171,7 @@ class ModerationController
             $report->setPublishedAt(new \DateTimeImmutable());
             $report->setModerationNotes($dto->notes);
         } else {
-            if (!$dto->hasNotes()) {
+            if (null === $dto->notes || !$dto->hasNotes()) {
                 return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
             }
 

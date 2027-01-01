@@ -24,6 +24,7 @@ trait AuthenticationHelperTrait
         return 'moderator+'.substr(hash('sha256', static::class.':'.$this->name()), 0, 16).'@test.lumesgalicia.local';
     }
 
+    /** @param list<string> $roles */
     protected function createModeratorUser(string $email = 'moderator@test.lumesgalicia.local', string $password = 'moderator123', array $roles = ['ROLE_MODERATOR']): User
     {
         $email = $this->fixtureEmail($email);
@@ -45,10 +46,11 @@ trait AuthenticationHelperTrait
         return $user;
     }
 
+    /** @param list<string> $roles */
     protected function authenticateAsModerator(KernelBrowser $client, string $email = 'moderator@test.lumesgalicia.local', string $password = 'moderator123', array $roles = ['ROLE_MODERATOR']): string
     {
         $email = $this->fixtureEmail($email);
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::entityManager();
         $existing = $em->getRepository(User::class)->findOneBy(['email' => $email]);
         if (null === $existing) {
             $this->createModeratorUser($email, $password, $roles);
@@ -73,6 +75,7 @@ trait AuthenticationHelperTrait
         return $data['token'];
     }
 
+    /** @return array{report: CitizenReport, queueItem: ModerationQueue} */
     protected function createReportWithQueueItem(): array
     {
         $container = static::getContainer();

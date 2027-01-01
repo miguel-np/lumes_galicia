@@ -9,6 +9,9 @@ use Symfony\Component\Uid\Uuid;
 
 class RegistrationEndpointTest extends IsolatedWebTestCase
 {
+    /**
+     * @return array{email: string, password: string}
+     */
     private function validRegistrationPayload(): array
     {
         return [
@@ -17,6 +20,9 @@ class RegistrationEndpointTest extends IsolatedWebTestCase
         ];
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     private function postRegistration(KernelBrowser $client, array $payload): void
     {
         $client->request('POST', '/api/auth/register', [], [], [

@@ -35,6 +35,9 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
                 $b = $rgb & 0xFF;
                 $gray = (int) (0.299 * $r + 0.587 * $g + 0.114 * $b);
                 $grayColor = imagecolorallocate($grayscale, $gray, $gray, $gray);
+                if (false === $grayColor) {
+                    return null;
+                }
                 imagesetpixel($grayscale, $x, $y, $grayColor);
             }
         }
@@ -60,7 +63,15 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
         imagedestroy($resized);
         imagedestroy($grayscale);
 
-        return bin2hex($hash);
+        // Pack 256 comparison bits into 64 hex digits, not 512 ASCII-hex characters.
+        return implode('', array_map(static function (string $nibble): string {
+            $value = 0;
+            foreach (str_split($nibble) as $bit) {
+                $value = ($value << 1) | ('1' === $bit ? 1 : 0);
+            }
+
+            return dechex($value);
+        }, str_split($hash, 4)));
     }
 
     /**
@@ -86,6 +97,11 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
      */
     public function hammingDistance(string $hash1, string $hash2): int
     {
+        $hexLength = intdiv(self::HASH_SIZE * self::HASH_SIZE, 4);
+        if (\strlen($hash1) !== $hexLength || \strlen($hash2) !== $hexLength) {
+            return \PHP_INT_MAX;
+        }
+
         $bin1 = @hex2bin($hash1);
         $bin2 = @hex2bin($hash2);
 

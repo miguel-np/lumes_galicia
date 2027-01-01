@@ -9,7 +9,6 @@ use App\Entity\CitizenReport;
 use App\Message\Command\ScoreReportCommand;
 use App\Service\Anonymization\AnonymizationServiceInterface;
 use App\Service\Geocoding\GeocodingServiceInterface;
-use App\Service\Reputation\ReputationServiceInterface;
 use App\Service\Storage\S3StorageServiceInterface;
 use App\Service\Validation\ExifValidationService;
 use App\Service\Validation\PerceptualHashService;
@@ -35,7 +34,6 @@ class CitizenReportController
         private readonly ExifValidationService $exifValidationService,
         private readonly PerceptualHashService $perceptualHashService,
         private readonly ResolutionValidationService $resolutionValidationService,
-        private readonly ReputationServiceInterface $reputationService,
         private readonly RateLimiterFactory $anonymousReportLimiter,
         private readonly RateLimiterFactory $authenticatedReportLimiter,
         private readonly S3StorageServiceInterface $storageService,
@@ -145,8 +143,10 @@ class CitizenReportController
                 $originalS3Key = $this->storageService->storeOriginal($imageBytes);
                 $report->setPhotoS3Key($originalS3Key);
 
-                $anonymizedS3Key = $this->storageService->storeAnonymized($anonymizedResult['anonymizedBytes']);
-                $report->setPublishedPhotoUrl($this->storageService->getPublicUrl($anonymizedS3Key));
+                if ($anonymizedResult['safe'] && !$anonymizedResult['explicitContent']) {
+                    $anonymizedS3Key = $this->storageService->storeAnonymized($anonymizedResult['anonymizedBytes']);
+                    $report->setPublishedPhotoUrl($this->storageService->getPublicUrl($anonymizedS3Key));
+                }
                 $report->setPhotoUrl($this->storageService->getTemporaryUrl($originalS3Key));
             } catch (\Throwable $e) {
                 $this->logger?->warning('Image processing from base64 failed: {message}', [

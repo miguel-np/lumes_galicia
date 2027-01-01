@@ -43,7 +43,6 @@ class FirmsServiceTest extends TestCase
 
         $result = $service->fetchActiveFires();
 
-        $this->assertIsArray($result);
         $this->assertEmpty($result);
     }
 
@@ -65,7 +64,6 @@ class FirmsServiceTest extends TestCase
 
         $result = $service->fetchActiveFires();
 
-        $this->assertIsArray($result);
         $this->assertEmpty($result);
     }
 
@@ -91,6 +89,7 @@ class FirmsServiceTest extends TestCase
         $this->assertSame('h', $result[0]['confidence']);
         $this->assertSame('NOAA-20', $result[0]['satellite']);
         $this->assertSame('D', $result[0]['daynight']);
+        $this->assertSame('1430', $result[0]['acq_time']);
     }
 
     public function testEmptyCsvReturnsEmptyArray(): void
@@ -103,7 +102,6 @@ class FirmsServiceTest extends TestCase
         /** @var list<array<string, mixed>> $result */
         $result = $method->invoke($service, '');
 
-        $this->assertIsArray($result);
         $this->assertEmpty($result);
     }
 
@@ -119,7 +117,6 @@ class FirmsServiceTest extends TestCase
         /** @var list<array<string, mixed>> $result */
         $result = $method->invoke($service, $csv);
 
-        $this->assertIsArray($result);
         $this->assertEmpty($result);
     }
 

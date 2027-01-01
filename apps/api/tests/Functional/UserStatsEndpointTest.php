@@ -71,4 +71,21 @@ class UserStatsEndpointTest extends IsolatedWebTestCase
 
         self::assertResponseHeaderSame('content-type', 'application/json');
     }
+
+    public function testModeratorCannotReadAnotherUsersStats(): void
+    {
+        $client = static::createClient();
+        $other = $this->createModeratorUser('other-stats@test.lumesgalicia.local');
+        $this->requestWithToken($client, 'GET', '/api/users/'.$other->getId()->toRfc4122().'/stats');
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testAdministratorCanReadStats(): void
+    {
+        $client = static::createClient();
+        $other = $this->createModeratorUser('other-stats@test.lumesgalicia.local');
+        $token = $this->authenticateAsModerator($client, 'admin-stats@test.lumesgalicia.local', 'moderator123', ['ROLE_ADMIN']);
+        $client->request('GET', '/api/users/'.$other->getId()->toRfc4122().'/stats', [], [], ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+        self::assertResponseStatusCodeSame(200);
+    }
 }

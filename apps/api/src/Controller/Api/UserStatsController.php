@@ -28,7 +28,13 @@ final readonly class UserStatsController
             return new JsonResponse(['error' => 'Autenticación requerida'], Response::HTTP_UNAUTHORIZED);
         }
 
+        if (!Uuid::isValid($id)) {
+            throw new NotFoundHttpException('Usuario no encontrado');
+        }
         $uuid = Uuid::fromString($id);
+        if (!$user->getId()->equals($uuid) && !$user->hasRole('ROLE_ADMIN')) {
+            throw new NotFoundHttpException('Usuario no encontrado');
+        }
         $targetUser = $this->entityManager->getRepository(User::class)->find($uuid);
 
         if (null === $targetUser) {

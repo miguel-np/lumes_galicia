@@ -1,8 +1,6 @@
 import os
 import sys
 import time
-import base64
-import io
 import logging
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -10,7 +8,9 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from PIL import Image, UnidentifiedImageError
+import numpy as np
+
+from .image import decode_image, InvalidImage, ImageTooLarge
 
 from .model import create_model, MlModel
 from .schemas import (
@@ -30,8 +30,6 @@ logging.basicConfig(
     stream=sys.stdout,
 )
 logger = logging.getLogger("ml_models")
-
-MAX_IMAGE_SIZE_BYTES: int = int(os.environ.get("MAX_IMAGE_SIZE_MB", "10")) * 1024 * 1024
 
 ml_model: Optional[MlModel] = None
 
@@ -86,33 +84,19 @@ async def log_requests(request: Request, call_next):
     return response
 
 
-def _decode_image(b64_string: str) -> Image.Image:
+def _decode_image(b64_string: str) -> np.ndarray:
     try:
-        raw = base64.b64decode(b64_string)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "DECODE_ERROR", "message": "Failed to decode base64 image data"}},
-        )
-
-    if len(raw) > MAX_IMAGE_SIZE_BYTES:
+        return decode_image(b64_string)
+    except ImageTooLarge as exc:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail={
-                "error": {
-                    "code": "IMAGE_TOO_LARGE",
-                    "message": f"Image exceeds maximum size of {MAX_IMAGE_SIZE_BYTES // (1024 * 1024)}MB",
-                }
-            },
-        )
-
-    try:
-        return Image.open(io.BytesIO(raw))
-    except UnidentifiedImageError:
+            detail={"error": {"code": "IMAGE_TOO_LARGE", "message": str(exc)}},
+        ) from exc
+    except InvalidImage as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "INVALID_IMAGE", "message": "Could not identify image format"}},
-        )
+            detail={"error": {"code": "INVALID_IMAGE", "message": str(exc)}},
+        ) from exc
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -151,7 +135,7 @@ async def predict(request: PredictRequest):
             detail={
                 "error": {
                     "code": "INFERENCE_ERROR",
-                    "message": f"Inference failed: {str(e)}",
+                    "message": "Inference failed",
                 }
             },
         )
@@ -187,7 +171,7 @@ async def classify_smoke(request: SmokeClassifyRequest):
             detail={
                 "error": {
                     "code": "INFERENCE_ERROR",
-                    "message": f"Inference failed: {str(e)}",
+                    "message": "Inference failed",
                 }
             },
         )
