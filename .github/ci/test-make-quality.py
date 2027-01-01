@@ -87,6 +87,16 @@ class MakeQualityTest(unittest.TestCase):
                     self.assertIn("doctrine:database:drop", calls)
                 self.log.unlink()
 
+    def test_default_stack_uses_the_modern_isolated_project(self):
+        self.stub("docker", 'printf "docker|%s\n" "$*" >> "$CALL_LOG"')
+        expected = "docker|compose --project-name lume-modern-local -f infra/docker/docker-compose.yml"
+        for target, command in (("up", "up -d --build --wait"), ("down", "down"), ("logs", "logs -f")):
+            with self.subTest(target=target):
+                result = self.run_target(target)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(f"{expected} {command}", self.log.read_text().strip())
+                self.log.unlink()
+
     def test_api_uses_composer_installed_phpunit_from_api_root(self):
         result = self.run_target("test-api")
         self.assertEqual(0, result.returncode, result.stderr)

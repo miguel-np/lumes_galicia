@@ -1,3 +1,7 @@
+# Local development only. Separate project and data volumes from the previous
+# PostgreSQL 16 / Redis 7 stack; never mount or upgrade those volumes in place.
+name: lume-modern-local
+
 x-api: &api
   build:
     context: ../..
@@ -15,7 +19,7 @@ x-api: &api
     APP_RUNTIME_OPTIONS: '{"disable_dotenv":true}'
     APP_SECRET: "${LUMES_DEV_APP_SECRET:?Set a local application secret}"
     JWT_PASSPHRASE: "${LUMES_DEV_JWT_PASSPHRASE:?Set a local JWT passphrase}"
-    DATABASE_URL: "postgresql://lume:${LUMES_DEV_DB_PASSWORD:?Set a private local database password}@postgres:5432/lume_galicia?serverVersion=16&charset=utf8"
+    DATABASE_URL: "postgresql://lume:${LUMES_DEV_DB_PASSWORD:?Set a private local database password}@postgres:5432/lume_galicia?serverVersion=17&charset=utf8"
     REDIS_URL: redis://redis:6379
     REDIS_CACHE_URL: redis://redis:6379/1
     REDIS_RATE_LIMITER_URL: redis://redis:6379/2
@@ -31,8 +35,8 @@ x-api: &api
 
 services:
   postgres:
-    image: postgis/postgis:16-3.4
-    container_name: lume-postgres
+    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+    container_name: lume-modern-postgres
     environment:
       POSTGRES_DB: lume_galicia
       POSTGRES_USER: lume
@@ -40,7 +44,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres17_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lume -d lume_galicia"]
       interval: 5s
@@ -52,12 +56,12 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
-    container_name: lume-redis
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    container_name: lume-modern-redis
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
-      - redis_data:/data
+      - redis8_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -157,12 +161,12 @@ volumes:
   web_workspace_node_modules:
   web_shared_types_node_modules:
   web_build:
-  postgres_data:
+  postgres17_data:
     driver: local
-  redis_data:
+  redis8_data:
     driver: local
 
 networks:
   lume-net:
     driver: bridge
-    name: lume-net
+    name: lume-modern-net

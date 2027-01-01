@@ -1,12 +1,12 @@
 COMPOSE_ENV = $(if $(wildcard .env.local),--env-file .env.local)
-COMPOSE = docker compose $(COMPOSE_ENV) -f infra/docker/docker-compose.yml
+COMPOSE = docker compose $(COMPOSE_ENV) --project-name lume-modern-local -f infra/docker/docker-compose.yml
 
 .PHONY: up down install db-setup db-reset test test-api test-web test-coverage lint cs-fix phpstan build clean shell-api shell-db shell-web
 
 # ── Docker Environment ──────────────────────────────────────────────
 
 up:
-	$(COMPOSE) up -d --build
+	$(COMPOSE) up -d --build --wait
 
 down:
 	$(COMPOSE) down
