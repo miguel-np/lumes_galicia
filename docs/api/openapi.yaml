@@ -3,10 +3,9 @@ info:
   title: "Lume Galicia API"
   version: "1.0.0"
   description: >
-    API REST de Lume Galicia, una plataforma de código abierto para la
-    monitorización de incendios forestales y la notificación ciudadana en
-    Galicia. Permite enviar avistamientos con fotos geolocalizadas, consultar
-    el estado de las notificaciones y gestionar la cola de moderación.
+    API REST de Lume Galicia para información oficial verificable de incendios
+    forestales en Galicia, estadísticas históricas y avisos ciudadanos complementarios.
+    Los avisos moderados y las observaciones satelitales no equivalen a incendios confirmados oficialmente.
 servers:
   - url: "http://localhost:8080/api"
     description: "Entorno de desarrollo local"
@@ -41,6 +40,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
+
+  /official/history/ige:
+    get:
+      summary: "Estadística histórica anual oficial previamente importada"
+      description: >
+        Solo lee documentos validados y persistidos localmente. No llama al proveedor al consultar.
+        Selecciona la tabla IGE 238 para 2001–2006 y 3726 desde 2007; la fecha retrieved_at indica la
+        última recuperación válida, no la fecha de publicación ni la revisión definitiva del IGE.
+        Si dos revisiones distintas tienen la misma fecha de recuperación, no elige una arbitrariamente.
+      operationId: igeHistoricalYear
+      tags: [Estadística histórica]
+      security: []
+      parameters:
+        - name: year
+          in: query
+          required: true
+          description: "Año de cuatro dígitos, desde 2001 y anterior al actual."
+          schema: { type: string, pattern: '^[0-9]{4}$' }
+      responses:
+        "200":
+          description: "Datos históricos validados, no incidentes actuales."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IgeHistoricalYear" }
+        "400": { description: "Selección anual no válida." }
+        "409":
+          description: "Revisiones simultáneas sin resolución inequívoca; data y row_count son nulos."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IgeHistoricalYear" }
+        "429": { description: "Límite de solicitudes excedido." }
+        "503":
+          description: "Año no importado o documento no disponible; nunca equivale a cero incendios."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IgeHistoricalYear" }
 
   /auth/register:
     post:
@@ -679,6 +714,40 @@ components:
         cabecera `Authorization: Bearer <token>`.
 
   schemas:
+    IgeHistoricalYear:
+      type: object
+      required: [status, provider, metric, table, year, source_url, retrieved_at, sha256, row_count, attribution, data]
+      properties:
+        status: { type: string, enum: [available, not_imported, revision_conflict, unavailable] }
+        provider: { type: string, enum: [IGE] }
+        metric: { type: string, enum: [historical_annual_statistics] }
+        table: { type: integer, enum: [238, 3726] }
+        year: { type: integer, minimum: 2001 }
+        source_url: { type: string, format: uri }
+        retrieved_at: { type: string, format: date-time, nullable: true }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$', nullable: true }
+        row_count:
+          type: integer
+          nullable: true
+          description: "Número de filas de la selección, no número de incendios."
+        attribution: { type: string }
+        data:
+          type: object
+          nullable: true
+          required: [variables, datos]
+          properties:
+            variables:
+              type: array
+              items: { type: string }
+            datos:
+              type: array
+              items:
+                type: array
+                items:
+                  oneOf:
+                    - { type: string }
+                    - { type: integer }
+
     ErrorResponse:
       type: object
       required:

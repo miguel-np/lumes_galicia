@@ -88,6 +88,76 @@ final class IgeHistoricalSnapshotTest extends IsolatedWebTestCase
         }
     }
 
+    public function testHistoryUsesLatestSuccessfulRetrievalEvenWhenProviderReturnsEarlierContent(): void
+    {
+        $client = static::createClient();
+        $store = self::store();
+        $at = new \DateTimeImmutable('2027-01-01T10:00:00Z');
+        $original = self::raw('7');
+        $store->record(238, 2006, $at, $original);
+        $store->record(238, 2006, $at->modify('+1 minute'), self::raw('8'));
+        self::assertFalse($store->record(238, 2006, $at->modify('+2 minutes'), $original));
+        $client->request('GET', '/api/official/history/ige?year=2006');
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Cache-Control', 'no-store, private');
+        $result = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('available', $result['status']);
+        self::assertSame(hash('sha256', $original), $result['sha256']);
+        self::assertSame('2027-01-01T10:02:00+00:00', $result['retrieved_at']);
+        self::assertSame(1125, $result['row_count']);
+        self::assertSame('7', $result['data']['datos'][0][5]);
+        self::assertSame('', $result['data']['datos'][1][5]);
+        self::assertSame('-', $result['data']['datos'][1][6]);
+        self::assertArrayNotHasKey('raw', $result);
+        self::assertSame(3, (int) static::entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ige_historical_retrievals'));
+    }
+
+    public function testHistoryRefusesConflictingSimultaneousSourceRevisionsUntilLaterRetrieval(): void
+    {
+        $client = static::createClient();
+        $store = self::store();
+        $at = new \DateTimeImmutable('2027-01-01T10:00:00Z');
+        $store->record(238, 2006, $at, self::raw('7'));
+        $store->record(238, 2006, $at, self::raw('8'));
+        $client->request('GET', '/api/official/history/ige?year=2006');
+        self::assertResponseStatusCodeSame(409);
+        $result = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('revision_conflict', $result['status']);
+        self::assertNull($result['data']);
+        self::assertNull($result['row_count']);
+        $store->record(238, 2006, $at->modify('+1 minute'), self::raw('8'));
+        $client->request('GET', '/api/official/history/ige?year=2006');
+        self::assertResponseIsSuccessful();
+        $result = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('8', $result['data']['datos'][0][5]);
+    }
+
+    public function testHistoryNeverConvertsMissingYearIntoZeroAndRejectsMalformedQuery(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/api/official/history/ige?year=2025');
+        self::assertResponseStatusCodeSame(503);
+        $result = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('not_imported', $result['status']);
+        self::assertNull($result['row_count']);
+        self::assertNull($result['data']);
+        foreach (['year[]=2025', 'year=2000', 'year=2025x', ''] as $query) {
+            $client->request('GET', '/api/official/history/ige?'.$query);
+            self::assertResponseStatusCodeSame(400);
+        }
+    }
+
+    public function testHistoryUsesOriginalBytesInsteadOfAlterableDerivedJson(): void
+    {
+        $client = static::createClient();
+        self::store()->record(238, 2006, new \DateTimeImmutable('2027-01-01T10:00:00Z'), self::raw('7'));
+        static::entityManager()->getConnection()->executeStatement("UPDATE ige_historical_snapshots SET payload = jsonb_set(payload, '{datos,0,5}', CAST(? AS jsonb))", ['"999"']);
+        $client->request('GET', '/api/official/history/ige?year=2006');
+        self::assertResponseIsSuccessful();
+        $result = json_decode((string) $client->getResponse()->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('7', $result['data']['datos'][0][5]);
+    }
+
     private static function store(): IgeHistoricalSnapshotStore
     {
         $store = static::getContainer()->get(IgeHistoricalSnapshotStore::class);

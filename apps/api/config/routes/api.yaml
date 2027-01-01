@@ -95,3 +95,8 @@ api_municipalities_risks:
     path: /municipalities/risks
     controller: App\Controller\Api\MunicipalityRiskController::list
     methods: GET
+
+api_official_ige_history:
+    path: /official/history/ige
+    controller: App\Controller\Api\IgeHistoricalYearController::year
+    methods: GET
