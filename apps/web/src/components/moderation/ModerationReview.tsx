@@ -101,7 +101,7 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
       </div>
       <div className="space-y-2">
         <h3 className="font-medium text-gray-100">Datos orixinais do aviso (privados)</h3>
-        <p className="break-words text-base leading-relaxed text-gray-200">{detail.report.description || "Non se achegou unha descrición."}</p>
+        <p className="wrap-break-word text-base leading-relaxed text-gray-200">{detail.report.description || "Non se achegou unha descrición."}</p>
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <div><dt className="text-gray-400">Coordenadas declaradas</dt><dd className="tabular-nums text-gray-100">{detail.report.latitude.toFixed(5)}, {detail.report.longitude.toFixed(5)}</dd></div>
           <div><dt className="text-gray-400">Data do aviso</dt><dd className="text-gray-100">{new Date(detail.created_at).toLocaleString("gl-ES", { dateStyle: "medium", timeStyle: "short" })}</dd></div>
@@ -142,7 +142,7 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
         {!detail.report.has_photo ? <p className="text-sm text-gray-400">Este aviso non ten unha fotografía privada dispoñible.</p> : photoUrl ? (
           <div className="space-y-2">
             {/* A revocable local blob URL is created only by the authenticated image endpoint. */}
-            <img src={photoUrl} alt="Fotografía privada achegada co aviso" className="max-h-[28rem] w-full rounded-lg bg-gray-900 object-contain" />
+            <img src={photoUrl} alt="Fotografía privada achegada co aviso" className="max-h-112 w-full rounded-lg bg-gray-900 object-contain" />
             <Button variant="ghost" onClick={() => { abortPhoto(); setPhotoUrl(null); }}>Ocultar fotografía</Button>
           </div>
         ) : <Button variant="secondary" onClick={loadPhoto} isLoading={photoLoading}>Ver fotografía privada</Button>}

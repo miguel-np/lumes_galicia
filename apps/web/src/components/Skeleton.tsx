@@ -3,11 +3,11 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner';
 export function SkeletonCard() {
   return (
     <div className="flex animate-pulse gap-4 rounded-xl border border-gray-800 bg-gray-900/80 p-4">
-      <div className="h-24 w-32 flex-shrink-0 rounded-lg bg-gray-800" />
+      <div className="h-24 w-32 shrink-0 rounded-lg bg-gray-800" />
       <div className="flex flex-1 flex-col gap-2">
-        <div className="h-4 w-3/4 rounded bg-gray-800" />
-        <div className="h-3 w-1/2 rounded bg-gray-800" />
-        <div className="h-3 w-full rounded bg-gray-800" />
+        <div className="h-4 w-3/4 rounded-sm bg-gray-800" />
+        <div className="h-3 w-1/2 rounded-sm bg-gray-800" />
+        <div className="h-3 w-full rounded-sm bg-gray-800" />
       </div>
     </div>
   );

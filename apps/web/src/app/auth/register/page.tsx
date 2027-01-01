@@ -119,7 +119,7 @@ export default function RegisterPage() {
                 type="email"
                 autoComplete="email"
                 autoFocus
-                className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500"
+                className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-hidden focus:ring-1 focus:ring-forest-500"
                 placeholder="correo@exemplo.gal"
                 {...register("email")}
               />
@@ -141,7 +141,7 @@ export default function RegisterPage() {
                 id="password"
                 type="password"
                 autoComplete="new-password"
-                className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500"
+                className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-hidden focus:ring-1 focus:ring-forest-500"
                 placeholder="Mínimo 8 caracteres"
                 {...register("password")}
               />
@@ -163,7 +163,7 @@ export default function RegisterPage() {
                 id="confirmPassword"
                 type="password"
                 autoComplete="new-password"
-                className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500"
+                className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-forest-500 focus:outline-hidden focus:ring-1 focus:ring-forest-500"
                 {...register("confirmPassword")}
               />
               {errors.confirmPassword && (
@@ -178,7 +178,7 @@ export default function RegisterPage() {
                 <div className="flex items-start gap-2">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
-                    className="mt-0.5 h-4 w-4 flex-shrink-0"
+                    className="mt-0.5 h-4 w-4 shrink-0"
                     viewBox="0 0 20 20"
                     fill="currentColor"
                   >

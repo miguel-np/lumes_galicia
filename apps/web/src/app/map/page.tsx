@@ -169,7 +169,7 @@ function MapContent() {
 
   return (
     <div className="map-page-shell flex min-h-dvh flex-col bg-gray-950">
-      <nav className="relative z-50 flex-shrink-0 border-b border-gray-800 bg-gray-950/90 px-4 py-2.5 backdrop-blur-md">
+      <nav className="relative z-50 shrink-0 border-b border-gray-800 bg-gray-950/90 px-4 py-2.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 sm:gap-4">
             <Link
@@ -247,7 +247,7 @@ function MapContent() {
 
       <main className="flex min-h-0 flex-1">
         {sidebarOpen && (
-          <aside className="w-full sm:w-80 flex-shrink-0 overflow-y-auto border-r border-gray-800 bg-gray-950">
+          <aside className="w-full sm:w-80 shrink-0 overflow-y-auto border-r border-gray-800 bg-gray-950">
             <div className="space-y-4 p-4">
               <div>
                 <h2 className="mb-3 text-sm font-semibold text-gray-200">
@@ -346,7 +346,7 @@ function MapContent() {
                           <div className="text-xs text-gray-400">
                             {[report.municipality, report.province].filter(Boolean).join(", ") || "Municipio non dispoñible"}
                           </div>
-                          <p className="mt-1 line-clamp-2 break-words text-xs text-gray-400">
+                          <p className="mt-1 line-clamp-2 wrap-break-word text-xs text-gray-400">
                             {report.description || "Sen descrición pública revisada."}
                           </p>
                         </button>
@@ -451,7 +451,7 @@ function MapContent() {
             </div>
             <div>
               <span className="text-sm text-gray-400">Descrición pública revisada:</span>
-              <p className="mt-1 break-words text-sm text-gray-300">
+              <p className="mt-1 wrap-break-word text-sm text-gray-300">
                 {selectedReport.description || "Sen descrición pública revisada."}
               </p>
             </div>
