@@ -28,6 +28,11 @@ PG_TEST = (
     ".github/ci/test-secret-scan.py", 16, "16bbe47c76f9897a309abd4045e5ff25239dc003",
 )
 
+# TruffleHog 3.101.0 scans multiple decoded representations and deduplicates
+# identical findings. The selected decoder can vary even for the same
+# literal source and exact normalized raw match. Reject unknown decoders.
+KNOWN_DECODERS = ("PLAIN", "BASE64", "UTF16", "ESCAPED_UNICODE", "HTML")
+
 
 
 def historical_line(entry: tuple[str, str, str, int, str]) -> str:
@@ -88,7 +93,7 @@ def evaluate(lines: list[str], status: int, approved: dict[tuple, str], diagnost
             if (
                 matched is None
                 or result.get("Verified") is not False
-                or result.get("DecoderName") != "PLAIN"
+                or result.get("DecoderName") not in KNOWN_DECODERS
                 or not isinstance(raw, str)
                 or not hmac.compare_digest(raw, matched)
             ):
@@ -100,7 +105,7 @@ def evaluate(lines: list[str], status: int, approved: dict[tuple, str], diagnost
                     safe_detector = detector if detector in ("PhraseAccessToken", "Postgres") else "other"
                     path_fingerprint = hashlib.sha256(str(file).encode()).hexdigest()[:16]
                     decoder = result.get("DecoderName")
-                    safe_decoder = decoder if decoder in ("PLAIN", "BASE64", "UTF8", "UTF16", "UNKNOWN", "Plain", "Base64", "UTF-8", "UTF-16") else "other"
+                    safe_decoder = decoder if decoder in KNOWN_DECODERS else "other"
                     print(
                         f"Unmatched record: detector={safe_detector} commit={safe_commit} "
                         f"path_fingerprint={path_fingerprint} line={line_number if type(line_number) is int else 'unknown'} "

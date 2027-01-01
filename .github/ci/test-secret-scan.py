@@ -37,7 +37,7 @@ class SecretScanTest(unittest.TestCase):
         self.assertFalse(self.evaluate(self.records, 125))
 
     def test_reject_different_value_detector_commit_file_line_and_verified(self):
-        for field, value in [("Raw", "new"), ("RawV2", "new"), ("DetectorName", "Other"), ("DecoderName", "BASE64"), ("Verified", True)]:
+        for field, value in [("Raw", "new"), ("RawV2", "new"), ("DetectorName", "Other"), ("DecoderName", "UNKNOWN"), ("Verified", True)]:
             with self.subTest(field=field):
                 record = self.records[0] | {field: value}
                 self.assertFalse(self.evaluate(self.records + [record]))
@@ -48,6 +48,14 @@ class SecretScanTest(unittest.TestCase):
                 self.assertFalse(self.evaluate(self.records + [record]))
         self.assertFalse(check.evaluate(["invalid JSON"], 183, self.approved)[0])
         self.assertFalse(check.evaluate(["{}"], 183, self.approved)[0])
+
+    def test_scanner_decoder_dedup_never_changes_exact_identity(self):
+        for decoder in check.KNOWN_DECODERS:
+            with self.subTest(decoder=decoder):
+                record = self.records[-1] | {"DecoderName": decoder}
+                self.assertTrue(self.evaluate([record]))
+                self.assertFalse(self.evaluate([record | {"Raw": "different"}]))
+        self.assertFalse(self.evaluate([self.records[-1] | {"DecoderName": "UNRECOGNIZED"}]))
 
     def test_current_reintroduction_or_git_failure_is_blocked(self):
         with patch.object(check.subprocess, "run") as run:

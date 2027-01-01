@@ -8,7 +8,7 @@ not a migration, rotation or history rewrite.
 
 The full-history TruffleHog scan remains offline and fails on scan errors,
 invalid reports and every new or unmatched result. Only the exact
-unverified plain-text matches below are documented, using immutable commit,
+unverified literal-source matches below are documented, using immutable commit,
 blob, path, line, detector and raw value from the historical Git object:
 - PhraseAccessToken, 601acb6264f24b7f9b20ecbadc940a67a0e274ce,
   apps/api/phpunit.xml.dist:62.
@@ -21,6 +21,13 @@ blob, path, line, detector and raw value from the historical Git object:
   documenting this exact historical test result only. The test now
   generates its input at runtime; the current tree is checked for its
   exact retired normalized DSN, not the unrelated generic password word.
+
+The pinned scanner can return a different supported decoder for the same
+literal and exact normalized raw result because decoded findings are
+deduplicated. A recognized decoder is accepted only with the same exact
+immutable location and raw value (including the secondary raw value when
+provided); unknown decoders or any difference still fail. This does not
+exempt any additional finding or future occurrence.
 
 No values are logged, included in the triage source or sent to external
 validators. The current tracked tree is checked independently for
