@@ -1,6 +1,181 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(none);
+@source "../";
+
+@theme {
+  --color-forest-50: #f0f7f0;
+  --color-forest-100: #dbefdb;
+  --color-forest-200: #b9dfb9;
+  --color-forest-300: #8ac88a;
+  --color-forest-400: #5caa5c;
+  --color-forest-500: #3d8e3d;
+  --color-forest-600: #2d702d;
+  --color-forest-700: #265a26;
+  --color-forest-800: #214821;
+  --color-forest-900: #1c3b1c;
+  --color-forest-950: #0d210d;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #ffe1e1;
+  --color-danger-200: #ffc8c8;
+  --color-danger-300: #ffa3a3;
+  --color-danger-400: #fd6f6f;
+  --color-danger-500: #f53f3f;
+  --color-danger-600: #e32424;
+  --color-danger-700: #bf1a1a;
+  --color-danger-800: #9e1a1a;
+  --color-danger-900: #831c1c;
+  --color-danger-950: #470808;
+
+  --color-heat-50: #fff7ed;
+  --color-heat-100: #ffedd5;
+  --color-heat-200: #ffd6a8;
+  --color-heat-300: #ffba70;
+  --color-heat-400: #ff9336;
+  --color-heat-500: #ff6f0f;
+  --color-heat-600: #f05305;
+  --color-heat-700: #c73c06;
+  --color-heat-800: #9e310d;
+  --color-heat-900: #7f2a0e;
+  --color-heat-950: #451204;
+
+  /* Preserve existing v3 visual tokens rather than silently remap status colors. */
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-700: #b45309;
+  --color-green-300: #86efac;
+  --color-green-400: #4ade80;
+  --color-green-500: #22c55e;
+  --color-orange-400: #fb923c;
+  --color-orange-500: #f97316;
+  --color-red-200: #fecaca;
+  --color-red-300: #fca5a5;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-800: #991b1b;
+  --color-red-950: #450a0a;
+  --color-yellow-300: #fde047;
+  --color-yellow-400: #facc15;
+  --color-yellow-500: #eab308;
+
+  --color-gray-850: #1a1f2e;
+  --color-gray-900: #131824;
+  --color-gray-950: #0b0f19;
+
+  --font-sans:
+    Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial,
+    sans-serif;
+  --font-mono: JetBrains Mono, Fira Code, monospace;
+
+  --shadow-glow: 0 0 15px rgba(245, 63, 63, 0.4);
+  --shadow-glow-sm: 0 0 8px rgba(245, 63, 63, 0.3);
+
+  --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-fade-in: fadeIn 0.3s ease-out;
+  --animate-slide-up: slideUp 0.3s ease-out;
+
+  @keyframes fadeIn {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes slideUp {
+    0% {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Leaflet creates these classes at runtime; they must never depend on scanning. */
+@layer components {
+  .leaflet-container {
+    @apply bg-gray-900;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+  .marker-cluster-custom {
+    background-color: rgba(45, 112, 45, 0.6);
+    border: 2px solid rgba(45, 112, 45, 0.8);
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 13px;
+  }
+}
+
+@utility severity-dot {
+  @apply inline-block h-3 w-3 rounded-full;
+}
+
+@utility glass-panel {
+  @apply rounded-xl border border-gray-700/50 bg-gray-900/80 backdrop-blur-md;
+}
+
+@utility glass-panel-solid {
+  @apply rounded-xl border border-gray-700/50 bg-gray-900/95 backdrop-blur-md;
+}
+
+@utility focus-ring {
+  @apply focus:outline-hidden focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 focus:ring-offset-gray-950;
+}
+
+@utility animate-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+@utility text-shadow {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+@utility text-shadow-lg {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
 
 @layer base {
   body {
@@ -29,66 +204,6 @@
   *::-webkit-scrollbar-thumb {
     background-color: #374151;
     border-radius: 3px;
-  }
-}
-
-@layer components {
-  .leaflet-container {
-    @apply bg-gray-900;
-    width: 100%;
-    height: 100%;
-    z-index: 0;
-  }
-
-  .severity-dot {
-    @apply inline-block h-3 w-3 rounded-full;
-  }
-
-  .glass-panel {
-    @apply rounded-xl border border-gray-700/50 bg-gray-900/80 backdrop-blur-md;
-  }
-
-  .glass-panel-solid {
-    @apply rounded-xl border border-gray-700/50 bg-gray-900/95 backdrop-blur-md;
-  }
-
-  .focus-ring {
-    @apply focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 focus:ring-offset-gray-950;
-  }
-
-  .animate-in {
-    animation: fadeIn 0.3s ease-out;
-  }
-
-  .marker-cluster-custom {
-    background-color: rgba(45, 112, 45, 0.6);
-    border: 2px solid rgba(45, 112, 45, 0.8);
-    border-radius: 50%;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    font-size: 13px;
-  }
-}
-
-@layer utilities {
-  .text-shadow {
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  }
-
-  .text-shadow-lg {
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-  }
-
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
   }
 }
 

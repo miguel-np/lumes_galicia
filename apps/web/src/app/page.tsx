@@ -191,7 +191,7 @@ export default function HomePage() {
           </Link>
           <PublishedReportStats />
         </aside>
-        <div className="min-h-[28rem] lg:col-start-1 lg:row-start-1 lg:min-h-0">
+        <div className="min-h-112 lg:col-start-1 lg:row-start-1 lg:min-h-0">
           <FireMap />
         </div>
       </main>

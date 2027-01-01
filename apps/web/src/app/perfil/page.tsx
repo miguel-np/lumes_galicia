@@ -84,7 +84,7 @@ export default function ProfilePage() {
         </Link>
       </div>
 
-      <div className="rounded-xl border border-gray-800 bg-gray-900/80 p-6 backdrop-blur-sm">
+      <div className="rounded-xl border border-gray-800 bg-gray-900/80 p-6 backdrop-blur-xs">
         <h1 className="text-2xl font-semibold text-gray-100">Perfil</h1>
 
         <div className="mt-6 space-y-4">

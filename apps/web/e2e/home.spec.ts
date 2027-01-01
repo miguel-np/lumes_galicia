@@ -55,6 +55,13 @@ test.describe("Public safety", () => {
       await expect(safety.getByRole("link", { name: "112" })).toHaveAttribute("href", "tel:112");
       await expect(safety.getByRole("link", { name: "085" })).toBeInViewport();
       await expect(safety.getByRole("link", { name: "112" })).toBeInViewport();
+      await expect(safety).toHaveCSS("background-color", "rgb(19, 24, 36)");
+      await expect(safety.getByRole("link", { name: "085" })).toHaveCSS("color", "rgb(253, 230, 138)");
+      const map = page.locator(".leaflet-container");
+      await expect(map).toBeVisible();
+      const bounds = await map.boundingBox();
+      expect(bounds?.width).toBeGreaterThanOrEqual(200);
+      expect(bounds?.height).toBeGreaterThanOrEqual(200);
       await expect(safety.getByText("O mapa non indica que unha zona sexa segura.", { exact: false })).toBeVisible();
       await expect(safety.getByRole("link", { name: "IRDI oficial" })).toHaveAttribute("href", "https://mediorural.xunta.gal/gl/temas/defensa-monte/irdi");
       await expect(page.getByRole("button", { name: "Amosar risco municipal" })).toHaveCount(0);
