@@ -32,6 +32,24 @@ framework:
                 middleware:
                     - 'App\Message\Middleware\AuditMiddleware'
 
+# Local workers consume several Doctrine queues over the same DBAL connection.
+# PostgreSQL notifications are per connection: an earlier receiver can consume
+# the notification intended for a later queue, delaying it until the next
+# delayed-message check. Poll the shared queues in development instead.
+when@dev:
+    framework:
+        messenger:
+            transports:
+                scoring_high_priority:
+                    options:
+                        use_notify: false
+                scoring_standard:
+                    options:
+                        use_notify: false
+                post_publication_watcher:
+                    options:
+                        use_notify: false
+
 when@test:
     framework:
         messenger:

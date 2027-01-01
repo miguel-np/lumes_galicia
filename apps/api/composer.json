@@ -22,7 +22,7 @@
         "lexik/jwt-authentication-bundle": "^3.2",
         "monolog/monolog": "^3.0",
         "nelmio/cors-bundle": "^2.4",
-        "sentry/sentry-symfony": "^5.0",
+        "sentry/sentry-symfony": "^6.0",
         "symfony/console": "^7.4",
         "symfony/doctrine-messenger": "^7.4",
         "symfony/dotenv": "^7.4",

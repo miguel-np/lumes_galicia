@@ -9,15 +9,19 @@ monolog:
             channels: ['!deprecation']
         grouped:
             type: whatfailuregroup
-            members: [streamed, sentry]
+            members: [streamed, sentry_message, sentry_exception]
         streamed:
             type: stream
             path: '%kernel.logs_dir%/%kernel.environment%.json.log'
             level: debug
             formatter: App\Monolog\JsonFormatter
-        sentry:
+        sentry_message:
             type: service
-            id: Sentry\Monolog\Handler
+            id: Sentry\Monolog\LogToSentryIssueHandler
+            channels: ['!event']
+        sentry_exception:
+            type: service
+            id: Sentry\Monolog\ExceptionToSentryIssueHandler
             channels: ['!event']
         console:
             type: console
