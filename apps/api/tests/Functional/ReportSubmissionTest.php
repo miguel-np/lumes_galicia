@@ -413,9 +413,11 @@ class ReportSubmissionTest extends IsolatedWebTestCase
             ], json_encode($this->validReportPayload(), JSON_THROW_ON_ERROR));
         }
 
+        $startedAt = time();
         $client->request('POST', '/api/reports', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode($this->validReportPayload(), JSON_THROW_ON_ERROR));
+        $finishedAt = time();
 
         self::assertResponseStatusCodeSame(429);
 
@@ -425,6 +427,13 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         $this->assertArrayHasKey('error', $data);
         $this->assertSame('Too many reports', $data['error']);
         $this->assertArrayHasKey('retry_after', $data);
+        self::assertIsInt($data['retry_after']);
+        $retryAfter = $client->getResponse()->headers->get('Retry-After');
+        self::assertNotNull($retryAfter);
+        self::assertMatchesRegularExpression('/^[0-9]+$/', $retryAfter);
+        self::assertGreaterThanOrEqual(max(1, $data['retry_after'] - $finishedAt), (int) $retryAfter);
+        self::assertLessThanOrEqual(max(1, $data['retry_after'] - $startedAt), (int) $retryAfter);
+        self::assertSame((string) $data['retry_after'], $client->getResponse()->headers->get('X-RateLimit-RetryAfter'));
     }
 
     public function testItAcceptsLatin1EncodedPayload(): void
