@@ -71,6 +71,11 @@ api_moderator_queue_item:
     controller: App\Controller\Api\ModerationController::queueItem
     methods: GET
 
+api_incidents_statistics:
+    path: /reports/statistics
+    controller: App\Controller\Api\PublicIncidentController::statistics
+    methods: GET
+
 api_incidents_list:
     path: /reports
     controller: App\Controller\Api\PublicIncidentController::list

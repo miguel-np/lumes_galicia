@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\CitizenReport;
+use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -15,6 +16,30 @@ class CitizenReportRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, CitizenReport::class);
+    }
+
+    /** @return array{low:int, medium:int, high:int, critical:int} */
+    public function countPublishedBySeverity(\DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $counts = ['low' => 0, 'medium' => 0, 'high' => 0, 'critical' => 0];
+        $rows = $this->createQueryBuilder('r')
+            ->select('r.severityLevel AS severity, COUNT(r.id) AS count')
+            ->where('r.validationStatus = :validated')
+            ->andWhere('r.publishedAt >= :from AND r.publishedAt <= :to')
+            ->setParameter('validated', ValidationStatus::VALIDATED)
+            ->setParameter('from', $from)
+            ->setParameter('to', $to)
+            ->groupBy('r.severityLevel')
+            ->getQuery()
+            ->getArrayResult();
+        foreach ($rows as $row) {
+            $severity = $row['severity'] instanceof SeverityLevel ? $row['severity']->value : $row['severity'];
+            if (isset($counts[$severity])) {
+                $counts[$severity] = (int) $row['count'];
+            }
+        }
+
+        return $counts;
     }
 
     /**

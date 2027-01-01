@@ -27,57 +27,30 @@ class MunicipalityRiskEndpointTest extends IsolatedWebTestCase
         $em->flush();
     }
 
-    public function testItReturnsMunicipalityRiskList(): void
+    public function testUnverifiedStoredEstimatesAreNeverPublished(): void
     {
         $client = static::createClient();
         $this->seedMunicipality();
 
         $client->request('GET', '/api/municipalities/risks');
 
-        self::assertResponseStatusCodeSame(200);
+        self::assertResponseStatusCodeSame(503);
+        self::assertResponseHeaderSame('Cache-Control', 'no-store, private');
 
         $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-
-        self::assertIsArray($data);
-        self::assertNotEmpty($data);
+        self::assertSame('unavailable', $data['status']);
+        self::assertSame([], $data['items']);
+        self::assertSame('https://mediorural.xunta.gal/gl/temas/defensa-monte/irdi', $data['official_source']);
     }
 
-    public function testItReturnsCorrectStructure(): void
+    public function testMissingRiskDataIsUnavailableNotLowRisk(): void
     {
         $client = static::createClient();
-        $this->seedMunicipality();
-
         $client->request('GET', '/api/municipalities/risks');
 
-        self::assertResponseStatusCodeSame(200);
-
+        self::assertResponseStatusCodeSame(503);
         $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-
-        self::assertNotEmpty($data);
-        $item = $data[0];
-
-        self::assertArrayHasKey('municipalityId', $item);
-        self::assertArrayHasKey('name', $item);
-        self::assertArrayHasKey('province', $item);
-        self::assertArrayHasKey('riskLevel', $item);
-        self::assertArrayHasKey('coordinates', $item);
-    }
-
-    public function testItIncludesProvinceField(): void
-    {
-        $client = static::createClient();
-        $this->seedMunicipality();
-
-        $client->request('GET', '/api/municipalities/risks');
-
-        self::assertResponseStatusCodeSame(200);
-
-        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-
-        self::assertNotEmpty($data);
-        $item = $data[0];
-
-        self::assertIsString($item['province']);
-        self::assertNotEmpty($item['province']);
+        self::assertSame('unavailable', $data['status']);
+        self::assertSame([], $data['items']);
     }
 }

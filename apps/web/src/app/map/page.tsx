@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, Suspense } from "react";
+import { useState, useCallback, useRef, useSyncExternalStore, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -14,6 +14,7 @@ import { useFireReports } from "@/hooks/useFireReports";
 import { api, ApiError } from "@/lib/api";
 import { parseReportLocation } from "@/lib/report-location";
 import type { FireReport } from "@/lib/adapters";
+import SafetyNotice from "@/components/safety/SafetyNotice";
 
 const FireMap = dynamic(() => import("@/components/map/FireMap"), {
   ssr: false,
@@ -28,6 +29,20 @@ const ReportLocationPicker = dynamic(() => import("@/components/map/ReportLocati
   ssr: false,
   loading: () => <p role="status" className="text-sm text-gray-400">Cargando selector de mapa…</p>,
 });
+
+const desktopSidebarQuery = "(min-width: 640px)";
+
+function subscribeToDesktopViewport(onChange: () => void) {
+  const media = window.matchMedia(desktopSidebarQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function isDesktopViewport() {
+  return window.matchMedia(desktopSidebarQuery).matches;
+}
+
+const getServerViewport = () => false;
 
 type SeverityFilter = "" | "bajo" | "moderado" | "alto" | "extremo" | "critico";
 
@@ -60,7 +75,9 @@ function MapContent() {
     setPreviousShowReport(showReport);
     if (showReport) setReportModalOpen(true);
   }
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const desktopViewport = useSyncExternalStore(subscribeToDesktopViewport, isDesktopViewport, getServerViewport);
+  const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
+  const sidebarOpen = sidebarOverride ?? desktopViewport;
 
   const [reportForm, setReportForm] = useState<ReportFormData>({
     latitude: "",
@@ -122,7 +139,7 @@ function MapContent() {
         reporterEmail: reportForm.reporterEmail || undefined,
         reporterPhone: reportForm.reporterPhone || undefined,
       });
-      toast.success("Reporte enviado correctamente!");
+      toast.success("Aviso recibido pola plataforma. Non se enviou a emerxencias.");
       setReportModalOpen(false);
       setLocationConfirmed(false);
       setReportForm({
@@ -157,8 +174,8 @@ function MapContent() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-gray-950">
       <nav className="relative z-50 flex-shrink-0 border-b border-gray-800 bg-gray-950/90 px-4 py-2.5 backdrop-blur-md">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
             <Link
               href="/"
               className="flex items-center gap-2 text-sm text-gray-400 transition-colors hover:text-white"
@@ -177,10 +194,10 @@ function MapContent() {
               </svg>
               Voltar
             </Link>
-            <h1 className="text-lg font-bold text-white">Mapa de incendios</h1>
+            <h1 className="text-sm font-bold text-white sm:text-lg">Mapa de avisos</h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             <Button
               variant="ghost"
               size="sm"
@@ -201,7 +218,9 @@ function MapContent() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
+              onClick={() => setSidebarOverride(!sidebarOpen)}
+              aria-label={sidebarOpen ? "Ocultar lista de avisos" : "Amosar lista de avisos"}
+              aria-expanded={sidebarOpen}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -228,9 +247,11 @@ function MapContent() {
         </div>
       </nav>
 
-      <div className="flex flex-1 overflow-hidden">
+      <SafetyNotice />
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         {sidebarOpen && (
-          <aside className="w-80 flex-shrink-0 overflow-y-auto border-r border-gray-800 bg-gray-950">
+          <aside className="w-full sm:w-80 flex-shrink-0 overflow-y-auto border-r border-gray-800 bg-gray-950">
             <div className="space-y-4 p-4">
               <div>
                 <h3 className="mb-3 text-sm font-semibold text-gray-200">
@@ -359,9 +380,10 @@ function MapContent() {
           </aside>
         )}
 
-        <div className="relative flex-1">
+        <div className={`relative min-w-0 flex-1 ${sidebarOpen ? "hidden sm:block" : ""}`}>
           <FireMap
             reports={reports}
+            externalDataUnavailable={!!error}
             onReportClick={handleReportClick}
             showFilters={false}
             centerOnGalicia={true}
@@ -372,11 +394,12 @@ function MapContent() {
       <Modal
         isOpen={detailModalOpen}
         onClose={() => setDetailModalOpen(false)}
-        title="Detalles do incendio"
+        title="Detalles do aviso"
         size="lg"
       >
         {selectedReport && (
           <div className="space-y-4">
+            <SafetyNotice context="detail" />
             {selectedReport.photoUrl && (
               <img
                 src={selectedReport.photoUrl}
@@ -387,7 +410,7 @@ function MapContent() {
             <div className="flex items-center gap-3">
               <SeverityBadge severity={selectedReport.severity} />
               <span className="rounded-full bg-gray-800 px-2.5 py-0.5 text-xs text-gray-400">
-                {selectedReport.status}
+                {selectedReport.status === "verificado" ? "Publicado na plataforma" : "Sen corroboración oficial"}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm">
@@ -469,6 +492,7 @@ function MapContent() {
         }
       >
         <div className="space-y-4">
+          <SafetyNotice context="report" />
           <fieldset className="min-w-0 space-y-3">
             <legend className="mb-1 font-medium text-gray-200">Localización do aviso</legend>
             <p id="location-help" className="text-sm text-gray-400">

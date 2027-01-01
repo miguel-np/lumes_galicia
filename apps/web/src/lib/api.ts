@@ -4,7 +4,6 @@ import type {
   FireReportPaginated,
   FireReportFilters,
   ModerationItem,
-  MunicipalityRisk,
   SubmitReportPayload,
   SubmitReportResponse,
 } from "./adapters";
@@ -14,7 +13,6 @@ export type {
   FireReportPaginated,
   FireReportFilters,
   ModerationItem,
-  MunicipalityRisk,
   SubmitReportPayload,
   SubmitReportResponse,
 };
@@ -167,7 +165,4 @@ export const api = {
     return fetchApi(`/users/${encodeURIComponent(userId)}/stats`, {}, "required");
   },
 
-  async getMunicipalityRisks(): Promise<MunicipalityRisk[]> {
-    return fetchApi<MunicipalityRisk[]>("/municipalities/risks");
-  },
 };
