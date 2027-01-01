@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Command\IngestIgeHistoricalYearCommand;
+use App\Repository\IgeHistoricalSnapshotStore;
+use App\Service\OfficialData\IgeHistoricalTableValidator;
+use App\Service\OfficialData\IgeHistoricalYearContract;
+use App\Service\OfficialData\IgeHistoricalYearReader;
+use Doctrine\DBAL\Exception\DriverException;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+final class IgeHistoricalSnapshotTest extends IsolatedWebTestCase
+{
+    public function testStoresOriginalBytesAndPreservesDistinctRevisionsWithoutDuplicates(): void
+    {
+        static::createClient();
+        $store = self::store();
+        $first = self::raw('7');
+        $revision = self::raw('8');
+        $at = new \DateTimeImmutable('2027-01-01T10:00:00Z');
+        self::assertTrue($store->record(238, 2006, $at, $first));
+        self::assertFalse($store->record(238, 2006, $at->modify('+1 minute'), $first));
+        self::assertTrue($store->record(238, 2006, $at->modify('+2 minutes'), $revision));
+        $db = static::entityManager()->getConnection();
+        self::assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) FROM ige_historical_snapshots'));
+        $row = $db->fetchAssociative("SELECT encode(raw_document, 'base64') AS raw, payload::text AS payload, retrieved_at, source_url, row_count FROM ige_historical_snapshots WHERE sha256 = ?", [hash('sha256', $first)]);
+        self::assertIsArray($row);
+        self::assertSame($first, base64_decode((string) $row['raw'], true));
+        self::assertSame(1125, (int) $row['row_count']);
+        self::assertSame($at->getTimestamp(), (new \DateTimeImmutable((string) $row['retrieved_at']))->getTimestamp());
+        self::assertSame('https://www.ige.gal/igebdt/igeapi/json/datos/238/1:2006', $row['source_url']);
+        $data = json_decode((string) $row['payload'], true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('7', $data['datos'][0][5]);
+        self::assertSame('', $data['datos'][1][5]);
+        self::assertSame('-', $data['datos'][1][6]);
+    }
+
+    public function testCommandPersistsOnlyValidatedSourceAndPreservesItOnFailure(): void
+    {
+        static::createClient();
+        $store = self::store();
+        $http = new MockHttpClient([new MockResponse(self::raw('4'), ['response_headers' => ['Content-Type: text/plain;charset=ISO-8859-1']]), new MockResponse('{', ['response_headers' => ['Content-Type: text/plain;charset=ISO-8859-1']])]);
+        $reader = new IgeHistoricalYearReader($http, new IgeHistoricalYearContract(new IgeHistoricalTableValidator()), 'test', new MockClock('2027-01-01T12:00:00Z'));
+        $command = new CommandTester(new IngestIgeHistoricalYearCommand($reader, $store));
+        self::assertSame(0, $command->execute(['table' => '238', 'year' => '2006']));
+        $result = json_decode($command->getDisplay(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('stored', $result['status']);
+        self::assertArrayNotHasKey('data', $result);
+        self::assertArrayNotHasKey('raw', $result);
+        self::assertSame(1, $command->execute(['table' => '238', 'year' => '2006']));
+        self::assertSame('{"status":"unavailable"}', trim($command->getDisplay()));
+        $db = static::entityManager()->getConnection();
+        self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM ige_historical_snapshots'));
+        self::assertSame(hash('sha256', self::raw('4')), $db->fetchOne('SELECT sha256 FROM ige_historical_snapshots'));
+    }
+
+    public function testStoreRejectsMalformedOrIncompleteDocumentWithoutMutation(): void
+    {
+        static::createClient();
+        $store = self::store();
+
+        try {
+            $store->record(238, 2006, new \DateTimeImmutable('2027-01-01T10:00:00Z'), '{"variables":[],"datos":[]}');
+            self::fail('Invalid snapshot was persisted.');
+        } catch (\UnexpectedValueException) {
+            self::assertSame(0, (int) static::entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ige_historical_snapshots'));
+        }
+    }
+
+    public function testDatabaseRejectsTamperedOriginalBytes(): void
+    {
+        static::createClient();
+        $store = self::store();
+        self::assertTrue($store->record(238, 2006, new \DateTimeImmutable('2027-01-01T10:00:00Z'), self::raw('7')));
+        $db = static::entityManager()->getConnection();
+
+        try {
+            $db->executeStatement("UPDATE ige_historical_snapshots SET raw_document = decode(?, 'base64')", [base64_encode('changed')]);
+            self::fail('Database accepted bytes that mismatch the recorded digest.');
+        } catch (DriverException) {
+            self::assertSame(hash('sha256', self::raw('7')), $db->fetchOne('SELECT sha256 FROM ige_historical_snapshots'));
+        }
+    }
+
+    private static function store(): IgeHistoricalSnapshotStore
+    {
+        $store = static::getContainer()->get(IgeHistoricalSnapshotStore::class);
+        self::assertInstanceOf(IgeHistoricalSnapshotStore::class, $store);
+
+        return $store;
+    }
+
+    private static function raw(string $value): string
+    {
+        $regions = ['12', '15', '27', '32', '36'];
+        for ($i = 1; $i <= 370; ++$i) {
+            $regions[] = sprintf('15%03d', $i);
+        }
+        $rows = [];
+        foreach (['Número de incendios forestais', 'Superficie arborada (Ha)', 'Superfice rasa (Ha)'] as $metric) {
+            foreach ($regions as $index => $region) {
+                // Synthetic data, no actual source observations.
+                $rows[] = [$metric, '2006', '2006', $region, $region.' Ficticio', 1 === $index ? '' : $value, 1 === $index ? '-' : $value];
+            }
+        }
+        $raw = iconv('UTF-8', 'ISO-8859-1', json_encode(['variables' => ['Incendios e superficie afectada', 'CodTempo', 'Tempo', 'CodEspazo', 'Espazo', 'DatoN', 'DatoT'], 'datos' => $rows], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        self::assertIsString($raw);
+
+        return $raw;
+    }
+}
