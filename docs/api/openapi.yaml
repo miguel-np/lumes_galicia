@@ -77,41 +77,74 @@ paths:
 
   /auth/refresh:
     post:
-      summary: "Refrescar token JWT"
+      summary: "Renovar JWT con rotación"
       description: >
-        Intercambia un token de refresco válido por un nuevo par de tokens
-        JWT (acceso y refresco).
+        Intercambia un token de refresco válido, enviado exclusivamente en el cuerpo JSON,
+        por un nuevo JWT y un nuevo token de refresco. El token anterior deja de ser válido;
+        la rotación no reinicia su vigencia total. Las solicitudes concurrentes para el mismo
+        token pueden recibir 409: no reintentar a ciegas si se desconoce el resultado.
       operationId: refreshToken
-      tags:
-        - Autenticación
+      tags: [Autenticación]
       security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - refresh_token
-              properties:
-                refresh_token:
-                  type: string
-                  description: "Token de refresco obtenido en el inicio de sesión"
-              example:
-                refresh_token: "eyJhbGciOiJIUzI1NiIs..."
+              $ref: "#/components/schemas/RefreshRequest"
       responses:
         "200":
-          description: "Token renovado exitosamente"
+          description: "Token renovado y anterior invalidado"
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: "El token no se permite en URL, formularios ni cookies."
         "401":
-          description: "Token de refresco inválido o expirado"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          description: "Token inválido, expirado, revocado o ya consumido."
+        "409":
+          description: "Operación concurrente sobre el mismo token."
+        "429":
+          description: "Límite de solicitudes alcanzado."
+        "503":
+          description: "No se puede procesar la rotación con seguridad."
+
+  /auth/revoke:
+    post:
+      summary: "Revocar un token de refresco"
+      description: >
+        El poseedor de un token puede revocarlo enviándolo exclusivamente en el cuerpo JSON.
+        La respuesta es idempotente y no indica si el token existía.
+        No invalida los JWT de acceso ya emitidos; éstos caducan según su vigencia.
+      operationId: revokeRefreshToken
+      tags: [Autenticación]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "204":
+          description: "Token revocado o ya ausente."
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+        "400":
+          description: "Solicitud mal formada o token fuera del cuerpo JSON."
+        "401":
+          description: "Formato de token inválido."
+        "409":
+          description: "Operación concurrente sobre el mismo token."
+        "429":
+          description: "Límite de solicitudes alcanzado."
+        "503":
+          description: "Revocación temporalmente no disponible."
 
   /reports:
     post:

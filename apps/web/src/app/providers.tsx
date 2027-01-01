@@ -7,7 +7,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ErrorBoundary>
-      <SessionProvider>
+      <SessionProvider refetchInterval={60} refetchOnWindowFocus>
         {children}
         <Toaster
           position="top-right"

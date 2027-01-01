@@ -1,2 +1,7 @@
 gesdinet_jwt_refresh_token:
     refresh_token_class: App\Entity\RefreshToken
+    single_use: true
+    single_use_ttl_update: false
+    hash_tokens:
+        enabled: true
+        accept_stored_in_the_clear: true

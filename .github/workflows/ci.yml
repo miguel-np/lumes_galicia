@@ -204,6 +204,16 @@ jobs:
             exit 1
           fi
           npm run test:e2e --workspace apps/web
+          # Actual signed JWT expiry, using a local-only short lifetime.
+          kill "$api_pid"
+          wait "$api_pid" || true
+          (cd "$GITHUB_WORKSPACE/apps/api" && exec env JWT_TOKEN_TTL=15 php -d variables_order=EGPCS -S 127.0.0.1:8000 -t "$PWD/public" "$PWD/public/index.php") > "$RUNNER_TEMP/lumes-api-expiry.log" 2>&1 &
+          api_pid=$!
+          if ! curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health; then
+            tail -n 40 "$RUNNER_TEMP/lumes-api-expiry.log"
+            exit 1
+          fi
+          npm run test:e2e:expiry --workspace apps/web
 
   quality-gate:
     name: Quality Gate

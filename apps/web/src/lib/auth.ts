@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth-options";
+import { readSessionState } from "@/lib/session-state";
 
 export async function getCurrentSession() {
   return getServerSession(authOptions);
@@ -16,7 +17,7 @@ export async function getAccessToken(): Promise<string | undefined> {
 export async function requireAuth() {
   const session = await getCurrentSession();
 
-  if (!session) {
+  if (!session || readSessionState(session).kind !== "active") {
     redirect("/auth/login");
   }
 

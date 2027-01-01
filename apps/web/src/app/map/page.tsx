@@ -74,11 +74,13 @@ function MapContent() {
   const [submitting, setSubmitting] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [needsReauth, setNeedsReauth] = useState(false);
   const location = parseReportLocation(reportForm.latitude, reportForm.longitude);
   const selectLocation = useCallback((latitude: string, longitude: string) => {
     setReportForm((previous) => ({ ...previous, latitude, longitude }));
     setLocationConfirmed(false);
     setSubmitError(null);
+    setNeedsReauth(false);
   }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -99,6 +101,7 @@ function MapContent() {
   const handleSubmitReport = async () => {
     if (submitting || !location || !locationConfirmed) return;
     setSubmitError(null);
+    setNeedsReauth(false);
     if (!reportForm.photo) {
       toast.error("Selecciona unha foto para o reporte");
       return;
@@ -132,7 +135,10 @@ function MapContent() {
         photo: null,
       });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
+      if (err instanceof ApiError && err.status === 401) {
+        setNeedsReauth(true);
+        setSubmitError("A sesión caducou. O aviso consérvase nesta pestana. Inicia sesión e despois comproba o envío.");
+      } else if (err instanceof ApiError && err.status === 422) {
         setSubmitError("A foto non cumpre os requisitos de calidade. Selecciona outra imaxe.");
       } else if (err instanceof ApiError && err.status === 413) {
         setSubmitError("A foto supera o tamaño permitido. Selecciona outra imaxe.");
@@ -497,7 +503,7 @@ function MapContent() {
             </label>
           </fieldset>
 
-          {submitError && <p role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-300">{submitError}</p>}
+          {submitError && <div role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-300"><p>{submitError}</p>{needsReauth && <Link href="/auth/login" target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-medium underline">Iniciar sesión noutra pestana</Link>}</div>}
 
           <div>
             <label htmlFor="report-photo" className="mb-1 block text-sm text-gray-400">
