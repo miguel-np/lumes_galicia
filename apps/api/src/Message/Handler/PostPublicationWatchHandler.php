@@ -7,7 +7,8 @@ namespace App\Message\Handler;
 use App\Entity\CitizenReport;
 use App\Message\Command\PostPublicationWatchCommand;
 use App\Repository\CitizenReportRepository;
-use App\Service\Scoring\ImageScoringService;
+use App\Service\Scoring\ImageScoringServiceInterface;
+use App\Service\Storage\S3StorageServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -17,8 +18,9 @@ final readonly class PostPublicationWatchHandler
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private ImageScoringService $scoringService,
+        private ImageScoringServiceInterface $scoringService,
         private CitizenReportRepository $reportRepository,
+        private S3StorageServiceInterface $storage,
         private ?LoggerInterface $logger = null,
     ) {
     }
@@ -35,10 +37,10 @@ final readonly class PostPublicationWatchHandler
             return;
         }
 
-        $photoUrl = $report->getPublishedPhotoUrl() ?? $report->getPhotoUrl();
+        $key = $report->getPhotoS3Key();
 
-        if (null === $photoUrl) {
-            $this->logger?->info('PostPublicationWatchHandler: report {reportId} has no photo, skipping', [
+        if (null === $key) {
+            $this->logger?->info('PostPublicationWatchHandler: report {reportId} has no private image key, skipping', [
                 'reportId' => $command->reportId->toRfc4122(),
             ]);
 
@@ -50,7 +52,7 @@ final readonly class PostPublicationWatchHandler
             'publishedAt' => $command->publishedAt->format('c'),
         ]);
 
-        $aggregatedScore = $this->scoringService->score($photoUrl);
+        $aggregatedScore = $this->scoringService->scoreBytes($this->storage->readOriginal($key));
 
         $previousAiScore = $report->getAiScore() ?? 0.0;
         $newAiScore = $aggregatedScore->getDecisionConfidence();

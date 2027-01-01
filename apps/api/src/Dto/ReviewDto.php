@@ -17,6 +17,7 @@ final readonly class ReviewDto
         public string $action,
 
         #[Assert\Type(type: 'string', message: 'Las notas deben ser un texto')]
+        #[Assert\Length(max: 2000, maxMessage: 'Las notas no pueden superar 2000 caracteres')]
         public ?string $notes = null,
     ) {
     }

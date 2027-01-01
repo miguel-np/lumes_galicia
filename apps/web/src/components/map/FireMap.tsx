@@ -236,7 +236,7 @@ export default function FireMap({
   );
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-xl">
+    <div className="relative isolate h-full w-full overflow-hidden rounded-xl">
       {loading && (
         <div className="absolute inset-0 z-[999] flex items-center justify-center bg-gray-950/50">
           <div className="glass-panel px-6 py-3 text-sm text-gray-300">

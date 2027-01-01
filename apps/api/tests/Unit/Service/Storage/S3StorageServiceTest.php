@@ -93,6 +93,53 @@ class S3StorageServiceTest extends TestCase
         $this->assertSame('https://lume-galicia-media.s3.amazonaws.com/anonymized/2026/06/13/abc-123.webp', $url);
     }
 
+    public function testReadOriginalUsesOnlyPrivateStorageAndClosesStream(): void
+    {
+        $key = 'originals/2026/06/13/0189c5d5-6f33-7c1d-8ace-120000000001.jpg';
+        $stream = fopen('php://temp', 'w+b');
+        self::assertIsResource($stream);
+        fwrite($stream, 'synthetic image content');
+        rewind($stream);
+        $this->privateStorage->expects(self::once())->method('readStream')->with($key)->willReturn($stream);
+        $this->publicStorage->expects(self::never())->method('readStream');
+
+        self::assertSame('synthetic image content', $this->service->readOriginal($key));
+        self::assertFalse(is_resource($stream));
+    }
+
+    /** @dataProvider invalidOriginalKeys */
+    public function testReadOriginalRejectsUntrustedKeys(string $key): void
+    {
+        $this->privateStorage->expects(self::never())->method('readStream');
+        $this->publicStorage->expects(self::never())->method('readStream');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->readOriginal($key);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidOriginalKeys(): iterable
+    {
+        yield 'loopback URL' => ['http://127.0.0.1/private'];
+        yield 'IPv6 URL' => ['http://[::1]/private'];
+        yield 'link local URL' => ['http://169.254.169.254/private'];
+        yield 'file URL' => ['file:///private'];
+        yield 'external URL' => ['https://example.invalid/redirect'];
+        yield 'traversal' => ['originals/../../private.jpg'];
+        yield 'public key' => ['anonymized/2026/01/01/0189c5d5-6f33-7c1d-8ace-120000000001.webp'];
+    }
+
+    public function testReadOriginalRejectsStreamOverLimit(): void
+    {
+        $key = 'originals/2026/06/13/0189c5d5-6f33-7c1d-8ace-120000000001.jpg';
+        $stream = fopen('php://temp', 'w+b');
+        self::assertIsResource($stream);
+        fwrite($stream, str_repeat('x', 9));
+        rewind($stream);
+        $this->privateStorage->expects(self::once())->method('readStream')->willReturn($stream);
+        $this->expectException(\RuntimeException::class);
+        $this->service->readOriginal($key, 8);
+    }
+
     public function testDeleteOriginalDoesNotThrowWhenKeyDoesNotExist(): void
     {
         $this->privateStorage->method('has')->willReturn(false);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Security\Voter;
 
+use App\Entity\Enum\ModerationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -16,14 +17,15 @@ final class ModerationQueueVoter extends Voter
     public const APPROVE = 'MODERATION_APPROVE';
     public const REJECT = 'MODERATION_REJECT';
     public const ASSIGN = 'MODERATION_ASSIGN';
+    public const OVERRIDE = 'MODERATION_OVERRIDE';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        if (!\in_array($attribute, [self::VIEW, self::APPROVE, self::REJECT, self::ASSIGN], true)) {
+        if (!\in_array($attribute, [self::VIEW, self::APPROVE, self::REJECT, self::ASSIGN, self::OVERRIDE], true)) {
             return false;
         }
 
-        return $subject instanceof ModerationQueue || null === $subject;
+        return $subject instanceof ModerationQueue;
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
@@ -34,26 +36,22 @@ final class ModerationQueueVoter extends Voter
             return false;
         }
 
-        if (\in_array('ROLE_ADMIN', $user->getRoles(), true)) {
-            return true;
+        $isAdmin = $user->hasRole('ROLE_ADMIN');
+        if (!$isAdmin && !$user->hasRole('ROLE_MODERATOR')) {
+            return false;
         }
-
-        if (!\in_array('ROLE_MODERATOR', $user->getRoles(), true)) {
+        if (!$subject instanceof ModerationQueue) {
             return false;
         }
 
-        if ($subject instanceof ModerationQueue) {
-            $assignedTo = $subject->getAssignedTo();
-            $isAssignedToUser = null !== $assignedTo && $assignedTo->getId()->equals($user->getId());
+        $assignedTo = $subject->getAssignedTo();
+        $isAssignedToUser = null !== $assignedTo && $assignedTo->getId()->equals($user->getId());
 
-            return match ($attribute) {
-                self::VIEW => true,
-                self::APPROVE, self::REJECT => $isAssignedToUser || null === $assignedTo,
-                self::ASSIGN => null === $assignedTo,
-                default => false,
-            };
-        }
-
-        return self::VIEW === $attribute;
+        return match ($attribute) {
+            self::VIEW, self::APPROVE, self::REJECT => $isAssignedToUser,
+            self::ASSIGN => null === $assignedTo && ModerationStatus::PENDING === $subject->getStatus(),
+            self::OVERRIDE => $isAdmin,
+            default => false,
+        };
     }
 }

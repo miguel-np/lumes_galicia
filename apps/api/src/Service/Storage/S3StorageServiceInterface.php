@@ -10,9 +10,9 @@ interface S3StorageServiceInterface
 
     public function storeAnonymized(string $imageBytes, string $contentType = 'image/webp'): string;
 
-    public function getPublicUrl(string $key): string;
+    public function readOriginal(string $key, int $maxBytes = 10_485_760): string;
 
-    public function getTemporaryUrl(string $key, int $expiresIn = 3600): string;
+    public function getPublicUrl(string $key): string;
 
     public function deleteOriginal(string $key): void;
 

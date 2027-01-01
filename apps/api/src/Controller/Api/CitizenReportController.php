@@ -6,7 +6,8 @@ namespace App\Controller\Api;
 
 use App\Dto\CreateReportDto;
 use App\Entity\CitizenReport;
-use App\Message\Command\ScoreReportCommand;
+use App\Entity\User;
+use App\Event\ReportSubmittedEvent;
 use App\Service\Anonymization\AnonymizationServiceInterface;
 use App\Service\Geocoding\GeocodingServiceInterface;
 use App\Service\Storage\S3StorageServiceInterface;
@@ -20,17 +21,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class CitizenReportController
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ValidatorInterface $validator,
-        private readonly MessageBusInterface $bus,
+        private readonly EventDispatcherInterface $events,
         private readonly ExifValidationService $exifValidationService,
         private readonly PerceptualHashService $perceptualHashService,
         private readonly ResolutionValidationService $resolutionValidationService,
@@ -43,11 +45,10 @@ class CitizenReportController
     ) {
     }
 
-    public function submit(Request $request): JsonResponse
+    public function submit(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        $hasAuth = $request->headers->has('Authorization');
-        $limiter = $hasAuth
-            ? $this->authenticatedReportLimiter->create($request->getClientIp())
+        $limiter = null !== $user
+            ? $this->authenticatedReportLimiter->create($user->getId()->toRfc4122())
             : $this->anonymousReportLimiter->create($request->getClientIp());
         $limit = $limiter->consume();
 
@@ -115,6 +116,8 @@ class CitizenReportController
             $report->setReportDescription($dto->description);
         }
 
+        $originalS3Key = null;
+        $anonymizedS3Key = null;
         if (null !== $dto->photoBase64) {
             try {
                 $imageBytes = base64_decode($dto->photoBase64, true);
@@ -147,11 +150,13 @@ class CitizenReportController
                     $anonymizedS3Key = $this->storageService->storeAnonymized($anonymizedResult['anonymizedBytes']);
                     $report->setPublishedPhotoUrl($this->storageService->getPublicUrl($anonymizedS3Key));
                 }
-                $report->setPhotoUrl($this->storageService->getTemporaryUrl($originalS3Key));
-            } catch (\Throwable $e) {
-                $this->logger?->warning('Image processing from base64 failed: {message}', [
-                    'message' => $e->getMessage(),
-                ]);
+                // Never persist a private object URL. Workers use the trusted private key.
+            } catch (\Throwable) {
+                $this->logger?->warning('Report image processing or storage failed');
+
+                $this->cleanupFailedUpload($originalS3Key, $anonymizedS3Key);
+
+                return new JsonResponse(['error' => 'Image storage is temporarily unavailable; please retry'], Response::HTTP_SERVICE_UNAVAILABLE);
             }
         }
 
@@ -177,6 +182,7 @@ class CitizenReportController
         $violations = $this->validator->validate($report);
 
         if (\count($violations) > 0) {
+            $this->cleanupFailedUpload($originalS3Key, $anonymizedS3Key);
             $errors = [];
 
             foreach ($violations as $violation) {
@@ -189,10 +195,18 @@ class CitizenReportController
             return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
         }
 
-        $this->entityManager->persist($report);
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->wrapInTransaction(function () use ($report): void {
+                $this->entityManager->persist($report);
+                $this->entityManager->flush();
+                $this->events->dispatch(new ReportSubmittedEvent($report));
+            });
+        } catch (\Throwable) {
+            $this->cleanupFailedUpload($originalS3Key, $anonymizedS3Key);
+            $this->logger?->error('Report submission transaction failed');
 
-        $this->bus->dispatch(new ScoreReportCommand($report->getId()));
+            return new JsonResponse(['error' => 'Report temporarily unavailable; please retry'], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
 
         $this->logger?->info('CitizenReportController: report submitted', [
             'report_id' => $report->getId()->toRfc4122(),
@@ -203,6 +217,25 @@ class CitizenReportController
             'status' => $report->getValidationStatus()->value,
             'created_at' => $report->getCreatedAt()->format('c'),
         ], Response::HTTP_CREATED);
+    }
+
+    private function cleanupFailedUpload(?string $originalKey, ?string $anonymizedKey): void
+    {
+        try {
+            if (null !== $originalKey) {
+                $this->storageService->deleteOriginal($originalKey);
+            }
+        } catch (\Throwable) {
+            $this->logger?->error('Report original image cleanup failed');
+        }
+
+        try {
+            if (null !== $anonymizedKey) {
+                $this->storageService->deleteAnonymized($anonymizedKey);
+            }
+        } catch (\Throwable) {
+            $this->logger?->error('Report anonymized image cleanup failed');
+        }
     }
 
     public function status(string $id): JsonResponse

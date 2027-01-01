@@ -23,7 +23,7 @@ framework:
                     queue_name: failed
                     table_name: messenger_messages
         routing:
-            'App\Message\Command\ScoreReportCommand': [scoring_high_priority, scoring_standard]
+            'App\Message\Command\ScoreReportCommand': scoring_standard
             'App\Message\Command\PostPublicationWatchCommand': post_publication_watcher
         buses:
             messenger.bus.default:

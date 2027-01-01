@@ -51,6 +51,16 @@ api_moderator_review:
     controller: App\Controller\Api\ModerationController::review
     methods: POST
 
+api_moderator_queue_claim:
+    path: /moderator/queue/{id}/claim
+    controller: App\Controller\Api\ModerationController::claim
+    methods: POST
+
+api_moderator_queue_photo:
+    path: /moderator/queue/{id}/photo
+    controller: App\Controller\Api\ModerationController::photo
+    methods: GET
+
 api_moderator_queue_item:
     path: /moderator/queue/{id}
     controller: App\Controller\Api\ModerationController::queueItem

@@ -17,3 +17,63 @@ test.describe("Moderation (requires auth)", () => {
     await expect(page).toHaveURL("/");
   });
 });
+
+test("claims a submitted synthetic report, reads private photo and confirms the selected decision", async ({ page, request }) => {
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Synthetic image unavailable");
+    context.fillStyle = "#214365";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  });
+  const description = "Aviso sintético de prueba E2E (non é un incendio real)";
+  const submitted = await request.post(`${apiBase}/api/reports`, { data: {
+    latitude: 42.88, longitude: -8.54, phone_hash: `browser-test-${Date.now()}`, severity: "critical", description, photo_base64: photo,
+  } });
+  expect(submitted.status()).toBe(201);
+  const { id } = await submitted.json();
+  await page.goto("/auth/login?callbackUrl=%2Fmoderacion");
+  await page.getByLabel("Correo electrónico").fill("moderador@test.com");
+  await page.getByLabel("Contrasinal", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Acceder" }).click();
+  await expect(page).toHaveURL(/\/moderacion/);
+  await expect(page.getByText(description)).toHaveCount(0);
+  const card = page.getByRole("article").filter({ hasText: "Crítico" });
+  await expect(card).toHaveCount(1);
+  await card.getByRole("button", { name: "Asumir revisión" }).click();
+  await expect(page.getByText(description)).toBeVisible();
+  await expect(page.getByAltText("Fotografía privada achegada co aviso")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver fotografía privada" }).click();
+  const image = page.getByAltText("Fotografía privada achegada co aviso");
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
+  for (const width of [320, 375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "Ocultar fotografía" }).click();
+  await expect(image).toHaveCount(0);
+  await page.getByRole("button", { name: "Rexeitar reporte" }).click();
+  await expect(page.getByRole("button", { name: "Confirmar rexeitamento" })).toBeDisabled();
+  await page.getByLabel("Motivo da revisión").fill("Prueba sintética de moderación");
+  await page.getByRole("button", { name: "Confirmar rexeitamento" }).click();
+  await expect(page.getByRole("heading", { name: "Cola de revisión" })).toBeVisible();
+  await expect(page.getByText(description)).toHaveCount(0);
+  const status = await request.get(`${apiBase}/api/reports/${id}/status`);
+  expect(status.ok()).toBeTruthy();
+  expect((await status.json()).status).toBe("rejected");
+});
+
+test("administrator can enter the moderation supervision view", async ({ page }) => {
+  await page.goto("/auth/login?callbackUrl=%2Fmoderacion");
+  await page.getByLabel("Correo electrónico").fill("admin@test.com");
+  await page.getByLabel("Contrasinal", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Acceder" }).click();
+  await expect(page).toHaveURL(/\/moderacion/);
+  await page.getByRole("button", { name: "Supervisión" }).click();
+  await expect(page.getByRole("heading", { name: "Cola de supervisión" })).toBeVisible();
+});

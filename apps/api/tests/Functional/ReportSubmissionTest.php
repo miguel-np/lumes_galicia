@@ -35,6 +35,77 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         ], json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
+    public function testSubmissionCreatesExactlyOneModerationItemAndOnePriorityScoringCommand(): void
+    {
+        $client = static::createClient();
+        $this->postReport($client, $this->validReportPayload(['severity' => 'critical']));
+        self::assertResponseStatusCodeSame(201);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $id = Uuid::fromString($data['id']);
+        /** @var \App\Repository\ModerationQueueRepository $repository */
+        $repository = static::entityManager()->getRepository(\App\Entity\ModerationQueue::class);
+        $queue = $repository->findOneByReportId($id);
+        self::assertNotNull($queue);
+        self::assertSame(\App\Entity\Enum\ModerationStatus::PENDING, $queue->getStatus());
+        self::assertSame(4, $queue->getPriority());
+        /** @var \Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport $high */
+        $high = static::getContainer()->get('messenger.transport.scoring_high_priority');
+        /** @var \Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport $standard */
+        $standard = static::getContainer()->get('messenger.transport.scoring_standard');
+        self::assertCount(1, $high->getSent());
+        self::assertCount(0, $standard->getSent());
+        $command = $high->getSent()[0]->getMessage();
+        self::assertInstanceOf(\App\Message\Command\ScoreReportCommand::class, $command);
+        self::assertTrue($command->reportId->equals($id));
+        /** @var \Symfony\Contracts\EventDispatcher\EventDispatcherInterface $dispatcher */
+        $dispatcher = static::getContainer()->get(\Symfony\Contracts\EventDispatcher\EventDispatcherInterface::class);
+        $dispatcher->dispatch(new \App\Event\ReportSubmittedEvent($queue->getReport()));
+        self::assertSame(1, $repository->count(['report' => $queue->getReport()]));
+        self::assertCount(1, $high->getSent());
+        self::assertCount(0, $standard->getSent());
+    }
+
+    public function testScoringDispatchFailureRollsBackBothReportAndQueueAndCleansUploadedOriginal(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $bus = $this->createMock(\Symfony\Component\Messenger\MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willThrowException(new \RuntimeException('synthetic transport outage'));
+        static::getContainer()->set(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
+        $key = 'originals/2027/01/01/0189c5d5-6f33-7c1d-8ace-120000000001.jpg';
+        $storage = $this->createMock(\App\Service\Storage\S3StorageServiceInterface::class);
+        $storage->expects(self::once())->method('storeOriginal')->willReturn($key);
+        $storage->expects(self::once())->method('deleteOriginal')->with($key);
+        static::getContainer()->set(\App\Service\Storage\S3StorageServiceInterface::class, $storage);
+        $connection = \Doctrine\DBAL\DriverManager::getConnection(static::entityManager()->getConnection()->getParams());
+
+        try {
+            ob_start();
+            imagejpeg(imagecreatetruecolor(640, 480));
+            $bytes = ob_get_clean();
+            self::assertIsString($bytes);
+            $this->postReport($client, $this->validReportPayload(['photo_base64' => base64_encode($bytes)]));
+            self::assertResponseStatusCodeSame(503);
+            self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM citizen_reports'));
+            self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM moderation_queues'));
+        } finally {
+            $connection->close();
+        }
+    }
+
+    public function testMediumSubmissionRoutesOnlyToStandardScoringQueue(): void
+    {
+        $client = static::createClient();
+        $this->postReport($client, $this->validReportPayload(['severity' => 'medium']));
+        self::assertResponseStatusCodeSame(201);
+        /** @var \Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport $high */
+        $high = static::getContainer()->get('messenger.transport.scoring_high_priority');
+        /** @var \Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport $standard */
+        $standard = static::getContainer()->get('messenger.transport.scoring_standard');
+        self::assertCount(0, $high->getSent());
+        self::assertCount(1, $standard->getSent());
+    }
+
     public function testItReturnsCorrectContentType(): void
     {
         $client = static::createClient();
@@ -231,7 +302,33 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         $report = static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->find(Uuid::fromString($data['id']));
         self::assertNotNull($report);
         self::assertNotNull($report->getPhotoS3Key());
+        self::assertNull($report->getPhotoUrl());
         self::assertNull($report->getPublishedPhotoUrl());
+    }
+
+    public function testImageStorageFailureDoesNotSilentlyCreatePhotoLessReport(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $storage = $this->createMock(\App\Service\Storage\S3StorageServiceInterface::class);
+        $storage->expects(self::once())->method('storeOriginal')->willThrowException(new \RuntimeException('synthetic storage outage'));
+        static::getContainer()->set(\App\Service\Storage\S3StorageServiceInterface::class, $storage);
+        ob_start();
+        imagejpeg(imagecreatetruecolor(640, 480));
+        $bytes = ob_get_clean();
+        self::assertIsString($bytes);
+        $this->postReport($client, $this->validReportPayload(['photo_base64' => base64_encode($bytes)]));
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
+    }
+
+    public function testUnrecognizedAuthorizationHeaderCannotUnlockAuthenticatedRateLimit(): void
+    {
+        $client = static::createClient();
+        for ($i = 0; $i < 6; ++$i) {
+            $client->request('POST', '/api/reports', [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Unknown synthetic'], json_encode($this->validReportPayload(), JSON_THROW_ON_ERROR));
+            self::assertResponseStatusCodeSame($i < 5 ? 201 : 429);
+        }
     }
 
     public function testItRateLimitsAnonymousReports(): void

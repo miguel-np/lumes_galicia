@@ -46,14 +46,32 @@ final readonly class S3StorageService implements S3StorageServiceInterface
         return $key;
     }
 
+    public function readOriginal(string $key, int $maxBytes = 10_485_760): string
+    {
+        if (1 !== preg_match('#\Aoriginals/\d{4}/\d{2}/\d{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg\z#', $key)) {
+            throw new \InvalidArgumentException('Invalid original image key.');
+        }
+        if ($maxBytes <= 0 || $maxBytes > 10_485_760) {
+            throw new \InvalidArgumentException('Invalid original image size limit.');
+        }
+
+        $stream = $this->privateStorage->readStream($key);
+
+        try {
+            $bytes = stream_get_contents($stream, $maxBytes + 1);
+            if (false === $bytes || '' === $bytes || \strlen($bytes) > $maxBytes) {
+                throw new \RuntimeException('Original image could not be read within the permitted size.');
+            }
+
+            return $bytes;
+        } finally {
+            fclose($stream);
+        }
+    }
+
     public function getPublicUrl(string $key): string
     {
         return sprintf('https://%s.s3.amazonaws.com/%s', $_ENV['S3_BUCKET'] ?? 'lume-galicia-media', $key);
-    }
-
-    public function getTemporaryUrl(string $key, int $expiresIn = 3600): string
-    {
-        return $this->getPublicUrl($key);
     }
 
     public function deleteOriginal(string $key): void
