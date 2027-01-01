@@ -11,7 +11,7 @@ interface Props {
   detail: ModerationDetail;
   token: string;
   onClose: () => void;
-  onReview: (id: string, action: ModerationDecision, notes: string, override: boolean) => Promise<void>;
+  onReview: (id: string, action: ModerationDecision, notes: string, override: boolean, publicDescription?: string) => Promise<void>;
 }
 
 function score(value: number | null): string {
@@ -24,6 +24,8 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [action, setAction] = useState<ModerationDecision | null>(null);
   const [notes, setNotes] = useState("");
+  const [publicDescription, setPublicDescription] = useState("");
+  const [publicDescriptionReviewed, setPublicDescriptionReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const photoRequest = useRef<AbortController | null>(null);
@@ -66,7 +68,8 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
   }
 
   const requiresNotes = action === "reject" || detail.override;
-  const canSubmit = detail.can_review && action !== null && (!requiresNotes || notes.trim() !== "") && !busy;
+  const needsTextReview = action === "approve" && publicDescription.trim() !== "";
+  const canSubmit = detail.can_review && action !== null && (!requiresNotes || notes.trim() !== "") && (!needsTextReview || publicDescriptionReviewed) && !busy;
 
   async function confirm() {
     if (!canSubmit || !action || submitting.current) return;
@@ -74,7 +77,11 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
     setBusy(true);
     setReviewError(null);
     try {
-      await onReview(detail.id, action, notes.trim(), detail.override);
+      if (needsTextReview) {
+        await onReview(detail.id, action, notes.trim(), detail.override, publicDescription.trim());
+      } else {
+        await onReview(detail.id, action, notes.trim(), detail.override);
+      }
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : "Non se puido gardar a decisión.");
     } finally {
@@ -94,7 +101,7 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
         <Button variant="ghost" onClick={onClose} disabled={busy}>Volver á cola</Button>
       </div>
       <div className="space-y-2">
-        <h3 className="font-medium text-gray-100">Datos do aviso</h3>
+        <h3 className="font-medium text-gray-100">Datos orixinais do aviso (privados)</h3>
         <p className="break-words text-base leading-relaxed text-gray-200">{detail.report.description || "Non se achegou unha descrición."}</p>
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <div><dt className="text-gray-400">Coordenadas declaradas</dt><dd className="tabular-nums text-gray-100">{detail.report.latitude.toFixed(5)}, {detail.report.longitude.toFixed(5)}</dd></div>
@@ -125,13 +132,29 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
             </div>
           ) : (
             <div className="space-y-3 rounded-xl border border-gray-600 p-4">
-              <p className="text-base text-gray-100">{action === "approve" ? "A aprobación publicará o aviso. Confirma que revisaches os datos dispoñibles." : "O rexeitamento impedirá a publicación do aviso."}</p>
+              <p className="text-base text-gray-100">{action === "approve" ? "A aprobación publicará o aviso cunha localización aproximada. Os datos orixinais seguirán privados." : "O rexeitamento impedirá a publicación do aviso."}</p>
+              {action === "approve" && (
+                <div className="space-y-2 border-b border-gray-700 pb-4">
+                  <label htmlFor="public-description" className="block text-sm font-medium text-gray-200">Descrición pública (opcional)</label>
+                  <textarea id="public-description" value={publicDescription} onChange={(event) => {
+                    setPublicDescription(event.target.value);
+                    setPublicDescriptionReviewed(false);
+                  }} disabled={busy} maxLength={1000} rows={3} className="w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-2 text-base text-gray-100 focus-ring" aria-describedby="public-description-hint" />
+                  <p id="public-description-hint" className="text-sm text-gray-300">Redacta só información útil e revisada. Exclúe nomes, enderezos exactos, teléfonos e detalles que identifiquen persoas. Se non podes facelo, deixa o campo en branco: publicarase sen descrición.</p>
+                  {needsTextReview && (
+                    <label className="flex items-start gap-2 text-sm text-gray-200">
+                      <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 focus-ring" checked={publicDescriptionReviewed} onChange={(event) => setPublicDescriptionReviewed(event.target.checked)} disabled={busy} />
+                      <span>Confirmei que o texto público non contén datos persoais.</span>
+                    </label>
+                  )}
+                </div>
+              )}
               <label htmlFor="moderation-note" className="block text-sm font-medium text-gray-200">Motivo da revisión</label>
               <textarea id="moderation-note" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} required={requiresNotes} disabled={busy} rows={3} className="w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-2 text-base text-gray-100 focus-ring" aria-describedby="review-note-hint" />
               <p id="review-note-hint" className="text-sm text-gray-400">{requiresNotes ? "Motivo obrigatorio." : "Motivo opcional."}</p>
               {reviewError && <p role="alert" className="text-sm text-red-300">{reviewError}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button variant="ghost" disabled={busy} onClick={() => { setAction(null); setReviewError(null); }}>Cancelar decisión</Button>
+                <Button variant="ghost" disabled={busy} onClick={() => { setAction(null); setReviewError(null); setPublicDescriptionReviewed(false); }}>Cancelar decisión</Button>
                 <Button variant={action === "approve" ? "primary" : "danger"} disabled={!canSubmit} isLoading={busy} onClick={confirm}>{action === "approve" ? "Confirmar aprobación" : "Confirmar rexeitamento"}</Button>
               </div>
             </div>

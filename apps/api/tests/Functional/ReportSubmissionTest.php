@@ -35,6 +35,22 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         ], json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
+    public function testAnonymousSubmissionCannotSupplyReviewedPublicDescription(): void
+    {
+        $client = static::createClient();
+        $this->postReport($client, $this->validReportPayload([
+            'description' => 'Original synthetic text',
+            'public_description' => 'Injected public text',
+            'public_description_reviewed' => true,
+        ]));
+        self::assertResponseStatusCodeSame(201);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $report = static::entityManager()->find(\App\Entity\CitizenReport::class, Uuid::fromString($data['id']));
+        self::assertInstanceOf(\App\Entity\CitizenReport::class, $report);
+        self::assertSame('Original synthetic text', $report->getReportDescription());
+        self::assertNull($report->getPublicDescription());
+    }
+
     public function testSubmissionCreatesExactlyOneModerationItemAndOnePriorityScoringCommand(): void
     {
         $client = static::createClient();

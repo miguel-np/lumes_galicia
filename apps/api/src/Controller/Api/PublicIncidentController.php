@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Dto\PublicReportDto;
 use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
@@ -142,25 +143,11 @@ final readonly class PublicIncidentController
 
         $items = [];
         foreach ($reports as $report) {
-            $geo = $report->getResolvedLocation();
-
-            $items[] = [
-                'id' => $report->getId()->toRfc4122(),
-                'latitude' => $report->getReportedLatitude(),
-                'longitude' => $report->getReportedLongitude(),
-                'severity' => self::SEVERITY_TO_FRONTEND[$report->getSeverityLevel()->value],
-                'status' => self::STATUS_TO_FRONTEND[$report->getValidationStatus()->value],
-                'description' => $report->getReportDescription() ?? '',
-                'photoUrl' => $report->getPublishedPhotoUrl(),
-                'thumbnailUrl' => null,
-                'municipality' => $geo['municipality'],
-                'province' => $geo['province'],
-                'locationSource' => $geo['source_version'],
-                'createdAt' => $report->getCreatedAt()->format('c'),
-                'updatedAt' => $report->getUpdatedAt()->format('c'),
-                'addressDescription' => null,
-                'reporterName' => null,
-            ];
+            $items[] = PublicReportDto::fromEntity(
+                $report,
+                self::SEVERITY_TO_FRONTEND[$report->getSeverityLevel()->value],
+                self::STATUS_TO_FRONTEND[$report->getValidationStatus()->value],
+            );
         }
 
         return new JsonResponse([

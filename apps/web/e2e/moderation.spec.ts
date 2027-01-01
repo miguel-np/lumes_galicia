@@ -85,3 +85,49 @@ test("administrator can enter the moderation supervision view", async ({ page })
   await page.getByRole("button", { name: "Supervisión" }).click();
   await expect(page.getByRole("heading", { name: "Cola de supervisión" })).toBeVisible();
 });
+
+test("moderator publishes a reviewed summary without disclosing original text or exact coordinates", async ({ page, request }) => {
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const privateText = "Aviso sintético privado E2E, teléfono ficticio 600000000";
+  const publicText = "Fume observado nunha zona de proba";
+  const submitted = await request.post(`${apiBase}/api/reports`, { data: {
+    latitude: 42.8778, longitude: -8.5472, phone_hash: `privacy-test-${Date.now()}`, severity: "medium", description: privateText,
+  } });
+  expect(submitted.status()).toBe(201);
+  const { id } = await submitted.json();
+  await page.goto("/auth/login?callbackUrl=%2Fmoderacion");
+  await page.getByLabel("Correo electrónico").fill("moderador@test.com");
+  await page.getByLabel("Contrasinal", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Acceder" }).click();
+  await expect(page).toHaveURL(/\/moderacion/);
+  const card = page.getByRole("article").filter({ hasText: "Moderado" });
+  await expect(card).toHaveCount(1);
+  await card.getByRole("button", { name: "Asumir revisión" }).click();
+  await expect(page.getByText(privateText)).toBeVisible();
+  for (const width of [320, 375, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.getByRole("button", { name: "Aprobar reporte" }).click();
+  const summary = page.getByLabel("Descrición pública (opcional)");
+  await expect(summary).toHaveValue("");
+  await summary.fill(publicText);
+  await expect(page.getByRole("button", { name: "Confirmar aprobación" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Confirmei que o texto público non contén datos persoais." }).check();
+  await page.getByRole("button", { name: "Confirmar aprobación" }).click();
+  await expect(page.getByRole("heading", { name: "Cola de revisión" })).toBeVisible();
+  const list = await request.get(`${apiBase}/api/reports?contract=2&limit=100`);
+  expect(list.ok()).toBeTruthy();
+  const item = (await list.json()).items.find((report: { id: string }) => report.id === id);
+  expect(item).toMatchObject({ description: publicText, latitude: 42.88, longitude: -8.55, locationApproximate: true, locationGridDegrees: 0.01 });
+  expect(JSON.stringify(item)).not.toContain(privateText);
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/map");
+  await page.getByRole("button", { name: "Amosar lista de avisos" }).click();
+  await page.getByRole("button", { name: new RegExp(publicText) }).click();
+  await expect(page.getByRole("heading", { name: "Detalles do aviso" })).toBeVisible();
+  await expect(page.getByText("Aproximada (arredor de 1 km)", { exact: true })).toBeVisible();
+  await expect(page.getByText(privateText)).toHaveCount(0);
+  await expect(page.getByText("42.8778")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

@@ -34,6 +34,26 @@ describe("assigned moderation detail", () => {
     expect(review).toHaveBeenCalledWith(detail.id, "approve", "Supervisión explícita", true);
   });
 
+  it("never copies original description and requires re-confirmation after editing public text", async () => {
+    const review = vi.fn().mockResolvedValue(undefined);
+    render(<ModerationReview detail={detail} token="synthetic" onClose={vi.fn()} onReview={review} />);
+    await userEvent.click(screen.getByRole("button", { name: "Aprobar reporte" }));
+    const summary = screen.getByLabelText("Descrición pública (opcional)");
+    expect(summary).toHaveValue("");
+    await userEvent.type(summary, "Resumo revisado");
+    const confirm = screen.getByRole("button", { name: "Confirmar aprobación" });
+    expect(confirm).toBeDisabled();
+    const reviewed = screen.getByRole("checkbox", { name: "Confirmei que o texto público non contén datos persoais." });
+    await userEvent.click(reviewed);
+    expect(confirm).toBeEnabled();
+    await userEvent.type(summary, " actualizado");
+    expect(reviewed).not.toBeChecked();
+    expect(confirm).toBeDisabled();
+    await userEvent.click(reviewed);
+    await userEvent.click(confirm);
+    expect(review).toHaveBeenCalledWith(detail.id, "approve", "", false, "Resumo revisado actualizado");
+  });
+
   it("only fetches private media on demand and presents an actionable error", async () => {
     const photo = vi.spyOn(moderationApi, "photo").mockRejectedValue(new Error("Foto non dispoñible"));
     render(<ModerationReview detail={detail} token="synthetic" onClose={vi.fn()} onReview={vi.fn()} />);

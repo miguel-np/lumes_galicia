@@ -124,9 +124,9 @@ export const moderationApi = {
     }
     return photo;
   },
-  async review(token: string, id: string, action: ModerationDecision, notes: string, override: boolean): Promise<z.infer<typeof mutationSchema>> {
+  async review(token: string, id: string, action: ModerationDecision, notes: string, override: boolean, publicDescription?: string): Promise<z.infer<typeof mutationSchema>> {
     return json(await request(token, `${itemPath(id)}/review`, {
-      method: "POST", body: JSON.stringify({ action, notes: notes.trim() || undefined, override }),
+      method: "POST", body: JSON.stringify({ action, notes: notes.trim() || undefined, override, ...(action === "approve" && publicDescription?.trim() ? { public_description: publicDescription.trim(), public_description_reviewed: true } : {}) }),
     }), mutationSchema);
   },
 };

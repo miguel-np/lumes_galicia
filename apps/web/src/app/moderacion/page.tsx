@@ -57,8 +57,8 @@ function ModerationWorkspace({ token, isAdmin }: { token: string; isAdmin: boole
     }
   }
 
-  async function review(id: string, action: ModerationDecision, notes: string, override: boolean) {
-    await moderationApi.review(token, id, action, notes, override);
+  async function review(id: string, action: ModerationDecision, notes: string, override: boolean, publicDescription?: string) {
+    await moderationApi.review(token, id, action, notes, override, publicDescription);
     setDetail(null);
     setActionError(null);
     await refresh();

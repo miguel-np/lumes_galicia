@@ -74,13 +74,14 @@ final class ModerationAuthorizationTest extends IsolatedWebTestCase
         self::assertSame([], $data['items']);
         $this->request($client, $token, 'GET', '/api/moderator/queue/'.$id.'?override=1');
         self::assertResponseStatusCodeSame(404);
-        $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve', 'override' => true]);
+        $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve', 'override' => true, 'public_description' => 'Unauthorized text', 'public_description_reviewed' => true]);
         self::assertResponseStatusCodeSame(404);
         $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/claim');
         self::assertResponseStatusCodeSame(409);
         $stored = static::entityManager()->getRepository(ModerationQueue::class)->find($id);
         self::assertNotNull($stored);
         self::assertSame(ModerationStatus::IN_REVIEW, $stored->getStatus());
+        self::assertNull($stored->getReport()->getPublicDescription());
         self::assertTrue($stored->getAssignedTo()?->getId()->equals($owner->getId()));
     }
 
@@ -97,15 +98,18 @@ final class ModerationAuthorizationTest extends IsolatedWebTestCase
         $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('in_review', $data['status']);
         self::assertArrayHasKey('latitude', $data['report']);
-        $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve', 'notes' => 'first decision']);
+        $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve', 'notes' => 'first decision', 'public_description' => 'Reviewed original summary', 'public_description_reviewed' => true]);
         self::assertResponseIsSuccessful();
         $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'reject', 'notes' => 'stale decision']);
+        self::assertResponseStatusCodeSame(409);
+        $this->request($client, $token, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve', 'public_description' => 'Stale replacement', 'public_description_reviewed' => true]);
         self::assertResponseStatusCodeSame(409);
         $stored = static::entityManager()->getRepository(ModerationQueue::class)->find($id);
         self::assertNotNull($stored);
         self::assertSame(ModerationStatus::APPROVED, $stored->getStatus());
         self::assertSame('first decision', $stored->getReviewNotes());
         self::assertSame(ValidationStatus::VALIDATED, $stored->getReport()->getValidationStatus());
+        self::assertSame('Reviewed original summary', $stored->getReport()->getPublicDescription());
     }
 
     public function testQueueLockPreventsConcurrentRowAcquisitionUntilCommit(): void

@@ -3,10 +3,30 @@ import { api } from "./api";
 
 const report = {
   id: "0189c5d5-6f33-7c1d-8ace-120000000001",
+  latitude: 42.88, longitude: -8.54, locationApproximate: true, locationGridDegrees: 0.01,
+  severity: "critico", status: "verificado",
+  description: "Synthetic fixture",
+  photoUrl: null, thumbnailUrl: null, reporterName: null,
   createdAt: "2026-12-31T12:00:00Z", updatedAt: "2026-12-31T12:00:00Z",
 };
 
+const page = (item: object) => ({ items: [item], total: 1, totalPages: 1, page: 1, limit: 20 });
+
 afterEach(() => vi.unstubAllGlobals());
+
+describe("approximate legacy public reports", () => {
+  const publicFixture = { ...report, municipality: "", province: "", addressDescription: null };
+  it("accepts explicitly approximate published coordinates", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(page(publicFixture))));
+    expect((await api.getFireIncidents()).items[0]?.latitude).toBe(42.88);
+  });
+  it.each([
+    { latitude: 42.8778 }, { longitude: -8.5472 }, { locationApproximate: false }, { locationGridDegrees: undefined }, { status: "pendiente" },
+  ])("rejects precise or nonpublic report data: %o", async (override) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(page({ ...publicFixture, ...override }))));
+    await expect(api.getFireIncidents()).rejects.toMatchObject({ status: 502 });
+  });
+});
 
 describe("public direct report status", () => {
   const validatedStatus = {
