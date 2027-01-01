@@ -10,14 +10,15 @@ RUN apk upgrade --no-cache \
         postgis-19=3.7.1-r0 coreutils posix-libc-utils-bin-2.44=2.44-r43 \
     && apk info -v | grep -Fx 'postgis-19-3.7.1-r0' \
     && getent passwd 65532 >/dev/null \
-    && mkdir -p /var/lib/postgresql/19/docker /run/postgresql /docker-entrypoint-initdb.d \
-    && chown -R 65532:65532 /var/lib/postgresql /run/postgresql \
-    && chmod 0700 /var/lib/postgresql/19/docker \
-    && chmod 0775 /run/postgresql
-ENV PG_MAJOR=19 PGDATA=/var/lib/postgresql/19/docker PGHOST=/run/postgresql LANG=C.UTF-8
+    && mkdir -p /var/lib/postgresql/19/docker /docker-entrypoint-initdb.d \
+    && chown -R 65532:65532 /var/lib/postgresql \
+    && chmod 0700 /var/lib/postgresql/19/docker
+ENV PG_MAJOR=19 PGDATA=/var/lib/postgresql/19/docker LANG=C.UTF-8
 COPY .github/ci/postgis-init.sql /docker-entrypoint-initdb.d/10-postgis.sql
 USER 65532:65532
 RUN --network=none postgres --version | grep -E '^postgres \(PostgreSQL\) 19\.0$'
 EXPOSE 5432
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["postgres", "-c", "unix_socket_directories=/run/postgresql"]
+# The upstream entrypoint clears PGHOST while initializing the database.
+# Keep both client and server on the Wolfi compiled default socket (/tmp).
+CMD ["postgres"]
