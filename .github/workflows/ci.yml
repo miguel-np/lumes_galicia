@@ -126,6 +126,13 @@ jobs:
           composer install --no-progress --prefer-dist --no-interaction
           php bin/console doctrine:migrations:migrate --no-interaction
           php bin/console lexik:jwt:generate-keypair --skip-if-exists
+      - name: Guard migration-owned schema objects
+        run: |
+          php bin/console doctrine:schema:update --dump-sql > schema-diff.sql
+          if grep -Ei '^[[:space:]]*DROP (TABLE|SEQUENCE|INDEX) ' schema-diff.sql; then
+            echo "Doctrine proposes dropping a table, sequence or index after migrations"
+            exit 1
+          fi
       - name: All unit, integration and functional tests
         run: vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml --log-junit=test-results.xml
 

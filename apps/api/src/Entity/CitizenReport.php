@@ -60,7 +60,7 @@ class CitizenReport
     private ?\DateTimeInterface $exifTimestamp = null;
 
     /** @var array<string, mixed>|null */
-    #[ORM\Column(type: Types::JSON, nullable: true)]
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
     private ?array $deviceInfo = null;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
@@ -79,7 +79,7 @@ class CitizenReport
     private ?string $moderationNotes = null;
 
     /** @var array<string, mixed>|null */
-    #[ORM\Column(type: Types::JSON, nullable: true)]
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
     private ?array $aiLabels = null;
 
     #[ORM\Column(type: Types::STRING, length: 128, nullable: true)]

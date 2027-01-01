@@ -33,7 +33,7 @@ class ModerationQueue
     #[ORM\Column(type: Types::STRING, length: 20, enumType: ModerationStatus::class)]
     private ModerationStatus $status;
 
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $priority = 0;
 
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
