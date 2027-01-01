@@ -122,9 +122,6 @@ export interface SubmitReportPayload {
   longitude: number;
   description: string;
   photo: File;
-  reporterName?: string;
-  reporterEmail?: string;
-  reporterPhone?: string;
 }
 
 export interface SubmitReportResponse {

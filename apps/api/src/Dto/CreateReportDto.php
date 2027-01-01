@@ -21,10 +21,6 @@ final readonly class CreateReportDto
         #[Assert\Range(min: -9.5, max: -6.5, notInRangeMessage: 'La longitud debe estar en Galicia')]
         public float $longitude,
 
-        #[Assert\NotBlank(message: 'El hash del teléfono es obligatorio')]
-        #[Assert\Type(type: 'string', message: 'El hash del teléfono debe ser un texto')]
-        public string $phoneHash,
-
         #[Assert\Choice(
             choices: ['low', 'medium', 'high', 'critical'],
             message: 'La severidad debe ser: low, medium, high o critical',
@@ -58,7 +54,6 @@ final readonly class CreateReportDto
         return new self(
             latitude: (float) ($data['latitude'] ?? 0.0),
             longitude: (float) ($data['longitude'] ?? 0.0),
-            phoneHash: (string) ($data['phone_hash'] ?? ''),
             severity: isset($data['severity']) ? (string) $data['severity'] : null,
             description: isset($data['description']) ? (string) $data['description'] : null,
             photoUrl: isset($data['photo_url']) ? (string) $data['photo_url'] : null,

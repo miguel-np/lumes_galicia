@@ -77,9 +77,6 @@ class CitizenReportController
         if (!isset($data['latitude'], $data['longitude']) || !is_numeric($data['latitude']) || !is_numeric($data['longitude'])) {
             return new JsonResponse(['error' => 'Latitude and longitude are required'], Response::HTTP_BAD_REQUEST);
         }
-        if (!isset($data['phone_hash']) || !is_string($data['phone_hash']) || '' === trim($data['phone_hash'])) {
-            return new JsonResponse(['error' => 'Phone hash is required'], Response::HTTP_BAD_REQUEST);
-        }
 
         // Only directly uploaded images are accepted. Never fetch a client-supplied URL.
         if (array_key_exists('photo_url', $data) && null !== $data['photo_url']) {
@@ -109,7 +106,10 @@ class CitizenReportController
         $severityEnum = $dto->getSeverityEnum();
 
         $report = new CitizenReport();
-        $report->setReporterPhoneHash(hash('sha256', $dto->phoneHash));
+        // Keep the historical non-null column compatible without retaining or
+        // deriving anything from contact details. This is random per report,
+        // not an identifier of the submitter; legacy phone_hash is ignored.
+        $report->setReporterPhoneHash(bin2hex(random_bytes(32)));
         $report->setReportedLatitude($dto->latitude);
         $report->setReportedLongitude($dto->longitude);
         $report->setResolvedLocation($this->geocodingService->resolve($dto->latitude, $dto->longitude));
