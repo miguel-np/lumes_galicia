@@ -24,6 +24,7 @@ install:
 # ── Database ─────────────────────────────────────────────────────────
 
 db-setup:
+	python3 .github/ci/require-disposable-db.py
 	@echo "Creando base de datos..."
 	php apps/api/bin/console doctrine:database:create --if-not-exists
 	@echo "Aplicando migraciones..."
@@ -32,6 +33,7 @@ db-setup:
 	php apps/api/bin/console doctrine:fixtures:load --no-interaction
 
 db-reset:
+	python3 .github/ci/require-disposable-db.py
 	@echo "Eliminando base de datos..."
 	php apps/api/bin/console doctrine:database:drop --force --if-exists
 	@echo "Recreando..."

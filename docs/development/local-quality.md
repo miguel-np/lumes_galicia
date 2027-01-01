@@ -57,6 +57,20 @@ Consulta las órdenes exactas del job `browser-tests` antes de ejecutarla.
 `make test` no sustituye E2E, cobertura ni los controles de seguridad.
 `make test-coverage` necesita un controlador de cobertura compatible.
 
+## Carga de fixtures o reinicio explícito
+
+`make db-setup` carga fixtures de ejemplo y puede purgar tablas; `make db-reset`
+elimina y vuelve a crear la base. Ambos requieren `APP_ENV=test`, las dos URLs
+iguales y explícitas de PostgreSQL de loopback, nombre base terminado en
+`_disposable`, puerto explícito y `LUMES_CONFIRM_DISPOSABLE_DB=YES`. Symfony
+añade `_test` al nombre base. No se admiten parámetros de conexión ambiguos,
+como `host` o `dbname` en la query. La comprobación no se conecta a la base:
+es una barrera contra errores accidentales, no una prueba de que el destino
+carezca de datos reales. Nunca usar un túnel a un servidor ni reutilizar una
+base existente. Si no hace falta purgar o cargar fixtures, utiliza la migración
+expresa de la sección anterior. Las pruebas de esta barrera simulan los
+comandos; no eliminan ninguna base ni cargan datos en un entorno real.
+
 ## Qué está y qué no está validado
 
 Los workflows comprueban instalación limpia, migraciones, lint y análisis
