@@ -1,0 +1,59 @@
+name: Local Docker Compose
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - '.github/ci/api.Dockerfile'
+      - '.github/workflows/local-compose.yml'
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'infra/docker/docker-compose.yml'
+      - 'packages/shared-types/**'
+      - 'package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-compose-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-smoke:
+    name: Start the local stack and verify HTTP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      COMPOSE_FILE: infra/docker/docker-compose.yml
+      COMPOSE_PROJECT_NAME: lume-compose-smoke
+      LUMES_DEV_DB_PASSWORD: synthetic-local-compose-db
+      LUMES_DEV_APP_SECRET: synthetic-local-compose-session
+      LUMES_DEV_JWT_PASSPHRASE: synthetic-local-compose-jwt
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate and start API, web and worker
+        run: |
+          docker compose --profile worker config --quiet
+          docker compose --profile worker up --build --wait --wait-timeout 240
+      - name: Check health, submit a photo-free report and load the homepage
+        run: |
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8000/api/health
+          curl --fail --silent --show-error --max-time 10 \
+            -H 'Content-Type: application/json' \
+            --data '{"latitude":42.88,"longitude":-8.54,"severity":"low","description":"Synthetic Compose smoke report"}' \
+            http://127.0.0.1:8000/api/reports | jq -e '.status == "pending" and (.id | type == "string")'
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 3 --max-time 45 \
+            http://127.0.0.1:3000/ --output "$RUNNER_TEMP/lume-index.html"
+          grep -F 'href="tel:085"' "$RUNNER_TEMP/lume-index.html"
+          grep -F 'href="tel:112"' "$RUNNER_TEMP/lume-index.html"
+          docker compose --profile worker ps --status running --services | grep -Fx worker
+      - name: Show local runtime logs
+        if: failure()
+        run: docker compose --profile worker logs --tail 100
+      - name: Stop disposable services and remove their volumes
+        if: always()
+        run: docker compose --profile worker down --volumes
