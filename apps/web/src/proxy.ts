@@ -9,7 +9,7 @@ export default withAuth(
 
     if (pathname.startsWith("/moderacion")) {
       const roles = (token?.roles as string[]) || [];
-      if (!roles.includes("ROLE_MODERATOR")) {
+      if (!roles.includes("ROLE_MODERATOR") && !roles.includes("ROLE_ADMIN")) {
         return NextResponse.redirect(new URL("/", req.url));
       }
     }

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Scoring;
 
 use App\Service\CircuitBreakerService;
+use App\Service\Validation\ResolutionValidationServiceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\Mime\Part\DataPart;
+use Symfony\Component\Mime\Part\Multipart\FormDataPart;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class ImageScoringService implements ImageScoringServiceInterface
@@ -15,6 +18,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
 
     public function __construct(
         private readonly CircuitBreakerService $circuitBreaker,
+        private readonly ResolutionValidationServiceInterface $resolutionValidator,
         private readonly ?LoggerInterface $logger = null,
         private readonly string $googleVisionApiKey = '',
         private readonly string $googleVisionEndpoint = 'https://vision.googleapis.com/v1/images:annotate',
@@ -24,22 +28,21 @@ final class ImageScoringService implements ImageScoringServiceInterface
         private readonly string $hiveModerationApiKey = '',
         private readonly string $hiveModerationApiUrl = 'https://api.thehive.ai/api/v2/task/sync',
         private readonly int $timeoutSeconds = 45,
+        private readonly bool $allowExternalPrivateMedia = false,
+        ?HttpClientInterface $httpClient = null,
     ) {
-        $this->httpClient = HttpClient::create([
+        $this->httpClient = ($httpClient ?? HttpClient::create())->withOptions([
             'timeout' => $this->timeoutSeconds,
             'max_duration' => $this->timeoutSeconds,
+            'max_redirects' => 0,
         ]);
     }
 
-    public function score(string $imageUrl): AggregatedScore
+    public function scoreBytes(string $imageBytes): AggregatedScore
     {
         $score = new AggregatedScore();
-        $imageBytes = $this->fetchImageBytes($imageUrl);
-
-        if (null === $imageBytes) {
-            $this->logger?->error('ImageScoringService: failed to fetch image from URL: {url}', ['url' => $imageUrl]);
-
-            return $score;
+        if (!$this->resolutionValidator->validate($imageBytes)->isValid) {
+            throw new \InvalidArgumentException('Image scoring requires valid bounded image data.');
         }
 
         $scoringPromises = [];
@@ -50,7 +53,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
             ? $this->scoreWithAwsRekognitionAsync($imageBytes)
             : null;
         $scoringPromises['hive'] = $this->canUseHiveModeration()
-            ? $this->scoreWithHiveModerationAsync($imageUrl)
+            ? $this->scoreWithHiveModerationAsync($imageBytes)
             : null;
 
         foreach ($scoringPromises as $service => $promise) {
@@ -66,10 +69,9 @@ final class ImageScoringService implements ImageScoringServiceInterface
                     'aws' => $this->processAwsRekognitionResult($score, $result),
                     default => $this->processHiveModerationResult($score, $result),
                 };
-            } catch (\Throwable $e) {
-                $this->logger?->warning('ImageScoringService: {service} scoring failed: {message}', [
+            } catch (\Throwable) {
+                $this->logger?->warning('ImageScoringService: {service} scoring failed', [
                     'service' => $service,
-                    'message' => $e->getMessage(),
                 ]);
 
                 $this->circuitBreaker->recordFailure();
@@ -90,24 +92,6 @@ final class ImageScoringService implements ImageScoringServiceInterface
         $score->decision = $this->determineDecision($score);
 
         return $score;
-    }
-
-    private function fetchImageBytes(string $imageUrl): ?string
-    {
-        try {
-            $response = $this->httpClient->request('GET', $imageUrl);
-            $statusCode = $response->getStatusCode();
-
-            if (200 !== $statusCode) {
-                return null;
-            }
-
-            $content = $response->getContent(false);
-
-            return '' !== $content ? $content : null;
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     private function scoreWithGoogleVisionAsync(string $imageBytes): callable
@@ -160,17 +144,18 @@ final class ImageScoringService implements ImageScoringServiceInterface
         };
     }
 
-    private function scoreWithHiveModerationAsync(string $imageUrl): callable
+    private function scoreWithHiveModerationAsync(string $imageBytes): callable
     {
-        return function () use ($imageUrl): array {
+        return function () use ($imageBytes): array {
+            // Hive's model-only API accepts a multipart media upload. Never forward a user URL or a private storage URL.
+            $metadata = getimagesizefromstring($imageBytes);
+            if (false === $metadata) {
+                throw new \InvalidArgumentException('Cannot determine validated image format.');
+            }
+            $media = new FormDataPart(['media' => new DataPart($imageBytes, 'image.'.image_type_to_extension($metadata[2], false), $metadata['mime'])]);
             $response = $this->httpClient->request('POST', $this->hiveModerationApiUrl, [
-                'headers' => [
-                    'Authorization' => 'Token '.$this->hiveModerationApiKey,
-                    'Content-Type' => 'application/json',
-                ],
-                'json' => [
-                    'url' => $imageUrl,
-                ],
+                'headers' => array_merge($media->getPreparedHeaders()->toArray(), ['Authorization: Token '.$this->hiveModerationApiKey]),
+                'body' => $media->bodyToIterable(),
             ]);
 
             $this->circuitBreaker->recordSuccess();
@@ -384,16 +369,16 @@ final class ImageScoringService implements ImageScoringServiceInterface
 
     private function canUseGoogleVision(): bool
     {
-        return '' !== $this->googleVisionApiKey && $this->circuitBreaker->isAvailable();
+        return $this->allowExternalPrivateMedia && '' !== $this->googleVisionApiKey && $this->circuitBreaker->isAvailable();
     }
 
     private function canUseAwsRekognition(): bool
     {
-        return '' !== $this->awsRekognitionKey && '' !== $this->awsRekognitionSecret && $this->circuitBreaker->isAvailable();
+        return $this->allowExternalPrivateMedia && '' !== $this->awsRekognitionKey && '' !== $this->awsRekognitionSecret && $this->circuitBreaker->isAvailable();
     }
 
     private function canUseHiveModeration(): bool
     {
-        return '' !== $this->hiveModerationApiKey && $this->circuitBreaker->isAvailable();
+        return $this->allowExternalPrivateMedia && '' !== $this->hiveModerationApiKey && $this->circuitBreaker->isAvailable();
     }
 }

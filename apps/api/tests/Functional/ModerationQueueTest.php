@@ -9,6 +9,7 @@ use App\Entity\Enum\ModerationStatus;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
+use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Uid\Uuid;
@@ -66,6 +67,18 @@ class ModerationQueueTest extends IsolatedWebTestCase
         $em->flush();
 
         return $queueItem;
+    }
+
+    private function createAssignedQueueItem(): ModerationQueue
+    {
+        $item = $this->createQueueItem();
+        $em = static::entityManager();
+        $email = $this->fixtureEmail('moderator@test.lumesgalicia.local');
+        $owner = $em->getRepository(User::class)->findOneBy(['email' => $email]) ?? $this->createModeratorUser();
+        $item->markInReview($owner);
+        $em->flush();
+
+        return $item;
     }
 
     public function testItRequiresAuthenticationForQueue(): void
@@ -141,7 +154,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItReturnsQueueItem(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122());
 
@@ -161,7 +174,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItReturnsQueueItemReportDetails(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122());
 
@@ -179,7 +192,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItApprovesReport(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
@@ -200,7 +213,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItRejectsReport(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
@@ -220,7 +233,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItRequiresNotesWhenRejecting(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
@@ -238,7 +251,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItRejectsEmptyNotesWhenRejecting(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
@@ -251,7 +264,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItRejectsInvalidAction(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'invalid',
@@ -269,7 +282,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItRejectsMissingAction(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'notes' => 'Some notes',
@@ -281,7 +294,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItAllowsApproveWithoutNotes(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
@@ -305,7 +318,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
         ];
 
         for ($i = 0; $i < 301; ++$i) {
-            $newQueueItem = $this->createQueueItem();
+            $newQueueItem = $this->createAssignedQueueItem();
 
             $client->request('POST', '/api/moderator/queue/'.$newQueueItem->getId()->toRfc4122().'/review', [], [], $server, json_encode([
                 'action' => 'approve',
@@ -354,7 +367,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItRejectsInvalidJsonInReview(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $token = $this->authenticateAsModerator($client);
 
@@ -369,7 +382,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItUpdatesReportStatusOnApproval(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
@@ -392,7 +405,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItUpdatesReportStatusOnRejection(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
@@ -414,7 +427,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItPreservesModerationNotesOnReportEntity(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
@@ -450,7 +463,7 @@ class ModerationQueueTest extends IsolatedWebTestCase
     public function testItReturnsQueueItemWithCorrectContentType(): void
     {
         $client = static::createClient();
-        $queueItem = $this->createQueueItem();
+        $queueItem = $this->createAssignedQueueItem();
 
         $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122());
 

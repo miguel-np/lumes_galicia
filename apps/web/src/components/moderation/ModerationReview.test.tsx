@@ -1,0 +1,46 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ModerationReview from "./ModerationReview";
+import { moderationApi, type ModerationDetail } from "@/lib/moderation-api";
+
+const detail: ModerationDetail = {
+  id: "0189c5d5-6f33-7c1d-8ace-120000000001", report_id: "0189c5d5-6f33-7c1d-8ace-120000000002",
+  status: "in_review", priority: 3, created_at: "2027-01-01T00:00:00Z", can_review: true, override: false,
+  report: { severity: "high", has_photo: true, description: "Synthetic report", latitude: 42, longitude: -8,
+    exif_timestamp: null, ai_score: null, technical_score: null },
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("assigned moderation detail", () => {
+  it("requires explicit approval confirmation for the selected item", async () => {
+    const review = vi.fn().mockResolvedValue(undefined);
+    render(<ModerationReview detail={detail} token="synthetic" onClose={vi.fn()} onReview={review} />);
+    await userEvent.click(screen.getByRole("button", { name: "Aprobar reporte" }));
+    expect(review).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar aprobación" }));
+    expect(review).toHaveBeenCalledWith(detail.id, "approve", "", false);
+  });
+
+  it("requires a reason before submitting an administrator override", async () => {
+    const review = vi.fn().mockResolvedValue(undefined);
+    render(<ModerationReview detail={{ ...detail, override: true }} token="synthetic" onClose={vi.fn()} onReview={review} />);
+    await userEvent.click(screen.getByRole("button", { name: "Aprobar reporte" }));
+    const confirm = screen.getByRole("button", { name: "Confirmar aprobación" });
+    expect(confirm).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Motivo da revisión"), "Supervisión explícita");
+    await userEvent.click(confirm);
+    expect(review).toHaveBeenCalledWith(detail.id, "approve", "Supervisión explícita", true);
+  });
+
+  it("only fetches private media on demand and presents an actionable error", async () => {
+    const photo = vi.spyOn(moderationApi, "photo").mockRejectedValue(new Error("Foto non dispoñible"));
+    render(<ModerationReview detail={detail} token="synthetic" onClose={vi.fn()} onReview={vi.fn()} />);
+    expect(photo).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Ver fotografía privada" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Foto non dispoñible"));
+    expect(photo).toHaveBeenCalledWith("synthetic", detail.id, false, expect.any(AbortSignal));
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+});

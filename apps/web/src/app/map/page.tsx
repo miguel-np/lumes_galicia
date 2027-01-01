@@ -11,7 +11,8 @@ import Modal from "@/components/ui/Modal";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { SkeletonList } from "@/components/Skeleton";
 import { useFireReports } from "@/hooks/useFireReports";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { parseReportLocation } from "@/lib/report-location";
 import type { FireReport } from "@/lib/adapters";
 
 const FireMap = dynamic(() => import("@/components/map/FireMap"), {
@@ -23,11 +24,16 @@ const FireMap = dynamic(() => import("@/components/map/FireMap"), {
   ),
 });
 
+const ReportLocationPicker = dynamic(() => import("@/components/map/ReportLocationPicker"), {
+  ssr: false,
+  loading: () => <p role="status" className="text-sm text-gray-400">Cargando selector de mapa…</p>,
+});
+
 type SeverityFilter = "" | "bajo" | "moderado" | "alto" | "extremo" | "critico";
 
 interface ReportFormData {
-  latitude: number;
-  longitude: number;
+  latitude: string;
+  longitude: string;
   description: string;
   reporterName: string;
   reporterEmail: string;
@@ -57,8 +63,8 @@ function MapContent() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [reportForm, setReportForm] = useState<ReportFormData>({
-    latitude: 42.8,
-    longitude: -7.8,
+    latitude: "",
+    longitude: "",
     description: "",
     reporterName: "",
     reporterEmail: "",
@@ -66,6 +72,14 @@ function MapContent() {
     photo: null,
   });
   const [submitting, setSubmitting] = useState(false);
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const location = parseReportLocation(reportForm.latitude, reportForm.longitude);
+  const selectLocation = useCallback((latitude: string, longitude: string) => {
+    setReportForm((previous) => ({ ...previous, latitude, longitude }));
+    setLocationConfirmed(false);
+    setSubmitError(null);
+  }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { reports, loading, error, totalPages, page, setPage } =
@@ -83,6 +97,8 @@ function MapContent() {
   }, []);
 
   const handleSubmitReport = async () => {
+    if (submitting || !location || !locationConfirmed) return;
+    setSubmitError(null);
     if (!reportForm.photo) {
       toast.error("Selecciona unha foto para o reporte");
       return;
@@ -95,8 +111,8 @@ function MapContent() {
     setSubmitting(true);
     try {
       await api.submitReport({
-        latitude: reportForm.latitude,
-        longitude: reportForm.longitude,
+        latitude: location.latitude,
+        longitude: location.longitude,
         description: reportForm.description,
         photo: reportForm.photo,
         reporterName: reportForm.reporterName || undefined,
@@ -105,9 +121,10 @@ function MapContent() {
       });
       toast.success("Reporte enviado correctamente!");
       setReportModalOpen(false);
+      setLocationConfirmed(false);
       setReportForm({
-        latitude: 42.8,
-        longitude: -7.8,
+        latitude: "",
+        longitude: "",
         description: "",
         reporterName: "",
         reporterEmail: "",
@@ -115,9 +132,17 @@ function MapContent() {
         photo: null,
       });
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Erro ao enviar o reporte"
-      );
+      if (err instanceof ApiError && err.status === 422) {
+        setSubmitError("A foto non cumpre os requisitos de calidade. Selecciona outra imaxe.");
+      } else if (err instanceof ApiError && err.status === 413) {
+        setSubmitError("A foto supera o tamaño permitido. Selecciona outra imaxe.");
+      } else if (err instanceof ApiError && err.status === 429) {
+        setSubmitError("Límite de avisos alcanzado. Os datos consérvanse.");
+      } else if (err instanceof ApiError && err.status === 400) {
+        setSubmitError("Revisa os datos do aviso. Os datos consérvanse.");
+      } else {
+        setSubmitError("Non se puido confirmar o envío do aviso. Os datos consérvanse; comproba a conexión antes de repetir.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -414,7 +439,7 @@ function MapContent() {
 
       <Modal
         isOpen={reportModalOpen}
-        onClose={() => setReportModalOpen(false)}
+        onClose={() => { if (!submitting) setReportModalOpen(false); }}
         title="Reportar incendio forestal"
         size="lg"
         footer={
@@ -430,6 +455,7 @@ function MapContent() {
               variant="danger"
               onClick={handleSubmitReport}
               isLoading={submitting}
+              disabled={!location || !locationConfirmed}
             >
               Enviar reporte
             </Button>
@@ -437,46 +463,49 @@ function MapContent() {
         }
       >
         <div className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm text-gray-400">
-              Localización (fai clic no mapa)
-            </label>
-            <div className="flex gap-3">
-              <input
-                type="number"
-                step="any"
-                value={reportForm.latitude}
-                onChange={(e) =>
-                  setReportForm((prev) => ({
-                    ...prev,
-                    latitude: parseFloat(e.target.value) || 0,
-                  }))
-                }
-                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
-                placeholder="Latitude"
-              />
-              <input
-                type="number"
-                step="any"
-                value={reportForm.longitude}
-                onChange={(e) =>
-                  setReportForm((prev) => ({
-                    ...prev,
-                    longitude: parseFloat(e.target.value) || 0,
-                  }))
-                }
-                className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
-                placeholder="Lonxitude"
-              />
+          <fieldset className="min-w-0 space-y-3">
+            <legend className="mb-1 font-medium text-gray-200">Localización do aviso</legend>
+            <p id="location-help" className="text-sm text-gray-400">
+              Selecciona no mapa ou escribe as coordenadas do foco. Non se usa a túa localización automática.
+            </p>
+            <ReportLocationPicker location={location} onSelect={selectLocation} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="report-latitude" className="mb-1 block text-sm text-gray-400">Latitude</label>
+                <input id="report-latitude" type="number" step="any" min={41} max={44} required
+                  value={reportForm.latitude} onChange={(e) => selectLocation(e.target.value, reportForm.longitude)}
+                  aria-describedby="location-help"
+                  className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                  placeholder="41 a 44" />
+              </div>
+              <div>
+                <label htmlFor="report-longitude" className="mb-1 block text-sm text-gray-400">Lonxitude</label>
+                <input id="report-longitude" type="number" step="any" min={-9.5} max={-6.5} required
+                  value={reportForm.longitude} onChange={(e) => selectLocation(reportForm.latitude, e.target.value)}
+                  aria-describedby="location-help"
+                  className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
+                  placeholder="-9.5 a -6.5" />
+              </div>
             </div>
-          </div>
+            {!location && (reportForm.latitude || reportForm.longitude) && (
+              <p role="status" className="text-sm text-amber-200">Indica coordenadas válidas: latitude 41–44 e lonxitude -9,5 a -6,5.</p>
+            )}
+            <label className="flex items-start gap-2 text-sm text-gray-200">
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={locationConfirmed} disabled={!location}
+                onChange={(e) => setLocationConfirmed(e.target.checked)} />
+              Confirmo que esta é a localización do foco.
+            </label>
+          </fieldset>
+
+          {submitError && <p role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-300">{submitError}</p>}
 
           <div>
-            <label className="mb-1 block text-sm text-gray-400">
+            <label htmlFor="report-photo" className="mb-1 block text-sm text-gray-400">
               Foto do incendio <span className="text-danger-500">*</span>
             </label>
             <input
               ref={fileInputRef}
+              id="report-photo"
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {
@@ -491,10 +520,11 @@ function MapContent() {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm text-gray-400">
+            <label htmlFor="report-description" className="mb-1 block text-sm text-gray-400">
               Descrición <span className="text-danger-500">*</span>
             </label>
             <textarea
+              id="report-description"
               value={reportForm.description}
               onChange={(e) =>
                 setReportForm((prev) => ({

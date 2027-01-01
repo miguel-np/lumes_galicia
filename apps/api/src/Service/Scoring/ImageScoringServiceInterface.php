@@ -6,5 +6,5 @@ namespace App\Service\Scoring;
 
 interface ImageScoringServiceInterface
 {
-    public function score(string $imageUrl): AggregatedScore;
+    public function scoreBytes(string $imageBytes): AggregatedScore;
 }

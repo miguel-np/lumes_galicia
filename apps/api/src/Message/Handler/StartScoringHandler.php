@@ -6,7 +6,8 @@ namespace App\Message\Handler;
 
 use App\Entity\CitizenReport;
 use App\Message\Command\ScoreReportCommand;
-use App\Service\Scoring\ImageScoringService;
+use App\Service\Scoring\ImageScoringServiceInterface;
+use App\Service\Storage\S3StorageServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -16,7 +17,8 @@ class StartScoringHandler
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly ImageScoringService $imageScoringService,
+        private readonly ImageScoringServiceInterface $imageScoringService,
+        private readonly S3StorageServiceInterface $storage,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -33,10 +35,10 @@ class StartScoringHandler
             return;
         }
 
-        $photoUrl = $report->getPhotoUrl();
+        $key = $report->getPhotoS3Key();
 
-        if (null === $photoUrl) {
-            $this->logger?->warning('StartScoringHandler: report has no photo URL: {id}', [
+        if (null === $key) {
+            $this->logger?->warning('StartScoringHandler: report has no private image key: {id}', [
                 'id' => $command->reportId->toRfc4122(),
             ]);
 
@@ -47,7 +49,7 @@ class StartScoringHandler
             'id' => $command->reportId->toRfc4122(),
         ]);
 
-        $score = $this->imageScoringService->score($photoUrl);
+        $score = $this->imageScoringService->scoreBytes($this->storage->readOriginal($key));
 
         $report->setAiScore($score->combinedScore);
         $report->setAiLabels($score->toArray());
