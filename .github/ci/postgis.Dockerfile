@@ -8,7 +8,7 @@ RUN apk upgrade --no-cache \
         postgresql-19=19.0-r3 postgresql-19-client=19.0-r3 \
         postgresql-19-oci-entrypoint-compat-base=19.0-r3 \
         postgis-19=3.7.1-r0 coreutils posix-libc-utils-bin-2.44=2.44-r43 \
-    && apk info -v postgis-19 | grep -Fx 'postgis-19-3.7.1-r0' \
+    && apk info -v | grep -Fx 'postgis-19-3.7.1-r0' \
     && getent passwd 65532 >/dev/null \
     && mkdir -p /var/lib/postgresql/19/docker /run/postgresql /docker-entrypoint-initdb.d \
     && chown -R 65532:65532 /var/lib/postgresql /run/postgresql \
