@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Scoring;
 
-use App\Service\CircuitBreakerService;
+use App\Service\CircuitBreakerInterface;
 use App\Service\Validation\ResolutionValidationServiceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
@@ -17,7 +17,9 @@ final class ImageScoringService implements ImageScoringServiceInterface
     private HttpClientInterface $httpClient;
 
     public function __construct(
-        private readonly CircuitBreakerService $circuitBreaker,
+        private readonly CircuitBreakerInterface $googleCircuitBreaker,
+        private readonly CircuitBreakerInterface $awsCircuitBreaker,
+        private readonly CircuitBreakerInterface $hiveCircuitBreaker,
         private readonly ResolutionValidationServiceInterface $resolutionValidator,
         private readonly ?LoggerInterface $logger = null,
         private readonly string $googleVisionApiKey = '',
@@ -61,6 +63,12 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 continue;
             }
 
+            $breaker = match ($service) {
+                'google' => $this->googleCircuitBreaker,
+                'aws' => $this->awsCircuitBreaker,
+                default => $this->hiveCircuitBreaker,
+            };
+
             try {
                 $result = $promise();
 
@@ -69,12 +77,13 @@ final class ImageScoringService implements ImageScoringServiceInterface
                     'aws' => $this->processAwsRekognitionResult($score, $result),
                     default => $this->processHiveModerationResult($score, $result),
                 };
+                $breaker->recordSuccess();
             } catch (\Throwable) {
                 $this->logger?->warning('ImageScoringService: {service} scoring failed', [
                     'service' => $service,
                 ]);
 
-                $this->circuitBreaker->recordFailure();
+                $breaker->recordFailure();
             }
         }
 
@@ -109,10 +118,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 ],
             ]);
 
-            $data = $response->toArray();
-            $this->circuitBreaker->recordSuccess();
-
-            return $data;
+            return $response->toArray();
         };
     }
 
@@ -134,10 +140,7 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 ]),
             ]);
 
-            $data = $response->toArray();
-            $this->circuitBreaker->recordSuccess();
-
-            return $data;
+            return $response->toArray();
         };
     }
 
@@ -155,32 +158,36 @@ final class ImageScoringService implements ImageScoringServiceInterface
                 'body' => $media->bodyToIterable(),
             ]);
 
-            $data = $response->toArray();
-            $this->circuitBreaker->recordSuccess();
-
-            return $data;
+            return $response->toArray();
         };
     }
 
     /** @param array<string, mixed> $data */
     private function processGoogleVisionResult(AggregatedScore $score, array $data): void
     {
-        $responses = $data['responses'] ?? [];
-
-        if (empty($responses)) {
-            return;
+        $responses = $data['responses'] ?? null;
+        if (!is_array($responses) || !isset($responses[0]) || !is_array($responses[0]) || isset($responses[0]['error'])) {
+            throw new \UnexpectedValueException('Invalid Google Vision response.');
         }
 
         $response = $responses[0];
-
+        if (!isset($response['labelAnnotations']) && !isset($response['safeSearchAnnotation'])) {
+            throw new \UnexpectedValueException('Missing Google Vision annotations.');
+        }
         $labels = [];
         $labelAnnotations = $response['labelAnnotations'] ?? [];
-
+        if (!is_array($labelAnnotations)) {
+            throw new \UnexpectedValueException('Invalid Google Vision annotations.');
+        }
         foreach ($labelAnnotations as $label) {
-            $labels[] = [
-                'name' => $label['description'],
-                'confidence' => $label['score'],
-            ];
+            if (!is_array($label) || !is_string($label['description'] ?? null) || !is_numeric($label['score'] ?? null)) {
+                throw new \UnexpectedValueException('Invalid Google Vision label.');
+            }
+            $scoreValue = (float) $label['score'];
+            if (!is_finite($scoreValue) || $scoreValue < 0 || $scoreValue > 1 || '' === trim($label['description'])) {
+                throw new \UnexpectedValueException('Invalid Google Vision confidence.');
+            }
+            $labels[] = ['name' => $label['description'], 'confidence' => $scoreValue];
         }
 
         $score->googleVisionLabels = $labels;
@@ -210,13 +217,19 @@ final class ImageScoringService implements ImageScoringServiceInterface
     private function processAwsRekognitionResult(AggregatedScore $score, array $data): void
     {
         $labels = [];
-        $labelList = $data['Labels'] ?? [];
-
+        $labelList = $data['Labels'] ?? null;
+        if (!is_array($labelList)) {
+            throw new \UnexpectedValueException('Missing AWS Rekognition labels.');
+        }
         foreach ($labelList as $label) {
-            $labels[] = [
-                'name' => $label['Name'],
-                'confidence' => $label['Confidence'] / 100.0,
-            ];
+            if (!is_array($label) || !is_string($label['Name'] ?? null) || !is_numeric($label['Confidence'] ?? null)) {
+                throw new \UnexpectedValueException('Invalid AWS Rekognition label.');
+            }
+            $confidence = (float) $label['Confidence'];
+            if (!is_finite($confidence) || $confidence < 0 || $confidence > 100 || '' === trim($label['Name'])) {
+                throw new \UnexpectedValueException('Invalid AWS Rekognition confidence.');
+            }
+            $labels[] = ['name' => $label['Name'], 'confidence' => $confidence / 100.0];
         }
 
         $score->awsRekognitionLabels = $labels;
@@ -230,18 +243,24 @@ final class ImageScoringService implements ImageScoringServiceInterface
     /** @param array<string, mixed> $data */
     private function processHiveModerationResult(AggregatedScore $score, array $data): void
     {
-        $status = $data['status'] ?? [];
-
-        if (empty($status)) {
-            return;
+        $status = $data['status'] ?? null;
+        if (!is_array($status) || [] === $status) {
+            throw new \UnexpectedValueException('Missing Hive Moderation output.');
         }
 
         $classes = [];
         $flags = [];
 
         foreach ($status as $item) {
-            $className = $item['response']['output'][0]['class'] ?? 'unknown';
-            $classScore = $item['response']['output'][0]['score'] ?? 0;
+            $className = $item['response']['output'][0]['class'] ?? null;
+            $rawScore = $item['response']['output'][0]['score'] ?? null;
+            if (!is_string($className) || '' === trim($className) || !is_numeric($rawScore)) {
+                throw new \UnexpectedValueException('Invalid Hive Moderation class.');
+            }
+            $classScore = (float) $rawScore;
+            if (!is_finite($classScore) || $classScore < 0 || $classScore > 1) {
+                throw new \UnexpectedValueException('Invalid Hive Moderation confidence.');
+            }
 
             $classes[] = [
                 'class' => $className,
@@ -254,9 +273,8 @@ final class ImageScoringService implements ImageScoringServiceInterface
         }
 
         $score->hiveModerationFlags = $flags;
-        $score->hiveModerationScore = \count($classes) > 0
-            ? round(array_sum(array_column($classes, 'score')) / \count($classes), 4)
-            : null;
+        // The validated status is non-empty; every entry yields one class.
+        $score->hiveModerationScore = round(array_sum(array_column($classes, 'score')) / \count($classes), 4);
 
         $nsfwScore = array_reduce($classes, static function (float $carry, array $class) {
             $nsfwClasses = ['general_nsfw', 'yes_nsfw', 'explicit_nudity', 'suggestive'];
@@ -273,16 +291,16 @@ final class ImageScoringService implements ImageScoringServiceInterface
 
     private function canUseGoogleVision(): bool
     {
-        return $this->allowExternalPrivateMedia && '' !== $this->googleVisionApiKey && $this->circuitBreaker->isAvailable();
+        return $this->allowExternalPrivateMedia && '' !== $this->googleVisionApiKey && $this->googleCircuitBreaker->isAvailable();
     }
 
     private function canUseAwsRekognition(): bool
     {
-        return $this->allowExternalPrivateMedia && '' !== $this->awsRekognitionKey && '' !== $this->awsRekognitionSecret && $this->circuitBreaker->isAvailable();
+        return $this->allowExternalPrivateMedia && '' !== $this->awsRekognitionKey && '' !== $this->awsRekognitionSecret && $this->awsCircuitBreaker->isAvailable();
     }
 
     private function canUseHiveModeration(): bool
     {
-        return $this->allowExternalPrivateMedia && '' !== $this->hiveModerationApiKey && $this->circuitBreaker->isAvailable();
+        return $this->allowExternalPrivateMedia && '' !== $this->hiveModerationApiKey && $this->hiveCircuitBreaker->isAvailable();
     }
 }
