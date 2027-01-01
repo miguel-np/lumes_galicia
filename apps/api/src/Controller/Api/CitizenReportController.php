@@ -146,7 +146,7 @@ class CitizenReportController
                 $originalS3Key = $this->storageService->storeOriginal($imageBytes);
                 $report->setPhotoS3Key($originalS3Key);
 
-                if ($anonymizedResult['safe'] && !$anonymizedResult['explicitContent']) {
+                if (true === $anonymizedResult['safe'] && false === $anonymizedResult['explicitContent'] && '' !== $anonymizedResult['anonymizedBytes']) {
                     $anonymizedS3Key = $this->storageService->storeAnonymized($anonymizedResult['anonymizedBytes']);
                     $report->setPublishedPhotoUrl($this->storageService->getPublicUrl($anonymizedS3Key));
                 }

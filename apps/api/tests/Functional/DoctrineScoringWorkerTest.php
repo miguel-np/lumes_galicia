@@ -74,7 +74,8 @@ final class DoctrineScoringWorkerTest extends IsolatedWebTestCase
         $em->clear();
         $report = $em->getRepository(CitizenReport::class)->find($id);
         self::assertNotNull($report);
-        self::assertNotNull($report->getAiScore());
+        self::assertNull($report->getAiScore());
+        self::assertSame('not_assessed', $report->getAiLabels()['decision'] ?? null);
         self::assertSame(ValidationStatus::PENDING, $report->getValidationStatus());
         self::assertNull($report->getPublishedAt());
         self::assertNull($report->getPublishedPhotoUrl());

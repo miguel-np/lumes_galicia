@@ -376,4 +376,27 @@ class ReportSubmissionTest extends IsolatedWebTestCase
 
         self::assertResponseStatusCodeSame(400);
     }
+
+    public function testPhotoUploadNeverSendsPrivateBytesToExternalAnonymization(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $http = $this->createMock(\Symfony\Contracts\HttpClient\HttpClientInterface::class);
+        $http->expects(self::never())->method('request');
+        static::getContainer()->set(\Symfony\Contracts\HttpClient\HttpClientInterface::class, $http);
+        $image = imagecreatetruecolor(640, 480);
+        ob_start();
+        imagejpeg($image);
+        $bytes = ob_get_clean();
+        imagedestroy($image);
+        self::assertIsString($bytes);
+        $this->postReport($client, $this->validReportPayload(['photo_base64' => base64_encode($bytes)]));
+        self::assertResponseStatusCodeSame(201);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $report = static::entityManager()->find(\App\Entity\CitizenReport::class, Uuid::fromString($data['id']));
+        self::assertInstanceOf(\App\Entity\CitizenReport::class, $report);
+        self::assertNotNull($report->getPhotoS3Key());
+        self::assertNull($report->getPhotoUrl());
+        self::assertNull($report->getPublishedPhotoUrl());
+    }
 }

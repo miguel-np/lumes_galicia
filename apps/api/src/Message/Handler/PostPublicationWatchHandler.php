@@ -56,6 +56,11 @@ final readonly class PostPublicationWatchHandler
 
         $previousAiScore = $report->getAiScore() ?? 0.0;
         $newAiScore = $aggregatedScore->getDecisionConfidence();
+        if (null === $newAiScore) {
+            $this->logger?->info('Post-publication watch has no calibrated assessment.');
+
+            return;
+        }
 
         if ($newAiScore > $previousAiScore) {
             $report->setAiScore($newAiScore);
