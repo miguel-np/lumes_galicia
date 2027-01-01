@@ -1,7 +1,7 @@
 # Local inference runtime. A real, verified model is deliberately not included.
 # Public Wolfi base pinned by digest. Install the explicitly selected Python
 # minor/patch from Wolfi rather than trusting a floating image's interpreter.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:74d536b01031e1db25591bbad60e580f3cd971931b0137514156327da6b1ab3b AS base
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:b21adfae7b9dbb0d111b082ad484b38ec007d86b3bdc5b67b2bdeafbeebb82d1 AS base
 RUN apk upgrade --no-cache \
     && apk add --no-cache python-3.14=3.14.11_git20261230-r0 libgcc libstdc++ zlib ca-certificates
 
