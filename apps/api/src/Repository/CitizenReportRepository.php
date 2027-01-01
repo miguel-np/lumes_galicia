@@ -8,6 +8,7 @@ use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 
 /** @extends ServiceEntityRepository<CitizenReport> */
@@ -27,8 +28,8 @@ class CitizenReportRepository extends ServiceEntityRepository
             ->where('r.validationStatus = :validated')
             ->andWhere('r.publishedAt >= :from AND r.publishedAt <= :to')
             ->setParameter('validated', ValidationStatus::VALIDATED)
-            ->setParameter('from', $from)
-            ->setParameter('to', $to)
+            ->setParameter('from', $from, Types::DATETIMETZ_IMMUTABLE)
+            ->setParameter('to', $to, Types::DATETIMETZ_IMMUTABLE)
             ->groupBy('r.severityLevel')
             ->getQuery()
             ->getArrayResult();

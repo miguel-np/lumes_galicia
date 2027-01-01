@@ -19,7 +19,7 @@ Referencias de la Xunta de Galicia:
 ## Contratos públicos
 
 - `GET /api/reports/statistics`: cuenta avisos publicados (no incendios
-  activos) creados en las últimas 24 horas, con límites temporales UTC, total
+  activos) publicados en las últimas 24 horas, con límites temporales UTC, total
   y cuatro categorías de severidad. Un error o respuesta inválida se muestra
   como dato no disponible, nunca como cero.
 - `GET /api/municipalities/risks`: temporalmente devuelve HTTP 503,
