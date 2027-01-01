@@ -8,7 +8,6 @@ use App\Entity\User;
 use App\Repository\CitizenReportRepository;
 use App\Repository\ModerationQueueRepository;
 use App\Repository\UserRepository;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -16,7 +15,6 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final readonly class AdminController
 {
     public function __construct(
-        private EntityManagerInterface $entityManager,
         private UserRepository $userRepository,
         private CitizenReportRepository $reportRepository,
         private ModerationQueueRepository $moderationQueueRepository,

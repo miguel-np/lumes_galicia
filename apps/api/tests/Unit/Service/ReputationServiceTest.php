@@ -9,17 +9,18 @@ use App\Entity\UserReputation;
 use App\Repository\UserReputationRepository;
 use App\Service\Reputation\ReputationService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class ReputationServiceTest extends TestCase
 {
-    private EntityManagerInterface $entityManager;
-    private UserReputationRepository $reputationRepository;
+    private EntityManagerInterface&MockObject $entityManager;
+    private UserReputationRepository&MockObject $reputationRepository;
     private ReputationService $service;
 
     protected function setUp(): void
     {
-        $this->entityManager       = $this->createMock(EntityManagerInterface::class);
+        $this->entityManager = $this->createMock(EntityManagerInterface::class);
         $this->reputationRepository = $this->createMock(UserReputationRepository::class);
 
         $this->service = new ReputationService(
@@ -87,15 +88,14 @@ class ReputationServiceTest extends TestCase
 
         $reputation = $this->service->updateReputation($user);
 
-        $this->assertInstanceOf(UserReputation::class, $reputation);
         $this->assertSame($user, $reputation->getUser());
         $this->assertGreaterThan(0.0, $reputation->getScore());
     }
 
     public function testItUpdatesExistingReputation(): void
     {
-        $user       = $this->createUser(4, 3, 1);
-        $existing   = new UserReputation();
+        $user = $this->createUser(4, 3, 1);
+        $existing = new UserReputation();
         $existing->setUser($user);
         $existing->setScore(0.8);
 

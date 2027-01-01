@@ -130,3 +130,5 @@
     display: none;
   }
 }
+
+:root { --font-inter: "Inter Variable"; }

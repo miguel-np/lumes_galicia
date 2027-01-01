@@ -4,12 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\Validation;
 
-use const PHP_INT_MAX;
-
-use function count;
-use function ord;
-use function strlen;
-
 final class PerceptualHashService implements PerceptualHashServiceInterface
 {
     private const int HASH_SIZE = 16;
@@ -21,11 +15,11 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
     {
         $image = @imagecreatefromstring($imageBytes);
 
-        if ($image === false) {
+        if (false === $image) {
             return null;
         }
 
-        $originalWidth  = imagesx($image);
+        $originalWidth = imagesx($image);
         $originalHeight = imagesy($image);
 
         $resized = imagecreatetruecolor(self::HASH_SIZE, self::HASH_SIZE);
@@ -35,12 +29,15 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
 
         for ($y = 0; $y < self::HASH_SIZE; ++$y) {
             for ($x = 0; $x < self::HASH_SIZE; ++$x) {
-                $rgb       = imagecolorat($resized, $x, $y);
-                $r         = ($rgb >> 16) & 0xFF;
-                $g         = ($rgb >> 8) & 0xFF;
-                $b         = $rgb & 0xFF;
-                $gray      = (int)(0.299 * $r + 0.587 * $g + 0.114 * $b);
+                $rgb = imagecolorat($resized, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $gray = (int) (0.299 * $r + 0.587 * $g + 0.114 * $b);
                 $grayColor = imagecolorallocate($grayscale, $gray, $gray, $gray);
+                if (false === $grayColor) {
+                    return null;
+                }
                 imagesetpixel($grayscale, $x, $y, $grayColor);
             }
         }
@@ -49,12 +46,12 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
 
         for ($y = 0; $y < self::HASH_SIZE; ++$y) {
             for ($x = 0; $x < self::HASH_SIZE; ++$x) {
-                $rgb      = imagecolorat($grayscale, $x, $y);
+                $rgb = imagecolorat($grayscale, $x, $y);
                 $pixels[] = $rgb & 0xFF;
             }
         }
 
-        $average = (int)(array_sum($pixels) / count($pixels));
+        $average = (int) (array_sum($pixels) / \count($pixels));
 
         $hash = '';
 
@@ -66,7 +63,15 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
         imagedestroy($resized);
         imagedestroy($grayscale);
 
-        return bin2hex($hash);
+        // Pack 256 comparison bits into 64 hex digits, not 512 ASCII-hex characters.
+        return implode('', array_map(static function (string $nibble): string {
+            $value = 0;
+            foreach (str_split($nibble) as $bit) {
+                $value = ($value << 1) | ('1' === $bit ? 1 : 0);
+            }
+
+            return dechex($value);
+        }, str_split($hash, 4)));
     }
 
     /**
@@ -80,7 +85,7 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
 
         $imageBytes = file_get_contents($filePath);
 
-        if ($imageBytes === false) {
+        if (false === $imageBytes) {
             return null;
         }
 
@@ -92,18 +97,23 @@ final class PerceptualHashService implements PerceptualHashServiceInterface
      */
     public function hammingDistance(string $hash1, string $hash2): int
     {
+        $hexLength = intdiv(self::HASH_SIZE * self::HASH_SIZE, 4);
+        if (\strlen($hash1) !== $hexLength || \strlen($hash2) !== $hexLength) {
+            return \PHP_INT_MAX;
+        }
+
         $bin1 = @hex2bin($hash1);
         $bin2 = @hex2bin($hash2);
 
-        if ($bin1 === false || $bin2 === false) {
-            return PHP_INT_MAX;
+        if (false === $bin1 || false === $bin2) {
+            return \PHP_INT_MAX;
         }
 
-        $length   = min(strlen($bin1), strlen($bin2));
+        $length = min(\strlen($bin1), \strlen($bin2));
         $distance = 0;
 
         for ($i = 0; $i < $length; ++$i) {
-            $xor = ord($bin1[$i]) ^ ord($bin2[$i]);
+            $xor = \ord($bin1[$i]) ^ \ord($bin2[$i]);
             $distance += $this->popCount($xor);
         }
 

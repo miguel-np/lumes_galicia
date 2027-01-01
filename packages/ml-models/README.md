@@ -39,11 +39,15 @@ python scripts/download_model.py
 
 This downloads the model to `./models/mobilenetv3_smoke_fire_quantized.onnx` and runs a verification inference.
 
+## Runtime verification
+
+The runtime uses OpenCV headless rather than Pillow after the unpatched GHSA-rr9w-vmjp-9cg9 advisory. Decoding only permits JPEG, PNG and WebP with hard byte and pixel limits; RGB normalization and synthetic input shapes are tested with `python -m unittest discover -s tests -v`. This does not certify numerical equivalence or wildfire-model accuracy without the real, checksum-verified model. The service fails closed when the model is absent. Optional model-preparation tools require a separate installation and are not present in the inference runtime.
+
 ## Run Locally
 
 ### Prerequisites
 
-- Python 3.12+
+- Python 3.14
 - pip
 
 ### Setup
@@ -54,7 +58,7 @@ python -m venv .venv
 source .venv/bin/activate
 
 # Install dependencies
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 
 # Download model
 python scripts/download_model.py

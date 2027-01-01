@@ -11,6 +11,7 @@ use App\Event\ReportSubmittedEvent;
 use App\EventSubscriber\ReportSubmittedSubscriber;
 use App\Message\Command\ScoreReportCommand;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -18,16 +19,16 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 class ReportSubmittedSubscriberTest extends TestCase
 {
-    private EntityManagerInterface $entityManager;
-    private MessageBusInterface $messageBus;
-    private LoggerInterface $logger;
+    private EntityManagerInterface&MockObject $entityManager;
+    private MessageBusInterface&MockObject $messageBus;
+    private LoggerInterface&MockObject $logger;
     private ReportSubmittedSubscriber $subscriber;
 
     protected function setUp(): void
     {
         $this->entityManager = $this->createMock(EntityManagerInterface::class);
-        $this->messageBus    = $this->createMock(MessageBusInterface::class);
-        $this->logger        = $this->createMock(LoggerInterface::class);
+        $this->messageBus = $this->createMock(MessageBusInterface::class);
+        $this->logger = $this->createMock(LoggerInterface::class);
 
         $this->subscriber = new ReportSubmittedSubscriber(
             $this->entityManager,
@@ -57,7 +58,7 @@ class ReportSubmittedSubscriberTest extends TestCase
             ->method('persist')
             ->with($this->callback(function (ModerationQueue $queue) use ($report): bool {
                 return $queue->getReport() === $report
-                    && $queue->getStatus() === ModerationStatus::PENDING;
+                    && ModerationStatus::PENDING === $queue->getStatus();
             }));
 
         $this->entityManager

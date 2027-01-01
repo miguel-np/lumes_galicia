@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-
-class HealthEndpointTest extends WebTestCase
+class HealthEndpointTest extends IsolatedWebTestCase
 {
     public function testItReturnsJsonContentType(): void
     {
@@ -26,8 +24,8 @@ class HealthEndpointTest extends WebTestCase
 
         $content = (string) $client->getResponse()->getContent();
 
-        /** @var array{status: string, timestamp: string, services: array} $data */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
 
         $this->assertArrayHasKey('status', $data);
         $this->assertArrayHasKey('timestamp', $data);
@@ -54,8 +52,8 @@ class HealthEndpointTest extends WebTestCase
 
         $content = (string) $client->getResponse()->getContent();
 
-        /** @var array{status: string, services: array} $data */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
 
         $this->assertSame('healthy', $data['services']['database']['status']);
     }
@@ -67,15 +65,15 @@ class HealthEndpointTest extends WebTestCase
 
         $content = (string) $client->getResponse()->getContent();
 
-        /** @var array{status: string, timestamp: string, services: array} $data */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
 
         $this->assertNotNull($data['timestamp']);
         $this->assertIsString($data['timestamp']);
 
         $hasUnhealthy = false;
         foreach ($data['services'] as $service) {
-            if ($service['status'] === 'unhealthy') {
+            if ('unhealthy' === $service['status']) {
                 $hasUnhealthy = true;
                 if (isset($service['message'])) {
                     $this->assertIsString($service['message']);
@@ -98,13 +96,13 @@ class HealthEndpointTest extends WebTestCase
 
         $content = (string) $client->getResponse()->getContent();
 
-        /** @var array{timestamp: string} $data */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
 
         $this->assertMatchesRegularExpression(
             '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[\+\-]\d{2}:\d{2}$/',
             $data['timestamp'],
-            'Timestamp should be in ISO 8601 format'
+            'Timestamp should be in ISO 8601 format',
         );
     }
 }

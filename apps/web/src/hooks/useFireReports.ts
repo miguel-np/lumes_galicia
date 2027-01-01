@@ -58,7 +58,8 @@ export function useFireReports(
     if (abortRef.current) {
       abortRef.current.abort();
     }
-    abortRef.current = new AbortController();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setLoading(true);
     setError(null);
@@ -74,20 +75,27 @@ export function useFireReports(
         startDate: startDate || undefined,
         endDate: endDate || undefined,
       });
+      if (controller.signal.aborted) return;
       setReports(data.items);
       setTotal(data.total);
       setTotalPages(data.totalPages);
     } catch (err) {
+      if (controller.signal.aborted) return;
       const message =
         err instanceof Error ? err.message : "Erro ao cargar os datos";
       setError(message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [page, limit, severity, status, municipality, province, startDate, endDate, enabled]);
 
   useEffect(() => {
-    fetchReports();
+    // Defer network work outside the render/effect commit and cancel stale results.
+    const timer = setTimeout(() => void fetchReports(), 0);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [fetchReports]);
 
   useEffect(() => {

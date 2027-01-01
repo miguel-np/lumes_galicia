@@ -1,3 +1,12 @@
+parameters:
+    env(DEFAULT_URI): 'http://localhost'
+    env(MAILER_DSN): 'null://null'
+    env(SENTRY_DSN): ''
+    env(NASA_FIRMS_API_KEY): ''
+    env(METEOGALICIA_API_KEY): ''
+    env(AWS_REKOGNITION_REGION): 'eu-west-1'
+    env(REDIS_URL): 'redis://127.0.0.1:6379'
+
 services:
     _defaults:
         autowire: true
@@ -8,8 +17,9 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Kernel.php'
-    App\Entity\:
-        resource: '../src/Entity/'
+    App\Controller\:
+        resource: '../src/Controller/'
+        tags: ['controller.service_arguments']
     App\Service\Validation\ResolutionValidationService:
         arguments:
             $minWidth: '%env(int:IMAGE_MIN_WIDTH)%'
@@ -17,10 +27,10 @@ services:
             $maxSizeBytes: '%env(int:IMAGE_MAX_SIZE_BYTES)%'
     App\Service\FirmsService:
         arguments:
-            $firmsApiKey: '%env(default::NASA_FIRMS_API_KEY)%'
+            $firmsApiKey: '%env(string:NASA_FIRMS_API_KEY)%'
     App\Service\MeteoGaliciaService:
         arguments:
-            $meteoGaliciaApiKey: '%env(default::METEOGALICIA_API_KEY)%'
+            $meteoGaliciaApiKey: '%env(string:METEOGALICIA_API_KEY)%'
 
     App\Service\MeteoGaliciaServiceInterface: '@App\Service\MeteoGaliciaService'
     App\Service\FirmsServiceInterface: '@App\Service\FirmsService'
@@ -55,18 +65,25 @@ services:
 
     App\Service\Anonymization\AnonymizationService:
         arguments:
-            $awsRekognitionRegion: '%env(default:AWS_REKOGNITION_REGION)%'
+            $awsRekognitionRegion: '%env(string:AWS_REKOGNITION_REGION)%'
 
     App\Service\Anonymization\AnonymizationServiceInterface: '@App\Service\Anonymization\AnonymizationService'
     App\Service\Geocoding\GeocodingServiceInterface: '@App\Service\Geocoding\GeocodingService'
     App\Service\Notification\EmailServiceInterface: '@App\Service\Notification\EmailService'
 
     App\Controller\Api\HealthController:
+        tags: ['controller.service_arguments']
         arguments:
-            $redisUrl: '%env(default::REDIS_URL)%'
+            $redisUrl: '%env(string:REDIS_URL)%'
 
     App\Monolog\RequestIdProcessor:
         arguments:
             $requestStack: '@request_stack'
         tags:
             - { name: monolog.processor }
+
+    App\Monolog\JsonFormatter:
+        class: Monolog\Formatter\JsonFormatter
+        calls:
+            - [includeStacktraces, [true]]
+            - [addJsonEncodeOption, [1344]]

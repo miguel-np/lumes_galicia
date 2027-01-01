@@ -7,7 +7,6 @@ namespace App\Message\Handler;
 use App\Entity\CitizenReport;
 use App\Message\Command\ScoreReportCommand;
 use App\Service\Scoring\ImageScoringService;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -26,7 +25,7 @@ class StartScoringHandler
     {
         $report = $this->entityManager->getRepository(CitizenReport::class)->find($command->reportId);
 
-        if ($report === null) {
+        if (!$report instanceof CitizenReport) {
             $this->logger?->warning('StartScoringHandler: report not found: {id}', [
                 'id' => $command->reportId->toRfc4122(),
             ]);
@@ -36,7 +35,7 @@ class StartScoringHandler
 
         $photoUrl = $report->getPhotoUrl();
 
-        if ($photoUrl === null) {
+        if (null === $photoUrl) {
             $this->logger?->warning('StartScoringHandler: report has no photo URL: {id}', [
                 'id' => $command->reportId->toRfc4122(),
             ]);
@@ -52,15 +51,15 @@ class StartScoringHandler
 
         $report->setAiScore($score->combinedScore);
         $report->setAiLabels($score->toArray());
-        $report->setUpdatedAt(new DateTimeImmutable());
+        $report->setUpdatedAt(new \DateTimeImmutable());
 
         $this->entityManager->persist($report);
         $this->entityManager->flush();
 
         $this->logger?->info('StartScoringHandler: scoring complete for report {id}', [
-            'id'             => $command->reportId->toRfc4122(),
+            'id' => $command->reportId->toRfc4122(),
             'combined_score' => $score->combinedScore,
-            'decision'       => $score->decision,
+            'decision' => $score->decision,
         ]);
     }
 }

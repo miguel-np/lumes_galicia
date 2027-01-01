@@ -6,7 +6,6 @@ monolog:
             type: fingers_crossed
             action_level: warning
             handler: grouped
-            excluded_http_codes: [400, 401, 403, 404, 405]
             channels: ['!deprecation']
         grouped:
             type: whatfailuregroup
@@ -15,10 +14,10 @@ monolog:
             type: stream
             path: '%kernel.logs_dir%/%kernel.environment%.json.log'
             level: debug
-            formatter: monolog.formatter.json
+            formatter: App\Monolog\JsonFormatter
         sentry:
             type: sentry
-            level: !php/const Monolog\Level::Error
+            level: error
             hub_id: Sentry\State\HubInterface
             channels: ['!event']
         console:
@@ -28,12 +27,8 @@ monolog:
         deprecation:
             type: stream
             path: '%kernel.logs_dir%/%kernel.environment%.deprecations.json.log'
-            formatter: monolog.formatter.json
+            formatter: App\Monolog\JsonFormatter
             channels: [deprecation]
-    json_formatter:
-        include_stacktraces: true
-        include_context: true
-        json_encode_flags: 1344
 
 when@dev:
     monolog:
@@ -42,5 +37,17 @@ when@dev:
                 type: stream
                 path: '%kernel.logs_dir%/%kernel.environment%.json.log'
                 level: debug
-                formatter: monolog.formatter.json
+                formatter: App\Monolog\JsonFormatter
                 channels: ['!event', '!doctrine', '!console']
+
+when@prod:
+    monolog:
+        handlers:
+            main:
+                excluded_http_codes: [400, 401, 403, 404, 405]
+
+when@test:
+    monolog:
+        handlers:
+            main:
+                excluded_http_codes: [400, 401, 403, 404, 405]

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Repository\MunicipalityRiskRepository;
-use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -29,7 +28,7 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
      */
     public function getCurrentConditions(float $lat, float $lng): array
     {
-        if ($this->meteoGaliciaApiKey === '' || !$this->circuitBreaker->isAvailable()) {
+        if ('' === $this->meteoGaliciaApiKey || !$this->circuitBreaker->isAvailable()) {
             return $this->getDefaultConditions();
         }
 
@@ -69,7 +68,7 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
 
         foreach ($risks as $risk) {
             $coords = $this->getMunicipalityCenter($risk->getMunicipalityCode());
-            if ($coords === null) {
+            if (null === $coords) {
                 continue;
             }
 
@@ -77,13 +76,13 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
             $climateScore = $this->calculateFireRiskFromWeather($weather);
 
             $risk->setClimateScore($climateScore);
-            $risk->setLastUpdated(new DateTimeImmutable());
-            $this->riskRepository->getEntityManager()->persist($risk);
-            $updated++;
+            $risk->setLastUpdated(new \DateTimeImmutable());
+            $this->riskRepository->save($risk);
+            ++$updated;
         }
 
         if ($updated > 0) {
-            $this->riskRepository->getEntityManager()->flush();
+            $this->riskRepository->flush();
         }
 
         $this->logger?->info('MeteoGaliciaService: updated climate scores for {count} municipalities', [
@@ -99,8 +98,9 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
      * - High temperature → higher risk
      * - Low humidity → higher risk
      * - High wind → higher risk
-     * - No precipitation → higher risk
+     * - No precipitation → higher risk.
      */
+    /** @param array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float} $weather */
     private function calculateFireRiskFromWeather(array $weather): float
     {
         $tempRisk = min(1.0, max(0.0, ($weather['temperature'] - 15) / 25));
@@ -113,6 +113,7 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
         return round(min(1.0, max(0.0, $score)), 4);
     }
 
+    /** @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float} */
     private function getDefaultConditions(): array
     {
         return [
@@ -140,6 +141,11 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
         return $coords[$code] ?? null;
     }
 
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float}
+     */
     private function parseForecastResponse(array $data): array
     {
         $forecast = $data['forecast'] ?? $data['prediction'] ?? [];

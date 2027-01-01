@@ -51,8 +51,8 @@ export function useModerationQueue(
 
   const fetchQueue = useCallback(async () => {
     try {
-      setError(null);
       const data = await api.getModerationQueue({ limit, status });
+      setError(null);
 
       setItems(data.items);
       setTotal(data.total);
@@ -69,7 +69,7 @@ export function useModerationQueue(
       });
 
       setStats({
-        pending: total,
+        pending: status === "pendiente" ? data.total : Math.max(0, allData.total - approvedData.total - rejectedData.total),
         approved: approvedData.total,
         rejected: rejectedData.total,
         total: allData.total,
@@ -81,10 +81,11 @@ export function useModerationQueue(
     } finally {
       setLoading(false);
     }
-  }, [status, limit, total]);
+  }, [status, limit]);
 
   useEffect(() => {
-    fetchQueue();
+    const timer = setTimeout(() => void fetchQueue(), 0);
+    return () => clearTimeout(timer);
   }, [fetchQueue]);
 
   useEffect(() => {

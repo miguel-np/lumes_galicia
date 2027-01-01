@@ -9,13 +9,16 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final readonly class CreateReportDto
 {
+    /** @param array<string, mixed> $exifData */
     public function __construct(
         #[Assert\NotBlank(message: 'La latitud es obligatoria')]
         #[Assert\Type(type: 'float', message: 'La latitud debe ser un número')]
+        #[Assert\Range(min: 41.0, max: 44.0, notInRangeMessage: 'La latitud debe estar en Galicia')]
         public float $latitude,
 
         #[Assert\NotBlank(message: 'La longitud es obligatoria')]
         #[Assert\Type(type: 'float', message: 'La longitud debe ser un número')]
+        #[Assert\Range(min: -9.5, max: -6.5, notInRangeMessage: 'La longitud debe estar en Galicia')]
         public float $longitude,
 
         #[Assert\NotBlank(message: 'El hash del teléfono es obligatorio')]

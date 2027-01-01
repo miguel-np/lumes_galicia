@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Service\Anonymization;
 
 use App\Service\Anonymization\AnonymizationService;
 use App\Service\CircuitBreakerInterface;
-use App\Service\Storage\S3StorageServiceInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -16,78 +15,65 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class AnonymizationServiceTest extends TestCase
 {
-    private S3StorageServiceInterface&MockObject $storageService;
     private HttpClientInterface&MockObject $httpClient;
     private CircuitBreakerInterface&MockObject $circuitBreaker;
 
     protected function setUp(): void
     {
-        $this->storageService = $this->createMock(S3StorageServiceInterface::class);
-        $this->httpClient     = $this->createMock(HttpClientInterface::class);
+        $this->httpClient = $this->createMock(HttpClientInterface::class);
         $this->circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
     }
 
-    public function test_process_handles_invalid_image_bytes_gracefully(): void
+    public function testProcessHandlesInvalidImageBytesGracefully(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
         $service = new AnonymizationService(
-            $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $result = $service->process('not-a-valid-image');
+        self::assertFalse($result['safe'], 'Invalid image must never be published');
 
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('anonymizedBytes', $result);
-        $this->assertArrayHasKey('hasFaces', $result);
-        $this->assertArrayHasKey('faceCount', $result);
-        $this->assertArrayHasKey('safe', $result);
-        $this->assertArrayHasKey('explicitContent', $result);
         $this->assertSame('not-a-valid-image', $result['anonymizedBytes']);
         $this->assertFalse($result['hasFaces']);
         $this->assertSame(0, $result['faceCount']);
     }
 
-    public function test_process_handles_empty_image_bytes_gracefully(): void
+    public function testProcessHandlesEmptyImageBytesGracefully(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
         $service = new AnonymizationService(
-            $this->storageService,
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $result = $service->process('');
+        self::assertFalse($result['safe']);
 
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('anonymizedBytes', $result);
-        $this->assertArrayHasKey('hasFaces', $result);
-        $this->assertArrayHasKey('faceCount', $result);
         $this->assertSame('', $result['anonymizedBytes']);
     }
 
-    public function test_exif_stripping_produces_valid_output(): void
+    public function testExifStrippingProducesValidOutput(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
-        $service    = new AnonymizationService(
-            $this->storageService,
+        $service = new AnonymizationService(
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $imageBytes = $this->createTestImage();
-        $result     = $service->process($imageBytes);
+        $result = $service->process($imageBytes);
+        self::assertFalse($result['safe'], 'Fallback or partial anonymization is not a privacy attestation');
 
-        $this->assertIsArray($result);
         $this->assertNotEmpty($result['anonymizedBytes']);
         $this->assertNotSame($imageBytes, $result['anonymizedBytes']);
     }
 
-    public function test_face_detection_falls_back_to_local_blur_when_circuit_breaker_is_open(): void
+    public function testFaceDetectionFallsBackToLocalBlurWhenCircuitBreakerIsOpen(): void
     {
         $this->circuitBreaker->method('isAvailable')->willReturn(false);
 
@@ -97,16 +83,15 @@ class AnonymizationServiceTest extends TestCase
         $this->circuitBreaker->expects($this->never())
             ->method('recordSuccess');
 
-        $service    = new AnonymizationService(
-            $this->storageService,
+        $service = new AnonymizationService(
             $this->httpClient,
             $this->circuitBreaker,
         );
 
         $imageBytes = $this->createTestImage();
-        $result     = $service->process($imageBytes);
+        $result = $service->process($imageBytes);
+        self::assertFalse($result['safe'], 'Fallback or partial anonymization is not a privacy attestation');
 
-        $this->assertIsArray($result);
         $this->assertNotEmpty($result['anonymizedBytes']);
         $this->assertTrue($result['hasFaces']);
     }
@@ -118,11 +103,15 @@ class AnonymizationServiceTest extends TestCase
     {
         $image = imagecreatetruecolor(128, 128);
 
-        $red   = imagecolorallocate($image, 255, 0, 0);
+        $red = imagecolorallocate($image, 255, 0, 0);
         $green = imagecolorallocate($image, 0, 255, 0);
-        $blue  = imagecolorallocate($image, 0, 0, 255);
+        $blue = imagecolorallocate($image, 0, 0, 255);
         $white = imagecolorallocate($image, 255, 255, 255);
 
+        self::assertNotFalse($red);
+        self::assertNotFalse($green);
+        self::assertNotFalse($blue);
+        self::assertNotFalse($white);
         imagefilledrectangle($image, 0, 0, 43, 127, $red);
         imagefilledrectangle($image, 44, 0, 85, 127, $green);
         imagefilledrectangle($image, 86, 0, 127, 127, $blue);
@@ -134,6 +123,6 @@ class AnonymizationServiceTest extends TestCase
 
         imagedestroy($image);
 
-        return $imageData !== false ? $imageData : '';
+        return false !== $imageData ? $imageData : '';
     }
 }

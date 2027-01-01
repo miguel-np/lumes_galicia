@@ -4,43 +4,35 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Uid\Uuid;
 
-class ReportSubmissionTest extends WebTestCase
+class ReportSubmissionTest extends IsolatedWebTestCase
 {
+    /**
+     * @param array<string, mixed> $overrides
+     *
+     * @return array<string, mixed>
+     */
     private function validReportPayload(array $overrides = []): array
     {
         return array_merge([
-            'latitude'    => 42.8778,
-            'longitude'   => -8.5472,
-            'phone_hash'  => 'test_phone_' . Uuid::v4()->toRfc4122(),
-            'severity'    => 'medium',
+            'latitude' => 42.8778,
+            'longitude' => -8.5472,
+            'phone_hash' => 'test_phone_'.Uuid::v4()->toRfc4122(),
+            'severity' => 'medium',
             'description' => 'Avoquei lume na zona do Barbanza',
         ], $overrides);
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     private function postReport(KernelBrowser $client, array $payload): void
     {
         $client->request('POST', '/api/reports', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode($payload, JSON_THROW_ON_ERROR));
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $kernel = static::bootKernel();
-        /** @var EntityManagerInterface $em */
-        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
-
-        $em->createQuery('DELETE FROM App\Entity\ModerationQueue')->execute();
-        $em->createQuery('DELETE FROM App\Entity\AuditEvent')->execute();
-        $em->createQuery('DELETE FROM App\Entity\CitizenReport')->execute();
-        $em->createQuery('DELETE FROM App\Entity\User')->execute();
     }
 
     public function testItReturnsCorrectContentType(): void
@@ -56,14 +48,14 @@ class ReportSubmissionTest extends WebTestCase
     {
         $client = static::createClient();
         $this->postReport($client, [
-            'phone_hash'   => '12345',
-            'description'  => 'Missing coordinates',
+            'phone_hash' => '12345',
+            'description' => 'Missing coordinates',
         ]);
 
         self::assertResponseStatusCodeSame(400);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertStringContainsString('Latitude and longitude are required', $data['error']);
@@ -73,7 +65,7 @@ class ReportSubmissionTest extends WebTestCase
     {
         $client = static::createClient();
         $this->postReport($client, [
-            'longitude'  => -8.5472,
+            'longitude' => -8.5472,
             'phone_hash' => '12345',
         ]);
 
@@ -84,7 +76,7 @@ class ReportSubmissionTest extends WebTestCase
     {
         $client = static::createClient();
         $this->postReport($client, [
-            'latitude'   => 42.8778,
+            'latitude' => 42.8778,
             'phone_hash' => '12345',
         ]);
 
@@ -95,14 +87,14 @@ class ReportSubmissionTest extends WebTestCase
     {
         $client = static::createClient();
         $this->postReport($client, [
-            'latitude'  => 42.8778,
+            'latitude' => 42.8778,
             'longitude' => -8.5472,
         ]);
 
         self::assertResponseStatusCodeSame(400);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertStringContainsString('Phone hash is required', $data['error']);
     }
@@ -129,14 +121,14 @@ class ReportSubmissionTest extends WebTestCase
 
     public function testItAcceptsValidReportSubmission(): void
     {
-        $client  = static::createClient();
+        $client = static::createClient();
         $payload = $this->validReportPayload();
         $this->postReport($client, $payload);
 
         self::assertResponseStatusCodeSame(201);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('id', $data);
         $this->assertArrayHasKey('status', $data);
@@ -147,7 +139,7 @@ class ReportSubmissionTest extends WebTestCase
 
         $this->assertMatchesRegularExpression(
             '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[\+\-]\d{2}:\d{2}$/',
-            $data['created_at']
+            $data['created_at'],
         );
     }
 
@@ -165,25 +157,25 @@ class ReportSubmissionTest extends WebTestCase
         $this->postReport($client, $this->validReportPayload());
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('pending', $data['status']);
     }
 
     public function testItAcceptsReportWithAllOptionalFields(): void
     {
-        $client  = static::createClient();
+        $client = static::createClient();
         $payload = $this->validReportPayload([
-            'severity'    => 'high',
+            'severity' => 'high',
             'description' => 'Incendio forestal de gran magnitude na zona sur',
-            'exif_data'   => [
-                'Make'             => 'Apple',
-                'Model'            => 'iPhone 15 Pro',
+            'exif_data' => [
+                'Make' => 'Apple',
+                'Model' => 'iPhone 15 Pro',
                 'DateTimeOriginal' => (new \DateTimeImmutable())->format('Y:m:d H:i:s'),
-                'GPSLatitude'      => ['42/1', '52/1', '40/1'],
-                'GPSLatitudeRef'   => 'N',
-                'GPSLongitude'     => ['8/1', '32/1', '50/1'],
-                'GPSLongitudeRef'  => 'W',
+                'GPSLatitude' => ['42/1', '52/1', '40/1'],
+                'GPSLatitudeRef' => 'N',
+                'GPSLongitude' => ['8/1', '32/1', '50/1'],
+                'GPSLongitudeRef' => 'W',
             ],
         ]);
         $this->postReport($client, $payload);
@@ -191,58 +183,62 @@ class ReportSubmissionTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertNotEmpty($data['id']);
         $this->assertSame('pending', $data['status']);
     }
 
-    public function testItRejectsInvalidSeverityWithFallbackToLow(): void
+    public function testItRejectsInvalidSeverityWithoutPersistingReport(): void
     {
-        $client  = static::createClient();
-        $payload = $this->validReportPayload([
-            'severity' => 'catastrophic',
-        ]);
-        $this->postReport($client, $payload);
-
-        self::assertResponseStatusCodeSame(201);
-
-        $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-
-        $this->assertNotEmpty($data['id']);
-
-        $kernel = static::bootKernel();
-        /** @var EntityManagerInterface $em */
-        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
-
-        $report = $em->getRepository(\App\Entity\CitizenReport::class)->find($data['id']);
-        $this->assertNotNull($report);
-        $this->assertSame('low', $report->getSeverityLevel()->value);
+        $client = static::createClient();
+        $this->postReport($client, $this->validReportPayload(['severity' => 'catastrophic']));
+        self::assertResponseStatusCodeSame(400);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('severity', array_column($data['violations'], 'property'));
+        self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
     }
 
     public function testItRejectsImageThatDoesNotMeetQualityRequirements(): void
     {
-        $client  = static::createClient();
+        $client = static::createClient();
         $payload = $this->validReportPayload([
-            'photo_url' => 'https://example.com/not-an-image.txt',
+            'photo_url' => 'https://example.invalid/synthetic-photo.jpg',
         ]);
         $this->postReport($client, $payload);
 
         self::assertResponseStatusCodeSame(422);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
-        $this->assertStringContainsString('Image does not meet quality requirements', $data['error']);
+        $this->assertStringContainsString('upload image data instead of a URL', $data['error']);
+        self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
+    }
+
+    public function testValidImageRemainsPrivateWhenAnonymizationIsNotAttested(): void
+    {
+        $client = static::createClient();
+        $image = imagecreatetruecolor(640, 480);
+        ob_start();
+        imagejpeg($image);
+        $bytes = ob_get_clean();
+        self::assertIsString($bytes);
+        $this->postReport($client, $this->validReportPayload(['photo_base64' => base64_encode($bytes)]));
+        self::assertResponseStatusCodeSame(201);
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $report = static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->find(Uuid::fromString($data['id']));
+        self::assertNotNull($report);
+        self::assertNotNull($report->getPhotoS3Key());
+        self::assertNull($report->getPublishedPhotoUrl());
     }
 
     public function testItRateLimitsAnonymousReports(): void
     {
         $client = static::createClient();
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 5; ++$i) {
             $client->request('POST', '/api/reports', [], [], [
                 'CONTENT_TYPE' => 'application/json',
             ], json_encode($this->validReportPayload(), JSON_THROW_ON_ERROR));
@@ -255,7 +251,7 @@ class ReportSubmissionTest extends WebTestCase
         self::assertResponseStatusCodeSame(429);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertSame('Too many reports', $data['error']);

@@ -20,10 +20,15 @@
   "devDependencies": {
     "concurrently": "^8.2.2",
     "prettier": "^3.2.5",
-    "turbo": "^2.0.6"
+    "turbo": "^2.0.6",
+    "jsdom": "^31.3.0",
+    "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=20.0.0 <23.0.0"
+    "node": ">=24.15.0 <25.0.0"
   },
-  "packageManager": "npm@10.2.0"
+  "packageManager": "npm@11.21.3",
+  "overrides": {
+    "brace-expansion@1": "1.1.22"
+  }
 }

@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
-
-use function count;
 
 final class CircuitBreakerService implements CircuitBreakerInterface
 {
-    private array $failureTimestamps     = [];
-    private bool $isOpen                 = false;
-    private ?DateTimeImmutable $openedAt = null;
+    /** @var list<int> */
+    private array $failureTimestamps = [];
+    private bool $isOpen = false;
+    private ?\DateTimeImmutable $openedAt = null;
 
     public function __construct(
         private readonly float $failureThreshold = 0.3,
@@ -65,26 +63,26 @@ final class CircuitBreakerService implements CircuitBreakerInterface
         $this->pruneOldFailures();
         $total = max($this->getTotalRequests(), 1);
 
-        return count($this->failureTimestamps) / $total;
+        return \count($this->failureTimestamps) / $total;
     }
 
     public function getTotalRequests(): int
     {
-        return count($this->failureTimestamps);
+        return \count($this->failureTimestamps);
     }
 
     public function reset(): void
     {
         $this->logger?->info('Circuit breaker: resetting');
         $this->failureTimestamps = [];
-        $this->isOpen            = false;
-        $this->openedAt          = null;
+        $this->isOpen = false;
+        $this->openedAt = null;
     }
 
     private function shouldOpen(): bool
     {
-        $total       = max($this->getTotalRequests(), 1);
-        $failureRate = count($this->failureTimestamps) / $total;
+        $total = max($this->getTotalRequests(), 1);
+        $failureRate = \count($this->failureTimestamps) / $total;
 
         return $failureRate >= $this->failureThreshold;
     }
@@ -92,13 +90,13 @@ final class CircuitBreakerService implements CircuitBreakerInterface
     private function open(): void
     {
         $this->logger?->critical('Circuit breaker: opening circuit');
-        $this->isOpen   = true;
-        $this->openedAt = new DateTimeImmutable();
+        $this->isOpen = true;
+        $this->openedAt = new \DateTimeImmutable();
     }
 
     private function canAttemptReset(): bool
     {
-        if ($this->openedAt === null) {
+        if (null === $this->openedAt) {
             return true;
         }
 
@@ -109,9 +107,9 @@ final class CircuitBreakerService implements CircuitBreakerInterface
 
     private function pruneOldFailures(): void
     {
-        $cutoff                  = time() - $this->windowSeconds;
+        $cutoff = time() - $this->windowSeconds;
         $this->failureTimestamps = array_values(
-            array_filter($this->failureTimestamps, static fn (int $ts) => $ts >= $cutoff)
+            array_filter($this->failureTimestamps, static fn (int $ts) => $ts >= $cutoff),
         );
     }
 }

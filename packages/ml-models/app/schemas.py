@@ -1,7 +1,9 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
+from typing import Optional, TypedDict
 import base64
 import binascii
+
+from .image import normalize_base64
 
 
 class PredictRequest(BaseModel):
@@ -11,9 +13,7 @@ class PredictRequest(BaseModel):
     @field_validator("image")
     @classmethod
     def validate_base64(cls, v: str) -> str:
-        v = v.strip()
-        if "," in v and v.startswith("data:"):
-            v = v.split(",", 1)[1]
+        v = normalize_base64(v)
         try:
             base64.b64decode(v, validate=True)
         except (binascii.Error, ValueError) as e:
@@ -21,10 +21,13 @@ class PredictRequest(BaseModel):
         return v
 
 
+TopPrediction = TypedDict("TopPrediction", {"class": str, "probability": float})
+
+
 class PredictResponse(BaseModel):
     prediction: str = Field(..., description="Predicted class label")
     confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence score for the prediction")
-    top3: Optional[list[dict[str, float]]] = Field(None, description="Top-3 class probabilities")
+    top3: Optional[list[TopPrediction]] = Field(None, description="Top-3 class probabilities")
     inference_time_ms: float = Field(..., description="Inference time in milliseconds")
 
 
@@ -34,9 +37,7 @@ class SmokeClassifyRequest(BaseModel):
     @field_validator("image")
     @classmethod
     def validate_base64(cls, v: str) -> str:
-        v = v.strip()
-        if "," in v and v.startswith("data:"):
-            v = v.split(",", 1)[1]
+        v = normalize_base64(v)
         try:
             base64.b64decode(v, validate=True)
         except (binascii.Error, ValueError) as e:

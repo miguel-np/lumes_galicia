@@ -8,7 +8,6 @@ import {
   Popup,
   GeoJSON,
   useMap,
-  type GeoJSON as GeoJSONType,
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -126,16 +125,17 @@ function MapLayerToggle({
 export default function FireMap({
   reports: externalReports,
   onReportClick,
-  showFilters = true,
   centerOnGalicia = true,
 }: FireMapProps) {
-  const [reports, setReports] = useState<FireReport[]>(externalReports || []);
+  const [fetchedReports, setReports] = useState<FireReport[]>([]);
+  const reports = externalReports ?? fetchedReports;
   const [municipalityRisks, setMunicipalityRisks] = useState<MunicipalityRisk[]>(
     []
   );
   const [tileLayer, setTileLayer] = useState<TileLayerType>("standard");
   const [showRiskOverlay, setShowRiskOverlay] = useState(false);
-  const [loading, setLoading] = useState(!externalReports);
+  const [loadingInternal, setLoading] = useState(true);
+  const loading = !externalReports && loadingInternal;
 
   const fetchData = useCallback(async () => {
     try {
@@ -156,12 +156,9 @@ export default function FireMap({
   }, [externalReports]);
 
   useEffect(() => {
-    if (externalReports) {
-      setReports(externalReports);
-      setLoading(false);
-    } else {
-      fetchData();
-    }
+    if (externalReports) return;
+    const timer = setTimeout(() => void fetchData(), 0);
+    return () => clearTimeout(timer);
   }, [externalReports, fetchData]);
 
   useEffect(() => {

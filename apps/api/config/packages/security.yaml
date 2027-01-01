@@ -25,7 +25,8 @@ security:
             pattern: ^/api/auth/refresh
             stateless: true
             provider: app_user_provider
-            refresh_jwt: ~
+            refresh_jwt:
+                check_path: api_auth_refresh
         api:
             pattern: ^/api
             stateless: true

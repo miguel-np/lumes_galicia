@@ -2,195 +2,221 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - main
-      - develop
-    paths:
-      - 'apps/api/**'
-      - 'apps/web/**'
-      - 'packages/**'
-      - 'infra/docker/**'
-      - 'infra/terraform/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'turbo.json'
-      - 'Makefile'
-      - '.github/workflows/ci.yml'
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.head_ref || github.ref_name }}
+  group: quality-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  APP_ENV: test
+  APP_DEBUG: '0'
+  APP_SECRET: ci-synthetic-only
+  DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia?serverVersion=17&charset=utf8
+  DATABASE_TEST_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia?serverVersion=17&charset=utf8
+  REDIS_URL: redis://127.0.0.1:6379
+  REDIS_CACHE_URL: redis://127.0.0.1:6379
+  REDIS_RATE_LIMITER_URL: redis://127.0.0.1:6379
+  REDIS_MESSENGER_URL: redis://127.0.0.1:6379
+  MESSENGER_TRANSPORT_DSN: doctrine://default
+  JWT_SECRET_KEY: '%kernel.project_dir%/config/jwt/private.pem'
+  JWT_PUBLIC_KEY: '%kernel.project_dir%/config/jwt/public.pem'
+  JWT_PASSPHRASE: ci-synthetic-only
+  CORS_ALLOW_ORIGIN: http://127.0.0.1:3000
+  S3_BUCKET: synthetic-ci-only
+  S3_ENDPOINT: http://127.0.0.1:9
+  S3_REGION: eu-west-1
+  S3_ACCESS_KEY: synthetic-ci-only
+  S3_SECRET_KEY: synthetic-ci-only
+  SENTRY_DSN: ''
+  NASA_FIRMS_API_KEY: ''
+  METEOGALICIA_API_KEY: ''
+  GOOGLE_VISION_API_KEY: ''
+  AWS_REKOGNITION_KEY: ''
+  AWS_REKOGNITION_SECRET: ''
+  HIVE_MODERATION_API_KEY: ''
+  NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+  NEXTAUTH_URL: http://127.0.0.1:3000
+  NEXTAUTH_SECRET: ci-synthetic-only-not-for-real-accounts
+  NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
   backend-lint-and-analyse:
     name: 'Backend: Lint & Static Analysis'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup PHP 8.3
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          php-version: '8.3'
-          extensions: pdo_pgsql, redis, gd, exif, intl, opcache, zip
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: none
-          tools: composer:v2
-
-      - name: Get composer cache directory
-        id: composer-cache
-        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
-
-      - uses: actions/cache@v5
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: composer install --no-progress --prefer-dist --no-interaction
-
+          tools: composer:2.11.4
+      - name: Validate lock and install
+        run: |
+          cp .env.example .env
+          composer validate --strict
+          composer install --no-progress --prefer-dist --no-interaction
+          composer check-platform-reqs
+      - name: PHP syntax (all source and configuration)
+        run: find src tests config migrations -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: PHP CS Fixer (dry-run)
         run: vendor/bin/php-cs-fixer fix --dry-run --diff --allow-risky=yes --config=.php-cs-fixer.dist.php
-
-      - name: PHPStan analysis
-        run: vendor/bin/phpstan analyse --memory-limit=512M
-
-      - name: Upload PHPStan reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: phpstan-results
-          path: apps/api/var/cache/phpstan/
-          retention-days: 7
+      - name: Symfony container lint (all environments, synthetic configuration)
+        run: |
+          for environment in dev test prod; do
+            APP_ENV="$environment" APP_DEBUG=0 php bin/console lint:container --env="$environment"
+          done
+      - name: PHPStan analysis (level 8)
+        run: vendor/bin/phpstan analyse --memory-limit=768M --no-progress
 
   backend-tests:
-    name: 'Backend: Tests'
+    name: 'Backend: Tests with PostGIS and Redis'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/api
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: postgis/postgis:17-3.5
         env:
           POSTGRES_DB: lume_galicia_test
           POSTGRES_USER: lume
           POSTGRES_PASSWORD: lume_test
-        ports:
-          - 5432:5432
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U lume -d lume_galicia_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-          --health-start-period 10s
+          --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
+        image: redis:8-alpine
+        ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 5
-
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup PHP 8.3
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          php-version: '8.3'
-          extensions: pdo_pgsql, redis, gd, exif, intl, opcache, zip
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: xdebug
-          tools: composer:v2
-
-      - name: Get composer cache directory
-        id: composer-cache
-        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
-
-      - uses: actions/cache@v5
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: composer install --no-progress --prefer-dist --no-interaction
-
-      - name: Run database migrations
-        env:
-          DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia_test?serverVersion=16&charset=utf8
-          APP_ENV: test
-          APP_DEBUG: 0
-        run: php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
-
-      - name: Run unit tests
-        env:
-          DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia_test?serverVersion=16&charset=utf8
-          REDIS_URL: redis://127.0.0.1:6379
-          APP_ENV: test
-          APP_DEBUG: 0
-        run: vendor/bin/phpunit --testsuite=unit --log-junit=test-results-unit.xml
-
-      - name: Run integration tests
-        env:
-          DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia_test?serverVersion=16&charset=utf8
-          REDIS_URL: redis://127.0.0.1:6379
-          APP_ENV: test
-          APP_DEBUG: 0
-        run: vendor/bin/phpunit --testsuite=integration --log-junit=test-results-integration.xml
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-test-results
-          path: |
-            apps/api/test-results-*.xml
-            apps/api/.phpunit.cache/
-          retention-days: 7
+          tools: composer:2.11.4
+      - name: Install dependencies and prepare synthetic DB
+        run: |
+          cp .env.example .env
+          composer validate --strict
+          composer install --no-progress --prefer-dist --no-interaction
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console lexik:jwt:generate-keypair --skip-if-exists
+      - name: All unit, integration and functional tests
+        run: vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml --log-junit=test-results.xml
 
   frontend-lint-and-build:
     name: 'Frontend: Lint & Build'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: apps/web
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: '20'
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint --workspace apps/web
+      - run: npm run typecheck --workspace apps/web
+      - run: npm run test --workspace apps/web
+      - run: npm run build --workspace apps/web
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: ESLint check
-        run: npx eslint . --max-warnings=0
-
-      - name: TypeScript type check
-        run: npx tsc --noEmit
-
-      - name: Next.js build
-        run: npm run build
-
-      - name: Upload build artifacts
-        if: always()
-        uses: actions/upload-artifact@v7
+  browser-tests:
+    name: 'Browser E2E: local full stack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_DB: lume_galicia_test
+          POSTGRES_USER: lume
+          POSTGRES_PASSWORD: lume_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lume -d lume_galicia_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          name: frontend-build
-          path: |
-            apps/web/.next/
-            apps/web/.next/standalone/
-          retention-days: 7
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
+          coverage: none
+          tools: composer:2.11.4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Prepare local API with synthetic fixtures
+        working-directory: apps/api
+        run: |
+          cp .env.example .env
+          composer install --no-progress --prefer-dist --no-interaction
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console lexik:jwt:generate-keypair --skip-if-exists
+          php bin/console doctrine:fixtures:load --no-interaction
+      - name: Install and build web
+        run: |
+          npm ci
+          npm run build --workspace apps/web
+          npx --no-install playwright install --with-deps chromium
+      - name: Run real browser journeys against local API
+        run: |
+          (cd "$GITHUB_WORKSPACE/apps/api" && exec php -d variables_order=EGPCS -S 127.0.0.1:8000 -t "$PWD/public" "$PWD/public/index.php") > "$RUNNER_TEMP/lumes-api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health; then
+            tail -n 40 "$RUNNER_TEMP/lumes-api.log"
+            exit 1
+          fi
+          npm run test:e2e --workspace apps/web
+
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-24.04
+    needs: [backend-lint-and-analyse, backend-tests, frontend-lint-and-build, browser-tests]
+    if: always()
+    timeout-minutes: 2
+    steps:
+      - name: Require every quality job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            test "$result" = success || exit 1
+          done
+          test "$(wc -w <<< "$RESULTS")" -eq 4

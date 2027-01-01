@@ -7,7 +7,7 @@ test.describe("Authentication", () => {
       page.getByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     await expect(page.getByLabel("Correo electrónico")).toBeVisible();
-    await expect(page.getByLabel("Contrasinal")).toBeVisible();
+    await expect(page.getByLabel("Contrasinal", { exact: true })).toBeVisible();
   });
 
   test("shows validation errors on empty submit", async ({ page }) => {
@@ -36,7 +36,7 @@ test.describe("Authentication", () => {
   test("validates password confirmation mismatch", async ({ page }) => {
     await page.goto("/auth/register");
     await page.getByLabel("Correo electrónico").fill("test@example.com");
-    await page.getByLabel("Contrasinal").fill("password123456");
+    await page.getByLabel("Contrasinal", { exact: true }).fill("password123456");
     await page.getByLabel("Confirmar contrasinal").fill("different");
     await page.getByRole("button", { name: "Crear conta" }).click();
     await expect(

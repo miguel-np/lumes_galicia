@@ -27,6 +27,7 @@ final readonly class UserStatsDto
         );
     }
 
+    /** @return array<string, int|float> */
     public function toArray(): array
     {
         return [

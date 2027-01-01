@@ -7,17 +7,16 @@ namespace App\Service\Reputation;
 use App\Entity\User;
 use App\Entity\UserReputation;
 use App\Repository\UserReputationRepository;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
 final class ReputationService implements ReputationServiceInterface
 {
-    private const float DEFAULT_SCORE                 = 1.0;
-    private const float PRIOR_WEIGHT                  = 2.0;
-    private const float NEW_EVIDENCE_WEIGHT           = 1.0;
-    private const float VALIDATED_REPORT_SCORE        = 1.0;
-    private const float REJECTED_REPORT_PENALTY       = -0.5;
+    private const float DEFAULT_SCORE = 1.0;
+    private const float PRIOR_WEIGHT = 2.0;
+    private const float NEW_EVIDENCE_WEIGHT = 1.0;
+    private const float VALIDATED_REPORT_SCORE = 1.0;
+    private const float REJECTED_REPORT_PENALTY = -0.5;
     private const int MIN_REPORTS_FOR_HIGH_CONFIDENCE = 10;
 
     public function __construct(
@@ -29,23 +28,23 @@ final class ReputationService implements ReputationServiceInterface
 
     public function calculateUserScore(User $user): float
     {
-        $total     = $user->getTotalReports();
+        $total = $user->getTotalReports();
         $validated = $user->getValidatedReports();
-        $rejected  = $user->getRejectedReports();
+        $rejected = $user->getRejectedReports();
 
-        if ($total === 0) {
+        if (0 === $total) {
             return self::DEFAULT_SCORE;
         }
 
         $baseScore = ($validated * self::VALIDATED_REPORT_SCORE + $rejected * self::REJECTED_REPORT_PENALTY) / max($total, 1);
 
-        $priorAlpha    = self::PRIOR_WEIGHT;
+        $priorAlpha = self::PRIOR_WEIGHT;
         $evidenceAlpha = self::NEW_EVIDENCE_WEIGHT * $total;
 
         $bayesianScore = ($priorAlpha * self::DEFAULT_SCORE + $evidenceAlpha * $baseScore) / ($priorAlpha + $evidenceAlpha);
 
         $confidenceMultiplier = min(1.0, $total / self::MIN_REPORTS_FOR_HIGH_CONFIDENCE);
-        $adjustedScore        = $bayesianScore * (0.5 + 0.5 * $confidenceMultiplier);
+        $adjustedScore = $bayesianScore * (0.5 + 0.5 * $confidenceMultiplier);
 
         return round(max(0.1, $adjustedScore), 4);
     }
@@ -56,7 +55,7 @@ final class ReputationService implements ReputationServiceInterface
 
         $reputation = $this->reputationRepository->findOneBy(['user' => $user]);
 
-        if ($reputation === null) {
+        if (null === $reputation) {
             $reputation = new UserReputation();
             $reputation->setUser($user);
         }
@@ -64,7 +63,7 @@ final class ReputationService implements ReputationServiceInterface
         $reputation->setScore($score);
         $reputation->setReportCount($user->getTotalReports());
         $reputation->setTotalWeight($user->getValidatedReports() * self::VALIDATED_REPORT_SCORE);
-        $reputation->setLastUpdated(new DateTimeImmutable());
+        $reputation->setLastUpdated(new \DateTimeImmutable());
 
         $user->setReputationScore($score);
 
@@ -74,7 +73,7 @@ final class ReputationService implements ReputationServiceInterface
 
         $this->logger?->info('ReputationService: updated reputation for user {userId}', [
             'userId' => $user->getId()->toRfc4122(),
-            'score'  => $score,
+            'score' => $score,
         ]);
 
         return $reputation;

@@ -10,6 +10,7 @@ use App\Entity\Enum\ValidationStatus;
 use App\Entity\MunicipalityRisk;
 use App\Entity\User;
 use Doctrine\Bundle\FixturesBundle\Fixture;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ObjectManager;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -168,46 +169,49 @@ final class AppFixtures extends Fixture
 
     private function loadGeometryData(ObjectManager $manager): void
     {
+        if (!$manager instanceof EntityManagerInterface) {
+            throw new \LogicException('PostGIS fixtures require the ORM entity manager');
+        }
         $connection = $manager->getConnection();
 
         $connection->executeStatement(
-            "UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code",
+            'UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code',
             [
                 'ewkt' => 'SRID=4326;POLYGON((-8.62 42.80, -8.46 42.80, -8.46 42.96, -8.62 42.96, -8.62 42.80))',
                 'code' => '15078',
-            ]
+            ],
         );
 
         $connection->executeStatement(
-            "UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code",
+            'UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code',
             [
                 'ewkt' => 'SRID=4326;POLYGON((-8.48 43.29, -8.32 43.29, -8.32 43.45, -8.48 43.45, -8.48 43.29))',
                 'code' => '15030',
-            ]
+            ],
         );
 
         $connection->executeStatement(
-            "UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code",
+            'UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code',
             [
                 'ewkt' => 'SRID=4326;POLYGON((-8.79 42.15, -8.63 42.15, -8.63 42.31, -8.79 42.31, -8.79 42.15))',
                 'code' => '36057',
-            ]
+            ],
         );
 
         $connection->executeStatement(
-            "UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code",
+            'UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code',
             [
                 'ewkt' => 'SRID=4326;POLYGON((-7.94 42.26, -7.78 42.26, -7.78 42.42, -7.94 42.42, -7.94 42.26))',
                 'code' => '32054',
-            ]
+            ],
         );
 
         $connection->executeStatement(
-            "UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code",
+            'UPDATE municipality_risks SET geometry = ST_GeogFromText(:ewkt) WHERE municipality_code = :code',
             [
                 'ewkt' => 'SRID=4326;POLYGON((-7.64 42.93, -7.48 42.93, -7.48 43.09, -7.64 43.09, -7.64 42.93))',
                 'code' => '27028',
-            ]
+            ],
         );
     }
 }

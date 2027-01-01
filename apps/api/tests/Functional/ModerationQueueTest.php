@@ -11,37 +11,25 @@ use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Uid\Uuid;
 
-class ModerationQueueTest extends WebTestCase
+class ModerationQueueTest extends IsolatedWebTestCase
 {
     use AuthenticationHelperTrait;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $kernel = static::bootKernel();
-        /** @var EntityManagerInterface $em */
-        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
-
-        $em->createQuery('DELETE FROM App\Entity\ModerationQueue')->execute();
-        $em->createQuery('DELETE FROM App\Entity\AuditEvent')->execute();
-        $em->createQuery('DELETE FROM App\Entity\CitizenReport')->execute();
-        $em->createQuery('DELETE FROM App\Entity\User')->execute();
-    }
-
+    /**
+     * @param array<string, mixed>|null $payload
+     */
     private function requestWithToken(KernelBrowser $client, string $method, string $uri, ?array $payload = null): void
     {
         $token = $this->authenticateAsModerator($client);
 
         $server = [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
-            'CONTENT_TYPE'       => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            'CONTENT_TYPE' => 'application/json',
         ];
 
-        $content = $payload !== null ? json_encode($payload, JSON_THROW_ON_ERROR) : null;
+        $content = null !== $payload ? json_encode($payload, JSON_THROW_ON_ERROR) : null;
 
         $client->request($method, $uri, [], [], $server, $content);
     }
@@ -70,7 +58,7 @@ class ModerationQueueTest extends WebTestCase
         $queueItem->setStatus(ModerationStatus::PENDING);
         $queueItem->setPriority(4);
 
-        if ($status !== null) {
+        if (null !== $status) {
             $queueItem->setStatus(ModerationStatus::from($status));
         }
 
@@ -91,7 +79,7 @@ class ModerationQueueTest extends WebTestCase
     public function testItRequiresAuthenticationForReview(): void
     {
         $client = static::createClient();
-        $client->request('POST', '/api/moderator/queue/' . Uuid::v7()->toRfc4122() . '/review', [], [], [
+        $client->request('POST', '/api/moderator/queue/'.Uuid::v7()->toRfc4122().'/review', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode(['action' => 'approve'], JSON_THROW_ON_ERROR));
 
@@ -101,23 +89,23 @@ class ModerationQueueTest extends WebTestCase
     public function testItRequiresAuthenticationForQueueItem(): void
     {
         $client = static::createClient();
-        $client->request('GET', '/api/moderator/queue/' . Uuid::v7()->toRfc4122());
+        $client->request('GET', '/api/moderator/queue/'.Uuid::v7()->toRfc4122());
 
         self::assertResponseStatusCodeSame(401);
     }
 
     public function testItListsQueueForAuthenticatedModerator(): void
     {
+        $client = static::createClient();
         $this->createQueueItem();
 
-        $client = static::createClient();
         $this->requestWithToken($client, 'GET', '/api/moderator/queue');
 
         self::assertResponseStatusCodeSame(200);
         self::assertResponseHeaderSame('content-type', 'application/json');
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('items', $data);
         $this->assertArrayHasKey('counts', $data);
@@ -129,14 +117,13 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItFiltersQueueByStatus(): void
     {
+        $client = static::createClient();
         $this->createQueueItem();
 
-        $client = static::createClient();
-
-        $token  = $this->authenticateAsModerator($client);
+        $token = $this->authenticateAsModerator($client);
         $server = [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
-            'CONTENT_TYPE'       => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            'CONTENT_TYPE' => 'application/json',
         ];
 
         $client->request('GET', '/api/moderator/queue?status=pending', [], [], $server);
@@ -144,7 +131,7 @@ class ModerationQueueTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         foreach ($data['items'] as $item) {
             $this->assertSame('pending', $item['status']);
@@ -153,15 +140,15 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItReturnsQueueItem(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'GET', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122());
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122());
 
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame($queueItem->getId()->toRfc4122(), $data['id']);
         $this->assertArrayHasKey('report', $data);
@@ -173,13 +160,13 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItReturnsQueueItemReportDetails(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'GET', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122());
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122());
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('severity', $data['report']);
         $this->assertArrayHasKey('latitude', $data['report']);
@@ -191,18 +178,18 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItApprovesReport(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
-            'notes'  => 'Report verificado, lume confirmado',
+            'notes' => 'Report verificado, lume confirmado',
         ]);
 
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame($queueItem->getId()->toRfc4122(), $data['id']);
         $this->assertSame('approved', $data['status']);
@@ -212,18 +199,18 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItRejectsReport(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
-            'notes'  => 'Non se aprecia lume na imaxe, posible falsa alarma',
+            'notes' => 'Non se aprecia lume na imaxe, posible falsa alarma',
         ]);
 
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('rejected', $data['status']);
         $this->assertSame('reject', $data['action']);
@@ -232,17 +219,17 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItRequiresNotesWhenRejecting(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
         ]);
 
         self::assertResponseStatusCodeSame(400);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertStringContainsString('Notes are required when rejecting', $data['error']);
@@ -250,12 +237,12 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItRejectsEmptyNotesWhenRejecting(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
-            'notes'  => '   ',
+            'notes' => '   ',
         ]);
 
         self::assertResponseStatusCodeSame(400);
@@ -263,27 +250,28 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItRejectsInvalidAction(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'invalid',
         ]);
 
         self::assertResponseStatusCodeSame(400);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertStringContainsString('Action must be', $data['error']);
+        $this->assertSame('Validation failed', $data['error']);
+        $this->assertContains('action', array_column($data['violations'], 'property'));
     }
 
     public function testItRejectsMissingAction(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'notes' => 'Some notes',
         ]);
 
@@ -292,42 +280,44 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItAllowsApproveWithoutNotes(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
         ]);
 
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('approved', $data['status']);
     }
 
     public function testItRateLimitsModeratorActions(): void
     {
-        $client    = static::createClient();
-        $token     = $this->authenticateAsModerator($client);
-        $queueItem = $this->createQueueItem();
-
+        $client = static::createClient();
+        $token = $this->authenticateAsModerator($client);
         $server = [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
-            'CONTENT_TYPE'       => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            'CONTENT_TYPE' => 'application/json',
         ];
 
-        for ($i = 0; $i < 300; $i++) {
+        for ($i = 0; $i < 301; ++$i) {
             $newQueueItem = $this->createQueueItem();
 
-            $client->request('POST', '/api/moderator/queue/' . $newQueueItem->getId()->toRfc4122() . '/review', [], [], $server, json_encode([
+            $client->request('POST', '/api/moderator/queue/'.$newQueueItem->getId()->toRfc4122().'/review', [], [], $server, json_encode([
                 'action' => 'approve',
             ], JSON_THROW_ON_ERROR));
 
-            if ($client->getResponse()->getStatusCode() === 429) {
+            if ($i < 300) {
+                self::assertResponseStatusCodeSame(200);
+                continue;
+            }
+            if (429 === $client->getResponse()->getStatusCode()) {
                 $content = (string) $client->getResponse()->getContent();
-                $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+                $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
                 $this->assertArrayHasKey('error', $data);
                 $this->assertSame('Too many moderation actions', $data['error']);
@@ -336,7 +326,7 @@ class ModerationQueueTest extends WebTestCase
             }
         }
 
-        $this->markTestSkipped('Rate limiter did not trigger after 300 requests — check rate_limiter.yaml moderator_actions config');
+        self::fail('Rate limiter did not reject request 301');
     }
 
     public function testItReturnsNotFoundForNonexistentQueueItem(): void
@@ -344,17 +334,17 @@ class ModerationQueueTest extends WebTestCase
         $client = static::createClient();
         $bogusId = Uuid::v7()->toRfc4122();
 
-        $this->requestWithToken($client, 'GET', '/api/moderator/queue/' . $bogusId);
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$bogusId);
 
         self::assertResponseStatusCodeSame(404);
     }
 
     public function testItReturnsNotFoundForNonexistentQueueItemReview(): void
     {
-        $client  = static::createClient();
+        $client = static::createClient();
         $bogusId = Uuid::v7()->toRfc4122();
 
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $bogusId . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$bogusId.'/review', [
             'action' => 'approve',
         ]);
 
@@ -363,14 +353,14 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItRejectsInvalidJsonInReview(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $token  = $this->authenticateAsModerator($client);
+        $token = $this->authenticateAsModerator($client);
 
-        $client->request('POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [], [], [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
-            'CONTENT_TYPE'       => 'application/json',
+        $client->request('POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            'CONTENT_TYPE' => 'application/json',
         ], 'invalid json{{{');
 
         self::assertResponseStatusCodeSame(400);
@@ -378,12 +368,12 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItUpdatesReportStatusOnApproval(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
-            'notes'  => 'Confirmado',
+            'notes' => 'Confirmado',
         ]);
 
         self::assertResponseStatusCodeSame(200);
@@ -401,12 +391,12 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItUpdatesReportStatusOnRejection(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'reject',
-            'notes'  => 'Imaxe non concluínte',
+            'notes' => 'Imaxe non concluínte',
         ]);
 
         self::assertResponseStatusCodeSame(200);
@@ -423,12 +413,12 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItPreservesModerationNotesOnReportEntity(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'POST', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122() . '/review', [
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122().'/review', [
             'action' => 'approve',
-            'notes'  => 'Verificado por Cruz Roja',
+            'notes' => 'Verificado por Cruz Roja',
         ]);
 
         self::assertResponseStatusCodeSame(200);
@@ -439,6 +429,7 @@ class ModerationQueueTest extends WebTestCase
 
         $report = $em->getRepository(CitizenReport::class)->find($queueItem->getReport()->getId());
 
+        self::assertNotNull($report);
         $this->assertSame('Verificado por Cruz Roja', $report->getModerationNotes());
     }
 
@@ -450,7 +441,7 @@ class ModerationQueueTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame(0, $data['total']);
         $this->assertEmpty($data['items']);
@@ -458,10 +449,10 @@ class ModerationQueueTest extends WebTestCase
 
     public function testItReturnsQueueItemWithCorrectContentType(): void
     {
+        $client = static::createClient();
         $queueItem = $this->createQueueItem();
 
-        $client = static::createClient();
-        $this->requestWithToken($client, 'GET', '/api/moderator/queue/' . $queueItem->getId()->toRfc4122());
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$queueItem->getId()->toRfc4122());
 
         self::assertResponseHeaderSame('content-type', 'application/json');
     }

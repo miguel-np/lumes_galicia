@@ -11,17 +11,17 @@ use Symfony\Component\Validator\Validation;
 
 class CreateReportDtoTest extends TestCase
 {
-    public function test_from_request_correctly_maps_all_fields(): void
+    public function testFromRequestCorrectlyMapsAllFields(): void
     {
         $data = [
-            'latitude'     => 42.8778,
-            'longitude'    => -8.5472,
-            'phone_hash'   => 'abc123hash',
-            'severity'     => 'high',
-            'description'  => 'Fuego en el monte',
-            'photo_url'    => 'https://example.com/photo.jpg',
+            'latitude' => 42.8778,
+            'longitude' => -8.5472,
+            'phone_hash' => 'abc123hash',
+            'severity' => 'high',
+            'description' => 'Fuego en el monte',
+            'photo_url' => 'https://example.com/photo.jpg',
             'photo_base64' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk',
-            'exif_data'    => ['Make' => 'Apple', 'Model' => 'iPhone 15'],
+            'exif_data' => ['Make' => 'Apple', 'Model' => 'iPhone 15'],
         ];
 
         $dto = CreateReportDto::fromRequest($data);
@@ -36,11 +36,11 @@ class CreateReportDtoTest extends TestCase
         $this->assertSame(['Make' => 'Apple', 'Model' => 'iPhone 15'], $dto->exifData);
     }
 
-    public function test_from_request_handles_missing_optional_fields_with_defaults(): void
+    public function testFromRequestHandlesMissingOptionalFieldsWithDefaults(): void
     {
         $data = [
-            'latitude'   => 43.0,
-            'longitude'  => -8.0,
+            'latitude' => 43.0,
+            'longitude' => -8.0,
             'phone_hash' => 'minimalhash',
         ];
 
@@ -56,7 +56,7 @@ class CreateReportDtoTest extends TestCase
         $this->assertSame([], $dto->exifData);
     }
 
-    public function test_get_severity_enum_returns_low_for_null_severity(): void
+    public function testGetSeverityEnumReturnsLowForNullSeverity(): void
     {
         $dto = new CreateReportDto(
             latitude: 42.0,
@@ -68,7 +68,7 @@ class CreateReportDtoTest extends TestCase
         $this->assertSame(SeverityLevel::LOW, $dto->getSeverityEnum());
     }
 
-    public function test_get_severity_enum_returns_low_for_empty_string_severity(): void
+    public function testGetSeverityEnumReturnsLowForEmptyStringSeverity(): void
     {
         $dto = new CreateReportDto(
             latitude: 42.0,
@@ -80,12 +80,12 @@ class CreateReportDtoTest extends TestCase
         $this->assertSame(SeverityLevel::LOW, $dto->getSeverityEnum());
     }
 
-    public function test_get_severity_enum_returns_correct_enum_for_valid_severity(): void
+    public function testGetSeverityEnumReturnsCorrectEnumForValidSeverity(): void
     {
         $severities = [
-            'low'      => SeverityLevel::LOW,
-            'medium'   => SeverityLevel::MEDIUM,
-            'high'     => SeverityLevel::HIGH,
+            'low' => SeverityLevel::LOW,
+            'medium' => SeverityLevel::MEDIUM,
+            'high' => SeverityLevel::HIGH,
             'critical' => SeverityLevel::CRITICAL,
         ];
 
@@ -108,23 +108,23 @@ class CreateReportDtoTest extends TestCase
     {
         return [
             'full data' => [[
-                'latitude'     => 42.8778,
-                'longitude'    => -8.5472,
-                'phone_hash'   => 'abc123',
-                'severity'     => 'critical',
-                'description'  => 'Fire report',
-                'photo_url'    => 'https://img.example.com/p.jpg',
+                'latitude' => 42.8778,
+                'longitude' => -8.5472,
+                'phone_hash' => 'abc123',
+                'severity' => 'critical',
+                'description' => 'Fire report',
+                'photo_url' => 'https://img.example.com/p.jpg',
                 'photo_base64' => 'base64content',
-                'exif_data'    => ['Make' => 'Samsung'],
+                'exif_data' => ['Make' => 'Samsung'],
             ]],
             'minimal data' => [[
-                'latitude'   => 43.0,
-                'longitude'  => -7.0,
+                'latitude' => 43.0,
+                'longitude' => -7.0,
                 'phone_hash' => 'minhash',
             ]],
             'with float strings' => [[
-                'latitude'   => '42.5',
-                'longitude'  => '-8.3',
+                'latitude' => '42.5',
+                'longitude' => '-8.3',
                 'phone_hash' => 'hash',
             ]],
         ];
@@ -132,18 +132,18 @@ class CreateReportDtoTest extends TestCase
 
     /**
      * @dataProvider validRequestDataProvider
+     *
      * @param array<string, mixed> $data
      */
-    public function test_from_request_does_not_throw(array $data): void
+    public function testFromRequestDoesNotThrow(array $data): void
     {
         $dto = CreateReportDto::fromRequest($data);
 
-        $this->assertInstanceOf(CreateReportDto::class, $dto);
-        $this->assertIsFloat($dto->latitude);
-        $this->assertIsFloat($dto->longitude);
+        self::assertSame((float) ($data['latitude'] ?? 0.0), $dto->latitude);
+        self::assertSame((float) ($data['longitude'] ?? 0.0), $dto->longitude);
     }
 
-    public function test_validation_constraints_exist_on_required_fields(): void
+    public function testValidationConstraintsExistOnRequiredFields(): void
     {
         $validator = Validation::createValidatorBuilder()
             ->enableAttributeMapping()

@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: lume_galicia
       POSTGRES_USER: lume
-      POSTGRES_PASSWORD: lume_dev
+      POSTGRES_PASSWORD: "${LUMES_DEV_DB_PASSWORD:?Set a private local database password}"
     ports:
       - "5432:5432"
     volumes:
@@ -47,7 +47,7 @@ services:
     environment:
       APP_ENV: dev
       APP_DEBUG: 1
-      DATABASE_URL: "postgresql://lume:lume_dev@postgres:5432/lume_galicia?serverVersion=16&charset=utf8"
+      DATABASE_URL: "postgresql://lume:${LUMES_DEV_DB_PASSWORD:?Set a private local database password}@postgres:5432/lume_galicia?serverVersion=16&charset=utf8"
       REDIS_URL: "redis://redis:6379"
       JWT_SECRET_KEY: dev-secret-key-change-in-production
       CORS_ALLOW_ORIGIN: "http://localhost:3000"

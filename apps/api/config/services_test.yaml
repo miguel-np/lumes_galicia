@@ -1,0 +1,17 @@
+services:
+    App\Tests\Fixtures\SyntheticHttpResponseFactory: ~
+    test.private_storage.adapter:
+        class: League\Flysystem\Local\LocalFilesystemAdapter
+        arguments: ['%kernel.cache_dir%/synthetic-media/private']
+    test.public_storage.adapter:
+        class: League\Flysystem\Local\LocalFilesystemAdapter
+        arguments: ['%kernel.cache_dir%/synthetic-media/public']
+    private.storage:
+        class: League\Flysystem\Filesystem
+        arguments: ['@test.private_storage.adapter']
+    public.storage:
+        class: League\Flysystem\Filesystem
+        arguments: ['@test.public_storage.adapter']
+    App\Service\FirmsServiceInterface:
+        alias: App\Service\FirmsService
+        public: true

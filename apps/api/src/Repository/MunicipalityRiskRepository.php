@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\MunicipalityRisk;
-use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
+/** @extends ServiceEntityRepository<MunicipalityRisk> */
 class MunicipalityRiskRepository extends ServiceEntityRepository
 {
     public function __construct(ManagerRegistry $registry)
@@ -48,7 +48,7 @@ class MunicipalityRiskRepository extends ServiceEntityRepository
     public function findContainingMunicipality(float $lat, float $lng): ?MunicipalityRisk
     {
         return $this->createQueryBuilder('m')
-            ->where("ST_Contains(m.geometry, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)) = true")
+            ->where('ST_Contains(m.geometry, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)) = true')
             ->setParameter('lat', $lat)
             ->setParameter('lng', $lng)
             ->setMaxResults(1)
@@ -60,7 +60,7 @@ class MunicipalityRiskRepository extends ServiceEntityRepository
     {
         $risk = $this->findByCode($code);
 
-        if ($risk === null) {
+        if (null === $risk) {
             $risk = new MunicipalityRisk();
             $risk->setMunicipalityCode($code);
         }
@@ -70,11 +70,21 @@ class MunicipalityRiskRepository extends ServiceEntityRepository
         $risk->setFireHistoryScore($fireHistory);
         $risk->setVegetationScore($vegetation);
         $risk->setClimateScore($climate);
-        $risk->setLastUpdated(new DateTimeImmutable());
+        $risk->setLastUpdated(new \DateTimeImmutable());
 
         $this->getEntityManager()->persist($risk);
         $this->getEntityManager()->flush();
 
         return $risk;
+    }
+
+    public function save(MunicipalityRisk $risk): void
+    {
+        $this->getEntityManager()->persist($risk);
+    }
+
+    public function flush(): void
+    {
+        $this->getEntityManager()->flush();
     }
 }

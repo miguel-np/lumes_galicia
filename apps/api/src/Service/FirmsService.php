@@ -5,24 +5,16 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Repository\MunicipalityRiskRepository;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
-
-use function count;
-use function explode;
-use function is_numeric;
-use function sprintf;
-use function str_getcsv;
-use function trim;
 
 final readonly class FirmsService implements FirmsServiceInterface
 {
     private const string FIRMS_BASE_URL = 'https://firms.modaps.eosdis.nasa.gov/api/area';
 
-    // Galicia bounding box: [south, west, north, east] = [41.0, -9.5, 44.0, -6.5]
-    private const string GALICIA_BBOX = '41.0,-9.5,44.0,-6.5';
+    // FIRMS area API expects west,south,east,north.
+    private const string GALICIA_BBOX = '-9.5,41.0,-6.5,44.0';
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -38,27 +30,27 @@ final readonly class FirmsService implements FirmsServiceInterface
      * Fetch active fire detections for Galicia from NASA FIRMS.
      * Returns raw array of fire events.
      *
-     * @return list<array{latitude: float, longitude: float, brightness: float, scan_track: float, acq_date: string, acq_time: string, satellite: string, confidence: string, version: string, bright_t31: float, frp: float, daynight: string}>
+     * @return list<array{latitude: float, longitude: float, satellite: string, confidence: string, ...<string, string|float>}>
      */
     public function fetchActiveFires(int $daysBack = 1): array
     {
-        if ($this->firmsApiKey === '' || !$this->circuitBreaker->isAvailable()) {
+        if ('' === $this->firmsApiKey || !$this->circuitBreaker->isAvailable()) {
             $this->logger?->info('FirmsService: skipping FIRMS fetch (no API key or circuit open)');
 
             return [];
         }
 
         try {
-            $url = sprintf(
+            $url = \sprintf(
                 '%s/csv/%s/VIIRS_NOAA20_NRT/%s/%d',
                 self::FIRMS_BASE_URL,
                 $this->firmsApiKey,
                 self::GALICIA_BBOX,
-                $daysBack
+                $daysBack,
             );
 
             $response = $this->httpClient->request('GET', $url, ['timeout' => 15]);
-            $content  = $response->getContent();
+            $content = $response->getContent();
 
             $this->circuitBreaker->recordSuccess();
 
@@ -81,7 +73,7 @@ final readonly class FirmsService implements FirmsServiceInterface
      */
     public function updateMunicipalityRisksFromFirms(): int
     {
-        $fires   = $this->fetchActiveFires();
+        $fires = $this->fetchActiveFires();
         $updated = 0;
 
         if (empty($fires)) {
@@ -90,11 +82,11 @@ final readonly class FirmsService implements FirmsServiceInterface
 
         $municipalityCounts = [];
         foreach ($fires as $fire) {
-            $lat = (float) ($fire['latitude'] ?? 0);
-            $lng = (float) ($fire['longitude'] ?? 0);
+            $lat = $fire['latitude'];
+            $lng = $fire['longitude'];
 
             $municipality = $this->riskRepository->findContainingMunicipality($lat, $lng);
-            if ($municipality !== null) {
+            if (null !== $municipality) {
                 $code = $municipality->getMunicipalityCode();
                 $municipalityCounts[$code] = ($municipalityCounts[$code] ?? 0) + 1;
             }
@@ -102,18 +94,18 @@ final readonly class FirmsService implements FirmsServiceInterface
 
         foreach ($municipalityCounts as $code => $count) {
             $risk = $this->riskRepository->findByCode($code);
-            if ($risk !== null) {
+            if (null !== $risk) {
                 $risk->setFireHistoryScore(min(1.0, $count / 50));
-                $risk->setLastUpdated(new DateTimeImmutable());
+                $risk->setLastUpdated(new \DateTimeImmutable());
                 $this->entityManager->persist($risk);
-                $updated++;
+                ++$updated;
             }
         }
 
         $this->entityManager->flush();
 
         $this->logger?->info('FirmsService: mapped {count} FIRMS detections to {updated} municipalities', [
-            'count'   => count($fires),
+            'count' => \count($fires),
             'updated' => $updated,
         ]);
 
@@ -127,53 +119,75 @@ final readonly class FirmsService implements FirmsServiceInterface
      */
     public function getStatistics(int $daysBack = 1): array
     {
-        $fires          = $this->fetchActiveFires($daysBack);
+        $fires = $this->fetchActiveFires($daysBack);
         $highConfidence = 0;
-        $satellites     = [];
+        $satellites = [];
 
         foreach ($fires as $fire) {
-            if (($fire['confidence'] ?? '') === 'h') {
-                $highConfidence++;
+            if ('h' === $fire['confidence']) {
+                ++$highConfidence;
             }
-            $sat = $fire['satellite'] ?? 'unknown';
+            $sat = $fire['satellite'];
             $satellites[$sat] = ($satellites[$sat] ?? 0) + 1;
         }
 
         return [
-            'total_fires'     => count($fires),
+            'total_fires' => \count($fires),
             'high_confidence' => $highConfidence,
-            'satellites'       => $satellites,
+            'satellites' => $satellites,
         ];
     }
 
     /**
-     * Parse FIRMS CSV response into structured array.
+     * Parse FIRMS CSV response into structured, validated detections.
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{latitude: float, longitude: float, satellite: string, confidence: string, ...<string, string|float>}>
      */
     private function parseCsv(string $csv): array
     {
         $lines = explode("\n", trim($csv));
-
         if (count($lines) < 2) {
             return [];
         }
-
-        $headers = str_getcsv($lines[0]);
-        $fires   = [];
-
-        for ($i = 1, $iMax = count($lines); $i < $iMax; $i++) {
-            $line = trim($lines[$i]);
-            if ($line === '') {
+        $headers = array_map(static fn (?string $value): string => trim($value ?? ''), str_getcsv($lines[0], escape: ''));
+        if (count(array_unique($headers)) !== count($headers) || in_array('', $headers, true)) {
+            throw new \UnexpectedValueException('Invalid FIRMS CSV header');
+        }
+        $fires = [];
+        foreach (array_slice($lines, 1) as $line) {
+            if ('' === trim($line)) {
                 continue;
             }
-
-            $values = str_getcsv($line);
-            $fire   = [];
-            foreach ($headers as $idx => $header) {
-                $value = $values[$idx] ?? '';
-                $fire[trim($header)] = is_numeric($value) ? (float) $value : $value;
+            $values = str_getcsv(trim($line), escape: '');
+            if (count($values) !== count($headers)) {
+                continue;
             }
+            $row = array_combine($headers, $values);
+            $lat = $row['latitude'] ?? null;
+            $lng = $row['longitude'] ?? null;
+            $satellite = $row['satellite'] ?? null;
+            $confidence = $row['confidence'] ?? null;
+            if (!is_numeric($lat) || !is_numeric($lng) || !is_string($satellite) || '' === trim($satellite) || !is_string($confidence)) {
+                continue;
+            }
+            $latitude = (float) $lat;
+            $longitude = (float) $lng;
+            if (!is_finite($latitude) || !is_finite($longitude) || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
+                continue;
+            }
+            $fire = [];
+            foreach ($row as $header => $value) {
+                if (null === $value) {
+                    continue;
+                }
+                $fire[$header] = in_array($header, ['acq_date', 'acq_time', 'satellite', 'confidence', 'version', 'instrument', 'daynight'], true)
+                    ? $value
+                    : (is_numeric($value) ? (float) $value : $value);
+            }
+            $fire['latitude'] = $latitude;
+            $fire['longitude'] = $longitude;
+            $fire['satellite'] = $satellite;
+            $fire['confidence'] = $confidence;
             $fires[] = $fire;
         }
 

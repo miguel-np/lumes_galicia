@@ -10,7 +10,6 @@ use App\Entity\Enum\ValidationStatus;
 use App\Service\Validation\ExifValidationService;
 use App\Service\Validation\PerceptualHashService;
 use App\Service\Validation\ResolutionValidationService;
-use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
 class CitizenReportFlowTest extends TestCase
@@ -21,8 +20,8 @@ class CitizenReportFlowTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->exifValidationService       = new ExifValidationService();
-        $this->perceptualHashService       = new PerceptualHashService();
+        $this->exifValidationService = new ExifValidationService();
+        $this->perceptualHashService = new PerceptualHashService();
         $this->resolutionValidationService = new ResolutionValidationService(
             minWidth: 100,
             minHeight: 100,
@@ -30,7 +29,7 @@ class CitizenReportFlowTest extends TestCase
         );
     }
 
-    public function test_full_validation_flow_with_valid_image(): void
+    public function testFullValidationFlowWithValidImage(): void
     {
         $imageBytes = $this->createValidTestImage();
 
@@ -41,22 +40,22 @@ class CitizenReportFlowTest extends TestCase
 
         $perceptualHash = $this->perceptualHashService->generateFromBytes($imageBytes);
         $this->assertNotNull($perceptualHash, 'Image should produce a perceptual hash');
-        $this->assertIsString($perceptualHash);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]+$/i', $perceptualHash);
 
         $exifData = [
-            'GPSLatitude'      => ['42/1', '52/1', '40/1'],
-            'GPSLatitudeRef'   => 'N',
-            'GPSLongitude'     => ['8/1', '32/1', '50/1'],
-            'GPSLongitudeRef'  => 'W',
-            'DateTimeOriginal' => (new DateTimeImmutable())->format('Y:m:d H:i:s'),
-            'Make'             => 'Apple',
-            'Model'            => 'iPhone 15 Pro',
+            'GPSLatitude' => ['42/1', '52/1', '40/1'],
+            'GPSLatitudeRef' => 'N',
+            'GPSLongitude' => ['8/1', '32/1', '50/1'],
+            'GPSLongitudeRef' => 'W',
+            'DateTimeOriginal' => (new \DateTimeImmutable())->format('Y:m:d H:i:s'),
+            'Make' => 'Apple',
+            'Model' => 'iPhone 15 Pro',
         ];
 
         $exifResult = $this->exifValidationService->validate(
             $exifData,
             42.8778,
-            -8.5472
+            -8.5472,
         );
 
         $this->assertTrue($exifResult->isValid, 'EXIF validation should pass');
@@ -64,7 +63,7 @@ class CitizenReportFlowTest extends TestCase
         $this->assertTrue($exifResult->timestampRecent);
     }
 
-    public function test_report_entity_lifecycle(): void
+    public function testReportEntityLifecycle(): void
     {
         $report = new CitizenReport();
         $report->setReporterPhoneHash(hash('sha256', 'test_phone'));
@@ -73,10 +72,9 @@ class CitizenReportFlowTest extends TestCase
         $report->setSeverityLevel(SeverityLevel::HIGH);
         $report->setReportDescription('Vexo lume preto do monte');
 
-        $this->assertNotNull($report->getId());
+        self::assertNotSame((new CitizenReport())->getId()->toRfc4122(), $report->getId()->toRfc4122());
         $this->assertEquals(ValidationStatus::PENDING, $report->getValidationStatus());
-        $this->assertNotNull($report->getCreatedAt());
-        $this->assertNotNull($report->getUpdatedAt());
+        self::assertGreaterThanOrEqual($report->getCreatedAt(), $report->getUpdatedAt());
 
         $report->setTechnicalScore(0.95);
         $report->setAiScore(0.88);
@@ -93,7 +91,7 @@ class CitizenReportFlowTest extends TestCase
         $this->assertNotEmpty($originalHash);
     }
 
-    public function test_resolution_validation_rejects_small_image(): void
+    public function testResolutionValidationRejectsSmallImage(): void
     {
         $smallImage = $this->createTestImageWithDimensions(50, 50);
 
@@ -103,7 +101,7 @@ class CitizenReportFlowTest extends TestCase
         $this->assertNotEmpty($result->getErrors());
     }
 
-    public function test_resolution_validation_rejects_oversized_file(): void
+    public function testResolutionValidationRejectsOversizedFile(): void
     {
         $strictValidator = new ResolutionValidationService(
             minWidth: 100,
@@ -112,25 +110,25 @@ class CitizenReportFlowTest extends TestCase
         );
 
         $largeImage = $this->createValidTestImage();
-        $result     = $strictValidator->validate($largeImage);
+        $result = $strictValidator->validate($largeImage);
 
         $this->assertTrue($result->sizeExceeded);
     }
 
-    public function test_exif_validation_with_alternate_date_format(): void
+    public function testExifValidationWithAlternateDateFormat(): void
     {
         $exifData = [
-            'GPSLatitude'       => ['42/1', '52/1', '40/1'],
-            'GPSLatitudeRef'    => 'N',
-            'GPSLongitude'      => ['8/1', '32/1', '50/1'],
-            'GPSLongitudeRef'   => 'W',
-            'DateTimeDigitized' => (new DateTimeImmutable())->format('Y:m:d H:i:s'),
+            'GPSLatitude' => ['42/1', '52/1', '40/1'],
+            'GPSLatitudeRef' => 'N',
+            'GPSLongitude' => ['8/1', '32/1', '50/1'],
+            'GPSLongitudeRef' => 'W',
+            'DateTimeDigitized' => (new \DateTimeImmutable())->format('Y:m:d H:i:s'),
         ];
 
         $result = $this->exifValidationService->validate(
             $exifData,
             42.8778,
-            -8.5472
+            -8.5472,
         );
 
         $this->assertTrue($result->isValid);
@@ -138,7 +136,7 @@ class CitizenReportFlowTest extends TestCase
         $this->assertTrue($result->timestampRecent);
     }
 
-    public function test_duplicate_detection_with_perceptual_hash(): void
+    public function testDuplicateDetectionWithPerceptualHash(): void
     {
         $imageBytes = $this->createValidTestImage();
 
@@ -151,7 +149,7 @@ class CitizenReportFlowTest extends TestCase
         $this->assertTrue($this->perceptualHashService->isDuplicate($hash1, $hash2));
     }
 
-    public function test_report_scores_propagation(): void
+    public function testReportScoresPropagation(): void
     {
         $report = new CitizenReport();
 
@@ -172,10 +170,15 @@ class CitizenReportFlowTest extends TestCase
         return $this->createTestImageWithDimensions(200, 200);
     }
 
+    /**
+     * @param positive-int $width
+     * @param positive-int $height
+     */
     private function createTestImageWithDimensions(int $width, int $height): string
     {
         $image = imagecreatetruecolor($width, $height);
-        $blue  = imagecolorallocate($image, 100, 150, 200);
+        $blue = imagecolorallocate($image, 100, 150, 200);
+        self::assertNotFalse($blue);
         imagefill($image, 0, 0, $blue);
 
         ob_start();

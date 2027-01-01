@@ -8,7 +8,6 @@ use App\Entity\Enum\ValidationStatus;
 use App\Event\ReportModeratedEvent;
 use App\Message\Command\PostPublicationWatchCommand;
 use App\Service\Reputation\ReputationServiceInterface;
-use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -28,11 +27,11 @@ final readonly class ReportModeratedSubscriber
 
     public function __invoke(ReportModeratedEvent $event): void
     {
-        $report    = $event->report;
+        $report = $event->report;
         $moderator = $event->moderator;
 
-        if ($event->action === 'approve') {
-            $publishedAt = new DateTimeImmutable();
+        if ('approve' === $event->action) {
+            $publishedAt = new \DateTimeImmutable();
 
             $report->setPublishedAt($publishedAt);
             $report->setValidationStatus(ValidationStatus::VALIDATED);
@@ -49,10 +48,10 @@ final readonly class ReportModeratedSubscriber
             $this->reputationService->recordValidatedReport($moderator);
 
             $this->logger->info('ReportModeratedSubscriber: report {reportId} approved by moderator {moderatorId}', [
-                'reportId'    => $report->getId()->toRfc4122(),
+                'reportId' => $report->getId()->toRfc4122(),
                 'moderatorId' => $moderator->getId()->toRfc4122(),
             ]);
-        } elseif ($event->action === 'reject') {
+        } elseif ('reject' === $event->action) {
             $report->setValidationStatus(ValidationStatus::REJECTED);
             $report->setModerator($moderator);
 
@@ -62,7 +61,7 @@ final readonly class ReportModeratedSubscriber
             $this->reputationService->recordRejectedReport($moderator);
 
             $this->logger->info('ReportModeratedSubscriber: report {reportId} rejected by moderator {moderatorId}', [
-                'reportId'    => $report->getId()->toRfc4122(),
+                'reportId' => $report->getId()->toRfc4122(),
                 'moderatorId' => $moderator->getId()->toRfc4122(),
             ]);
         }

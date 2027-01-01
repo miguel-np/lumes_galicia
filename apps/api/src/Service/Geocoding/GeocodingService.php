@@ -7,15 +7,15 @@ namespace App\Service\Geocoding;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-final readonly class GeocodingService implements GeocodingServiceInterface
+final class GeocodingService implements GeocodingServiceInterface
 {
     private const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/reverse';
     private const RATE_LIMIT_SECONDS = 1;
-    private static ?float $lastRequestTime = null;
+    private static ?int $lastRequestTime = null;
 
     public function __construct(
-        private HttpClientInterface $httpClient,
-        private ?LoggerInterface $logger = null,
+        private readonly HttpClientInterface $httpClient,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -73,17 +73,18 @@ final readonly class GeocodingService implements GeocodingServiceInterface
             ]);
 
             return ['municipality' => '', 'province' => ''];
+        } finally {
+            self::$lastRequestTime = hrtime(true);
         }
     }
 
     private function respectRateLimit(): void
     {
-        if (self::$lastRequestTime !== null) {
-            $elapsed = microtime(true) - self::$lastRequestTime;
-            if ($elapsed < self::RATE_LIMIT_SECONDS) {
-                usleep((int) ((self::RATE_LIMIT_SECONDS - $elapsed) * 1_000_000));
+        if (null !== self::$lastRequestTime) {
+            $deadline = self::$lastRequestTime + self::RATE_LIMIT_SECONDS * 1_000_000_000;
+            while (($remaining = $deadline - hrtime(true)) > 0) {
+                usleep((int) ceil($remaining / 1000));
             }
         }
-        self::$lastRequestTime = microtime(true);
     }
 }

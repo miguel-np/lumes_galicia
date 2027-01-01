@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { useSession, signOut } from "next-auth/react";
 import Button from "@/components/ui/Button";
 import SeverityBadge from "@/components/ui/SeverityBadge";
 import Modal from "@/components/ui/Modal";
@@ -25,7 +24,6 @@ const FireMap = dynamic(() => import("@/components/map/FireMap"), {
 });
 
 type SeverityFilter = "" | "bajo" | "moderado" | "alto" | "extremo" | "critico";
-type StatusFilter = "" | "pendiente" | "verificado" | "rechazado" | "atendido";
 
 interface ReportFormData {
   latitude: number;
@@ -38,17 +36,24 @@ interface ReportFormData {
 }
 
 export default function MapPage() {
+  return <Suspense fallback={<LoadingSpinner size="lg" />}><MapContent /></Suspense>;
+}
+
+function MapContent() {
   const searchParams = useSearchParams();
   const showReport = searchParams.get("report") === "true";
-  const { data: session } = useSession();
 
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [selectedReport, setSelectedReport] = useState<FireReport | null>(null);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(showReport);
+  const [previousShowReport, setPreviousShowReport] = useState(showReport);
+  if (previousShowReport !== showReport) {
+    setPreviousShowReport(showReport);
+    if (showReport) setReportModalOpen(true);
+  }
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [reportForm, setReportForm] = useState<ReportFormData>({
@@ -67,7 +72,6 @@ export default function MapPage() {
     useFireReports({
       limit: 20,
       severity: severityFilter || undefined,
-      status: statusFilter || undefined,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       pollInterval: 30000,
@@ -118,23 +122,6 @@ export default function MapPage() {
       setSubmitting(false);
     }
   };
-
-  const handleMapClick = useCallback(
-    (e: { latlng: { lat: number; lng: number } }) => {
-      if (reportModalOpen) {
-        setReportForm((prev) => ({
-          ...prev,
-          latitude: e.latlng.lat,
-          longitude: e.latlng.lng,
-        }));
-      }
-    },
-    [reportModalOpen]
-  );
-
-  useEffect(() => {
-    if (showReport) setReportModalOpen(true);
-  }, [showReport]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-gray-950">
@@ -232,20 +219,6 @@ export default function MapPage() {
                     <option value="alto">Alto</option>
                     <option value="extremo">Extremo</option>
                     <option value="critico">Crítico</option>
-                  </select>
-
-                  <select
-                    value={statusFilter}
-                    onChange={(e) =>
-                      setStatusFilter(e.target.value as StatusFilter)
-                    }
-                    className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-1.5 text-sm text-gray-200 focus-ring"
-                  >
-                    <option value="">Todos os estados</option>
-                    <option value="pendiente">Pendente</option>
-                    <option value="verificado">Verificado</option>
-                    <option value="rechazado">Rexeitado</option>
-                    <option value="atendido">Atendido</option>
                   </select>
 
                   <div>

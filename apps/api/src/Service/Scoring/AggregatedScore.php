@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Service\Scoring;
 
-use function count;
-use function in_array;
-use function is_string;
-
-readonly class AggregatedScore
+final class AggregatedScore
 {
+    /**
+     * @param list<array<string, mixed>|string>|null $googleVisionLabels
+     * @param list<array<string, mixed>|string>|null $awsRekognitionLabels
+     * @param list<string>|null                      $hiveModerationFlags
+     * @param list<array<string, mixed>|string>|null $localModelLabels
+     * @param list<string>                           $flags
+     */
     public function __construct(
         public ?float $googleVisionScore = null,
         public ?array $googleVisionLabels = null,
@@ -38,7 +41,7 @@ readonly class AggregatedScore
         );
 
         foreach ($allLabels as $label) {
-            $labelName = is_string($label) ? strtolower($label) : strtolower($label['name'] ?? $label['description'] ?? '');
+            $labelName = \is_string($label) ? strtolower($label) : strtolower($label['name'] ?? $label['description'] ?? '');
 
             foreach ($smokeFireLabels as $target) {
                 if (str_contains($labelName, $target)) {
@@ -52,14 +55,14 @@ readonly class AggregatedScore
 
     public function isExplicitContent(): bool
     {
-        if ($this->hiveModerationNsfwScore !== null && $this->hiveModerationNsfwScore > 0.8) {
+        if (null !== $this->hiveModerationNsfwScore && $this->hiveModerationNsfwScore > 0.8) {
             return true;
         }
 
         $explicitFlags = ['explicit_nudity', 'sexual_activity', 'graphic_violence'];
 
         foreach ($this->flags as $flag) {
-            if (in_array($flag, $explicitFlags, true)) {
+            if (\in_array($flag, $explicitFlags, true)) {
                 return true;
             }
         }
@@ -74,31 +77,32 @@ readonly class AggregatedScore
             $this->awsRekognitionScore,
             $this->hiveModerationScore,
             $this->localModelScore,
-        ], static fn ($s) => $s !== null);
+        ], static fn ($s) => null !== $s);
 
-        if (count($scores) === 0) {
+        if (0 === \count($scores)) {
             return 0.0;
         }
 
-        return round(array_sum($scores) / count($scores), 4);
+        return round(array_sum($scores) / \count($scores), 4);
     }
 
+    /** @return array<string, mixed> */
     public function toArray(): array
     {
         return [
-            'google_vision_score'        => $this->googleVisionScore,
-            'google_vision_labels'       => $this->googleVisionLabels,
-            'aws_rekognition_score'      => $this->awsRekognitionScore,
-            'aws_rekognition_labels'     => $this->awsRekognitionLabels,
-            'hive_moderation_score'      => $this->hiveModerationScore,
-            'hive_moderation_flags'      => $this->hiveModerationFlags,
+            'google_vision_score' => $this->googleVisionScore,
+            'google_vision_labels' => $this->googleVisionLabels,
+            'aws_rekognition_score' => $this->awsRekognitionScore,
+            'aws_rekognition_labels' => $this->awsRekognitionLabels,
+            'hive_moderation_score' => $this->hiveModerationScore,
+            'hive_moderation_flags' => $this->hiveModerationFlags,
             'hive_moderation_nsfw_score' => $this->hiveModerationNsfwScore,
-            'used_local_fallback'        => $this->usedLocalFallback,
-            'local_model_score'          => $this->localModelScore,
-            'local_model_labels'         => $this->localModelLabels,
-            'decision'                   => $this->decision,
-            'flags'                      => $this->flags,
-            'combined_score'             => $this->combinedScore,
+            'used_local_fallback' => $this->usedLocalFallback,
+            'local_model_score' => $this->localModelScore,
+            'local_model_labels' => $this->localModelLabels,
+            'decision' => $this->decision,
+            'flags' => $this->flags,
+            'combined_score' => $this->combinedScore,
         ];
     }
 }

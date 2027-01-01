@@ -1,0 +1,7 @@
+# Optional tooling for future model preparation; not installed in the service image.
+# Resolve, audit and approve a dedicated tool lock before running any download or training.
+torch
+torchvision
+huggingface_hub
+httpx
+python-dotenv

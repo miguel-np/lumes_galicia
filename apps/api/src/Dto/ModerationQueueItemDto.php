@@ -52,19 +52,19 @@ final readonly class ModerationQueueItemDto
     public function toArray(): array
     {
         return [
-            'id'              => $this->id,
-            'report_id'       => $this->reportId,
-            'status'          => $this->status,
-            'priority'        => $this->priority,
-            'severity'        => $this->severity,
-            'photo_url'       => $this->photoUrl,
-            'description'     => $this->description,
-            'latitude'        => $this->latitude,
-            'longitude'       => $this->longitude,
-            'ai_score'        => $this->aiScore,
+            'id' => $this->id,
+            'report_id' => $this->reportId,
+            'status' => $this->status,
+            'priority' => $this->priority,
+            'severity' => $this->severity,
+            'photo_url' => $this->photoUrl,
+            'description' => $this->description,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+            'ai_score' => $this->aiScore,
             'technical_score' => $this->technicalScore,
-            'assigned_to'     => $this->assignedTo,
-            'created_at'      => $this->createdAt,
+            'assigned_to' => $this->assignedTo,
+            'created_at' => $this->createdAt,
         ];
     }
 }

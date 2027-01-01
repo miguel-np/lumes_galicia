@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Monolog;
 
+use Monolog\LogRecord;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 final readonly class RequestIdProcessor
@@ -13,21 +14,21 @@ final readonly class RequestIdProcessor
     ) {
     }
 
-    public function __invoke(array $record): array
+    public function __invoke(LogRecord $record): LogRecord
     {
         $request = $this->requestStack->getCurrentRequest();
 
-        if ($request === null) {
+        if (null === $request) {
             return $record;
         }
 
         $requestId = $request->attributes->get('request_id');
 
-        if ($requestId === null) {
+        if (null === $requestId) {
             return $record;
         }
 
-        $record['extra']['request_id'] = $requestId;
+        $record->extra['request_id'] = $requestId;
 
         return $record;
     }

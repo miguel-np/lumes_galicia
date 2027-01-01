@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\AuditEventRepository;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -29,19 +27,20 @@ class AuditEvent
     #[ORM\Column(type: Types::STRING, length: 100)]
     private string $eventType;
 
+    /** @var array<string, mixed> */
     #[ORM\Column(type: Types::JSON)]
     private array $eventData;
 
     #[ORM\Column(type: Types::STRING, length: 45, nullable: true)]
     private ?string $ipAddress = null;
 
-    #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $createdAt;
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
+    private \DateTimeInterface $createdAt;
 
     public function __construct()
     {
-        $this->id        = Uuid::v7();
-        $this->createdAt = new DateTimeImmutable();
+        $this->id = Uuid::v7();
+        $this->createdAt = new \DateTimeImmutable();
     }
 
     public function getId(): Uuid
@@ -73,11 +72,13 @@ class AuditEvent
         return $this;
     }
 
+    /** @return array<string, mixed> */
     public function getEventData(): array
     {
         return $this->eventData;
     }
 
+    /** @param array<string, mixed> $eventData */
     public function setEventData(array $eventData): self
     {
         $this->eventData = $eventData;
@@ -97,14 +98,14 @@ class AuditEvent
         return $this;
     }
 
-    public function getCreatedAt(): DateTimeInterface
+    public function getCreatedAt(): \DateTimeInterface
     {
         return $this->createdAt;
     }
 
-    public function setCreatedAt(DateTimeInterface $createdAt): self
+    public function setCreatedAt(\DateTimeInterface $createdAt): self
     {
-        $this->createdAt = $createdAt;
+        $this->createdAt = \DateTimeImmutable::createFromInterface($createdAt);
 
         return $this;
     }

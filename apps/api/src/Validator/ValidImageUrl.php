@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Validator;
 
-use Attribute;
 use Symfony\Component\Validator\Attribute\HasNamedArguments;
 use Symfony\Component\Validator\Constraint;
 
-use const PHP_INT_MAX;
-
-#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_METHOD)]
+#[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD)]
 final class ValidImageUrl extends Constraint
 {
     #[HasNamedArguments]
@@ -22,7 +19,7 @@ final class ValidImageUrl extends Constraint
         ?array $groups = null,
         mixed $payload = null,
     ) {
-        if (isset($_ENV['IMAGE_MAX_SIZE_BYTES']) && $_ENV['IMAGE_MAX_SIZE_BYTES'] !== '') {
+        if (isset($_ENV['IMAGE_MAX_SIZE_BYTES']) && '' !== $_ENV['IMAGE_MAX_SIZE_BYTES']) {
             $envValue = (int) $_ENV['IMAGE_MAX_SIZE_BYTES'];
             if ($envValue > 0) {
                 $this->maxSizeBytes = $envValue;

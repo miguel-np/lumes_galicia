@@ -4,54 +4,56 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4 <8.7",
         "ext-ctype": "*",
         "ext-gd": "*",
         "ext-iconv": "*",
         "ext-pgsql": "*",
         "ext-redis": "*",
+        "aws/aws-sdk-php": "^3.300",
         "doctrine/dbal": "^4.0",
         "doctrine/doctrine-bundle": "^2.11",
         "doctrine/doctrine-migrations-bundle": "^3.3",
         "doctrine/orm": "^3.0",
         "gesdinet/jwt-refresh-token-bundle": "^2.0",
         "jsor/doctrine-postgis": "^2.2",
-        "lexik/jwt-authentication-bundle": "^2.20",
-        "nelmio/cors-bundle": "^2.4",
-        "symfony/console": "^7.0",
-        "symfony/dotenv": "^7.0",
-        "symfony/flex": "^2",
-        "monolog/monolog": "^3.0",
-        "symfony/framework-bundle": "^7.0",
-        "symfony/monolog-bridge": "^7.0",
-        "symfony/monolog-bundle": "^3.10",
-        "symfony/http-client": "^7.0",
-        "symfony/messenger": "^7.0",
-        "symfony/property-access": "^7.0",
-        "symfony/property-info": "^7.0",
-        "symfony/rate-limiter": "^7.0",
-        "symfony/runtime": "^7.0",
-        "symfony/security-bundle": "^7.0",
-        "symfony/serializer": "^7.0",
-        "symfony/uid": "^7.0",
-        "symfony/validator": "^7.0",
-        "symfony/twig-bundle": "^7.0",
-        "symfony/mailer": "^7.0",
-        "symfony/yaml": "^7.0",
-        "sentry/sentry-symfony": "^5.0",
-        "aws/aws-sdk-php": "^3.300",
         "league/flysystem-aws-s3-v3": "^3.0",
-        "league/flysystem-bundle": "^3.3"
+        "league/flysystem-bundle": "^3.3",
+        "lexik/jwt-authentication-bundle": "^3.2",
+        "monolog/monolog": "^3.0",
+        "nelmio/cors-bundle": "^2.4",
+        "sentry/sentry-symfony": "^5.0",
+        "symfony/console": "^7.4",
+        "symfony/dotenv": "^7.4",
+        "symfony/flex": "^2",
+        "symfony/framework-bundle": "^7.4",
+        "symfony/http-client": "^7.4",
+        "symfony/mailer": "^7.4",
+        "symfony/messenger": "^7.4",
+        "symfony/monolog-bridge": "^7.4",
+        "symfony/monolog-bundle": "^3.10",
+        "symfony/property-access": "^7.4",
+        "symfony/property-info": "^7.4",
+        "symfony/rate-limiter": "^7.4",
+        "symfony/runtime": "^7.4",
+        "symfony/security-bundle": "^7.4",
+        "symfony/serializer": "^7.4",
+        "symfony/twig-bundle": "^7.4",
+        "symfony/uid": "^7.4",
+        "symfony/validator": "^7.4",
+        "symfony/yaml": "^7.4"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.51",
-        "phpstan/phpstan": "^1.10",
+        "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^10.5",
-        "symfony/browser-kit": "^7.0",
-        "symfony/css-selector": "^7.0",
-        "symfony/phpunit-bridge": "^7.0",
+        "symfony/browser-kit": "^7.4",
+        "symfony/css-selector": "^7.4",
+        "symfony/phpunit-bridge": "^7.4",
         "doctrine/doctrine-fixtures-bundle": "^3.6",
-        "symfony/stopwatch": "^7.0"
+        "symfony/stopwatch": "^7.4",
+        "phpstan/phpstan-doctrine": "^2.0",
+        "phpstan/phpstan-phpunit": "^2.0"
     },
     "autoload": {
         "psr-4": {
@@ -80,7 +82,7 @@
     "extra": {
         "symfony": {
             "allow-contrib": true,
-            "require": "^7.0"
+            "require": "7.4.*"
         }
     },
     "config": {
@@ -89,6 +91,9 @@
             "symfony/flex": true,
             "symfony/runtime": true
         },
-        "sort-packages": true
+        "sort-packages": true,
+        "platform": {
+            "php": "8.4.0"
+        }
     }
 }
