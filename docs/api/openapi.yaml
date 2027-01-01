@@ -910,6 +910,19 @@ components:
           type: string
           format: date-time
           description: "Fecha de última actualización en formato ISO 8601"
+        post_publication_check:
+          type: object
+          nullable: true
+          description: "Solo moderación autorizada. Comprobación local de evidencia almacenada a las 72 h; no cambia el estado público. Cobertura histórica desconocida: no confirma ni descarta incendios."
+          required: [status, due_at, checked_at, nearby_published_count, stored_firms_matches, firms_matches_capped, coverage]
+          properties:
+            status: { type: string, enum: [scheduled, completed, obsolete] }
+            due_at: { type: string, format: date-time }
+            checked_at: { type: string, format: date-time, nullable: true }
+            nearby_published_count: { type: integer, minimum: 0, nullable: true }
+            stored_firms_matches: { type: integer, minimum: 0, maximum: 100, nullable: true }
+            firms_matches_capped: { type: boolean }
+            coverage: { type: string, enum: [historical_stored_only] }
         reviewed_at:
           type: string
           format: date-time

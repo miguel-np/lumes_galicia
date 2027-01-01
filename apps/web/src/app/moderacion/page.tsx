@@ -94,8 +94,11 @@ function ModerationWorkspace({ token, isAdmin }: { token: string; isAdmin: boole
               <span>Rexeitados <strong className="tabular-nums text-red-300">{rejected}</strong></span>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-semibold text-white">{filter === "supervision" ? "Cola de supervisión" : "Cola de revisión"}</h2>
+              <h2 className="text-xl font-semibold text-white">{filter === "supervision" ? "Cola de supervisión" : filter === "approved" ? "Avisos aprobados propios" : "Cola de revisión"}</h2>
               <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => setFilter(filter === "approved" ? "active" : "approved")} disabled={detailLoading}>
+                  {filter === "approved" ? "Volver á cola de revisión" : "Avisos aprobados"}
+                </Button>
                 {isAdmin && (
                   <Button variant="secondary" onClick={() => setFilter(filter === "supervision" ? "active" : "supervision")} disabled={detailLoading}>
                     {filter === "supervision" ? "Volver á miña cola" : "Supervisión"}
@@ -104,6 +107,7 @@ function ModerationWorkspace({ token, isAdmin }: { token: string; isAdmin: boole
                 <Button variant="ghost" onClick={() => void refresh()} disabled={detailLoading}>Actualizar</Button>
               </div>
             </div>
+            {filter === "approved" && <p className="text-sm text-gray-300">Avisos da túa revisión, coa comprobación local posterior cando estea dispoñible.</p>}
             {filter === "supervision" && <p className="text-sm text-amber-300">Podes consultar un reporte asignado a outro moderador mediante acceso de supervisión rexistrado.</p>}
           </>
         )}

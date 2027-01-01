@@ -27,7 +27,7 @@ abstract class IsolatedWebTestCase extends WebTestCase
         if ('test' !== static::$kernel?->getEnvironment() || !str_ends_with($database, '_test') || !in_array($params['host'] ?? null, ['127.0.0.1', 'localhost'], true)) {
             throw new \LogicException('Functional tests require a dedicated loopback test database.');
         }
-        $connection->executeStatement('TRUNCATE TABLE firms_source_snapshots, fire_detections, moderation_queues, audit_events, audit_identities, citizen_reports, user_reputations, users, municipality_risks, municipal_boundaries, refresh_tokens, messenger_messages RESTART IDENTITY CASCADE');
+        $connection->executeStatement('TRUNCATE TABLE post_publication_checks, firms_source_snapshots, fire_detections, moderation_queues, audit_events, audit_identities, citizen_reports, user_reputations, users, municipality_risks, municipal_boundaries, refresh_tokens, messenger_messages RESTART IDENTITY CASCADE');
 
         return $client;
     }

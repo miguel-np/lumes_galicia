@@ -121,6 +121,23 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
           <p>Non se atoparon coincidencias no intervalo de {detail.similarity_assessment.window_hours} h e {detail.similarity_assessment.radius_meters} m. Isto non garante que a imaxe sexa única.</p>
         ) : <p>Comparación de imaxes non dispoñible ou insuficiente.</p>}
       </section>
+      {detail.post_publication_check && (
+        <section className="space-y-2 border-t border-gray-700/50 pt-4" aria-labelledby="local-review-heading">
+          <h3 id="local-review-heading" className="font-medium text-gray-100">Comprobación local posterior</h3>
+          {detail.post_publication_check.status === "scheduled" ? (
+            <p className="text-sm text-gray-300">Programada para {new Date(detail.post_publication_check.due_at).toLocaleString("gl-ES", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Madrid" })}.</p>
+          ) : detail.post_publication_check.status === "obsolete" ? (
+            <p className="text-sm text-gray-300">Non se comprobou: a publicación xa non está vixente.</p>
+          ) : (
+            <div className="space-y-1 text-sm text-gray-200">
+              <p>Comprobación local realizada.</p>
+              <p>Avisos publicados próximos: {detail.post_publication_check.nearby_published_count}</p>
+              <p>Deteccións FIRMS almacenadas: {detail.post_publication_check.firms_matches_capped ? "100 ou máis" : detail.post_publication_check.stored_firms_matches}</p>
+            </div>
+          )}
+          <p className="text-sm text-gray-300">Só evidencia histórica almacenada; a cobertura pode ser incompleta. Non confirma nin descarta un incendio e non modifica o estado público.</p>
+        </section>
+      )}
       <div className="space-y-3 border-t border-gray-700/50 pt-4">
         <h3 className="font-medium text-gray-100">Fotografía privada</h3>
         {!detail.report.has_photo ? <p className="text-sm text-gray-400">Este aviso non ten unha fotografía privada dispoñible.</p> : photoUrl ? (

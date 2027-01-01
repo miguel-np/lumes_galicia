@@ -167,6 +167,15 @@ test("moderator publishes a reviewed summary without disclosing original text or
   await page.getByRole("checkbox", { name: "Confirmei que o texto público non contén datos persoais." }).check();
   await page.getByRole("button", { name: "Confirmar aprobación" }).click();
   await expect(page.getByRole("heading", { name: "Cola de revisión" })).toBeVisible();
+  await page.getByRole("button", { name: "Avisos aprobados", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Avisos aprobados propios" })).toBeVisible();
+  const approvedCard = page.getByRole("article").filter({ hasText: "Moderado" });
+  await expect(approvedCard).toHaveCount(1);
+  await approvedCard.getByRole("button", { name: "Abrir revisión" }).click();
+  const check = page.getByRole("region", { name: "Comprobación local posterior" });
+  await expect(check.getByText(/Programada para/)).toBeVisible();
+  await expect(check.getByText(/Non confirma nin descarta un incendio/)).toBeVisible();
+
   const list = await request.get(`${apiBase}/api/reports?contract=2&limit=100`);
   expect(list.ok()).toBeTruthy();
   const item = (await list.json()).items.find((report: { id: string }) => report.id === id);

@@ -10,7 +10,9 @@ use App\Entity\Enum\ModerationStatus;
 use App\Entity\Enum\ValidationStatus;
 use App\Entity\ModerationQueue;
 use App\Entity\User;
+use App\Event\ReportModeratedEvent;
 use App\Repository\ModerationQueueRepository;
+use App\Repository\PostPublicationCheckStore;
 use App\Security\Voter\ModerationQueueVoter;
 use App\Service\Storage\S3StorageServiceInterface;
 use App\Service\Validation\ImageSimilarityAssessment;
@@ -21,11 +23,13 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class ModerationController
 {
@@ -38,6 +42,8 @@ class ModerationController
         private readonly S3StorageServiceInterface $storage,
         private readonly ResolutionValidationServiceInterface $resolutionValidator,
         private readonly ImageSimilarityAssessment $similarityAssessment,
+        private readonly EventDispatcherInterface $events,
+        private readonly PostPublicationCheckStore $postPublicationChecks,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -131,6 +137,7 @@ class ModerationController
                 'ai_labels' => $report->getAiLabels(),
             ],
             'similarity_assessment' => $this->similarityAssessment->assess($report),
+            'post_publication_check' => $this->postPublicationChecks->forCurrentPublication($report),
             'review_notes' => $item->getReviewNotes(),
             'created_at' => $item->getCreatedAt()->format('c'),
             'updated_at' => $item->getUpdatedAt()->format('c'),
@@ -239,48 +246,55 @@ class ModerationController
             return new JsonResponse(['error' => 'Validation failed', 'violations' => $errors], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->entityManager->wrapInTransaction(function () use ($user, $id, $dto, $data): JsonResponse {
-            $item = $this->find($id, true);
-            $attribute = $dto->isReject() ? ModerationQueueVoter::REJECT : ModerationQueueVoter::APPROVE;
-            $own = $this->authorization->isGranted($attribute, $item);
-            $override = !$own && true === ($data['override'] ?? false) && $this->authorization->isGranted(ModerationQueueVoter::OVERRIDE, $item);
-            if (!$own && !$override) {
-                throw new NotFoundHttpException('Queue item not found');
-            }
-            if (!$this->isActive($item)) {
-                return new JsonResponse(['error' => 'Queue item has already been reviewed'], Response::HTTP_CONFLICT);
-            }
-            if ($override && !$dto->hasNotes()) {
-                return new JsonResponse(['error' => 'Notes are required for an administrator override'], Response::HTTP_BAD_REQUEST);
-            }
-            if ($dto->isReject() && !$dto->hasNotes()) {
-                return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
-            }
-            $report = $item->getReport();
-            if (!$dto->isReject()) {
-                $item->approve($dto->notes);
-                $report->setValidationStatus(ValidationStatus::VALIDATED);
-                $report->setPublishedAt(new \DateTimeImmutable());
-                $report->setPublicDescription($dto->publicDescription);
-            } else {
-                $item->reject((string) $dto->notes);
-                $report->setValidationStatus(ValidationStatus::REJECTED);
-                $report->setPublishedAt(null);
-                $report->setPublicDescription(null);
-            }
-            $report->setModerator($user);
-            $report->setModerationNotes($dto->notes);
-            $report->setUpdatedAt(new \DateTimeImmutable());
-            $this->recordAudit($override ? 'moderation.review_override' : 'moderation.review', $item, $user, $dto->action);
+        try {
+            return $this->entityManager->wrapInTransaction(function () use ($user, $id, $dto, $data): JsonResponse {
+                $item = $this->find($id, true);
+                $attribute = $dto->isReject() ? ModerationQueueVoter::REJECT : ModerationQueueVoter::APPROVE;
+                $own = $this->authorization->isGranted($attribute, $item);
+                $override = !$own && true === ($data['override'] ?? false) && $this->authorization->isGranted(ModerationQueueVoter::OVERRIDE, $item);
+                if (!$own && !$override) {
+                    throw new NotFoundHttpException('Queue item not found');
+                }
+                if (!$this->isActive($item)) {
+                    return new JsonResponse(['error' => 'Queue item has already been reviewed'], Response::HTTP_CONFLICT);
+                }
+                if ($override && !$dto->hasNotes()) {
+                    return new JsonResponse(['error' => 'Notes are required for an administrator override'], Response::HTTP_BAD_REQUEST);
+                }
+                if ($dto->isReject() && !$dto->hasNotes()) {
+                    return new JsonResponse(['error' => 'Notes are required when rejecting'], Response::HTTP_BAD_REQUEST);
+                }
+                $report = $item->getReport();
+                if (!$dto->isReject()) {
+                    $item->approve($dto->notes);
+                    $report->setValidationStatus(ValidationStatus::VALIDATED);
+                    $report->setPublishedAt(new \DateTimeImmutable());
+                    $report->setPublicDescription($dto->publicDescription);
+                } else {
+                    $item->reject((string) $dto->notes);
+                    $report->setValidationStatus(ValidationStatus::REJECTED);
+                    $report->setPublishedAt(null);
+                    $report->setPublicDescription(null);
+                }
+                $report->setModerator($user);
+                $report->setModerationNotes($dto->notes);
+                $report->setUpdatedAt(new \DateTimeImmutable());
+                $this->recordAudit($override ? 'moderation.review_override' : 'moderation.review', $item, $user, $dto->action);
+                $this->events->dispatch(new ReportModeratedEvent($report, $user, $dto->action));
 
-            return new JsonResponse([
-                'id' => $item->getId()->toRfc4122(),
-                'report_id' => $report->getId()->toRfc4122(),
-                'status' => $item->getStatus()->value,
-                'action' => $dto->action,
-                'reviewed_at' => $item->getReviewedAt()?->format('c'),
-            ]);
-        });
+                return new JsonResponse([
+                    'id' => $item->getId()->toRfc4122(),
+                    'report_id' => $report->getId()->toRfc4122(),
+                    'status' => $item->getStatus()->value,
+                    'action' => $dto->action,
+                    'reviewed_at' => $item->getReviewedAt()?->format('c'),
+                ]);
+            });
+        } catch (TransportException) {
+            $this->logger?->error('Moderation review transport unavailable');
+
+            return new JsonResponse(['error' => 'Review temporarily unavailable, please retry'], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
     }
 
     private function find(string $id, bool $lock = false): ModerationQueue

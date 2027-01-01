@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Message;
 
 use App\Entity\CitizenReport;
-use App\Message\Command\PostPublicationWatchCommand;
 use App\Message\Command\ScoreReportCommand;
-use App\Message\Handler\PostPublicationWatchHandler;
 use App\Message\Handler\StartScoringHandler;
 use App\Repository\CitizenReportRepository;
 use App\Service\Scoring\AggregatedScore;
@@ -18,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 
 final class PrivateImageScoringHandlerTest extends TestCase
 {
-    public function testWorkersNeverFollowLegacyOriginalOrPublishedUrl(): void
+    public function testScoringWorkerNeverFollowsLegacyOriginalOrPublishedUrl(): void
     {
         $report = new CitizenReport();
         $report->setPhotoUrl('http://127.0.0.1/private');
@@ -34,7 +32,6 @@ final class PrivateImageScoringHandlerTest extends TestCase
         $scoring->expects(self::never())->method('scoreBytes');
 
         (new StartScoringHandler($em, $scoring, $storage))(new ScoreReportCommand($report->getId()));
-        (new PostPublicationWatchHandler($em, $scoring, $repository, $storage))(new PostPublicationWatchCommand($report->getId(), new \DateTimeImmutable()));
     }
 
     public function testScoringWorkerReadsTrustedStorageEvenIfLegacyUrlExists(): void

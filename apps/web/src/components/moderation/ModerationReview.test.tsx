@@ -76,3 +76,26 @@ it("presents a possible match as evidence, not an automatic rejection", async ()
   expect(screen.getByRole("button", { name: "Aprobar reporte" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Rexeitar reporte" })).toBeEnabled();
 });
+
+it("shows only local evidence counts for completed approved review and never infers safety", () => {
+  const checkedDetail = {
+    ...detail,
+    status: "approved" as const,
+    can_review: false,
+    post_publication_check: {
+      status: "completed" as const,
+      due_at: "2027-01-04T00:00:00Z",
+      checked_at: "2027-01-04T00:01:00Z",
+      nearby_published_count: 2,
+      stored_firms_matches: 100,
+      firms_matches_capped: true,
+      coverage: "historical_stored_only" as const,
+    },
+  };
+  render(<ModerationReview detail={checkedDetail} token="synthetic" onClose={vi.fn()} onReview={vi.fn()} />);
+  expect(screen.getByRole("region", { name: "Comprobación local posterior" })).toBeVisible();
+  expect(screen.getByText("Avisos publicados próximos: 2")).toBeVisible();
+  expect(screen.getByText("Deteccións FIRMS almacenadas: 100 ou máis")).toBeVisible();
+  expect(screen.getByText(/Non confirma nin descarta un incendio/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Aprobar reporte" })).not.toBeInTheDocument();
+});
