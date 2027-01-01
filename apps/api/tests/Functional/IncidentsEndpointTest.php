@@ -8,6 +8,7 @@ use App\Entity\CitizenReport;
 use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 class IncidentsEndpointTest extends IsolatedWebTestCase
@@ -71,6 +72,76 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
 
         $this->assertIsArray($data['items']);
         $this->assertGreaterThan(0, $data['total']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidPublicPagination(): iterable
+    {
+        yield 'zero page' => ['page=0'];
+        yield 'negative page' => ['page=-1'];
+        yield 'malformed page' => ['page=abc'];
+        yield 'fractional page' => ['page=1.5'];
+        yield 'overflowing page' => ['page=999999999999999999999999'];
+        yield 'array page' => ['page%5B%5D=1'];
+        yield 'zero limit' => ['limit=0'];
+        yield 'negative limit' => ['limit=-1'];
+        yield 'malformed limit' => ['limit=abc'];
+        yield 'overflowing limit' => ['limit=999999999999999999999999'];
+        yield 'array limit' => ['limit%5B%5D=1'];
+        yield 'array contract' => ['contract%5B%5D=x'];
+        yield 'array severity' => ['severity%5B%5D=x'];
+        yield 'array status' => ['status%5B%5D=x'];
+        yield 'array municipality' => ['municipality%5B%5D=x'];
+        yield 'array province' => ['province%5B%5D=x'];
+        yield 'array startDate' => ['startDate%5B%5D=x'];
+        yield 'array endDate' => ['endDate%5B%5D=x'];
+        yield 'array sortBy' => ['sortBy%5B%5D=x'];
+        yield 'array sortOrder' => ['sortOrder%5B%5D=x'];
+    }
+
+    #[DataProvider('invalidPublicPagination')]
+    public function testInvalidPublicPaginationIsRecoverable(string $query): void
+    {
+        $client = static::createClient();
+        foreach (['1', '2'] as $contract) {
+            $client->request('GET', '/api/reports?contract='.$contract.'&'.$query);
+            self::assertResponseStatusCodeSame(400);
+            self::assertResponseHeaderSame('content-type', 'application/json');
+        }
+    }
+
+    public function testFarBeyondPublicPageIsEmptyWithoutAnUnboundedOffset(): void
+    {
+        $client = static::createClient();
+        $this->createReport(static::entityManager());
+        foreach (['1', '2'] as $contract) {
+            $client->request('GET', '/api/reports?'.http_build_query(['contract' => $contract, 'page' => (string) PHP_INT_MAX, 'limit' => '101']));
+            self::assertResponseIsSuccessful();
+            $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame([], $data['items']);
+            self::assertSame(1, $data['totalPages']);
+            self::assertSame(100, $data['limit']);
+            self::assertSame(PHP_INT_MAX, $data['page']);
+        }
+    }
+
+    public function testPublicPaginationKeepsStableOrderForIdenticalTimestamps(): void
+    {
+        $client = static::createClient();
+        $em = static::entityManager();
+        $a = $this->createReport($em);
+        $b = $this->createReport($em);
+        $time = new \DateTimeImmutable('2026-03-29T12:00:00Z');
+        $a->setCreatedAt($time);
+        $b->setCreatedAt($time);
+        $em->flush();
+        $ids = [$a->getId()->toRfc4122(), $b->getId()->toRfc4122()];
+        sort($ids, SORT_STRING);
+        $first = $this->getList($client, ['contract' => '2', 'page' => '1', 'limit' => '1']);
+        self::assertResponseIsSuccessful();
+        $second = $this->getList($client, ['contract' => '2', 'page' => '2', 'limit' => '1']);
+        self::assertResponseIsSuccessful();
+        self::assertSame($ids, [$first['items'][0]['id'], $second['items'][0]['id']]);
     }
 
     public function testItFiltersBySeverity(): void

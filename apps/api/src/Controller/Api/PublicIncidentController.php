@@ -86,14 +86,25 @@ final readonly class PublicIncidentController
             );
         }
 
+        $query = $request->query->all();
+        foreach (['contract', 'page', 'limit', 'severity', 'status', 'municipality', 'province', 'startDate', 'endDate', 'sortBy', 'sortOrder'] as $name) {
+            if (isset($query[$name]) && !is_string($query[$name])) {
+                return new JsonResponse(['error' => 'Invalid report query parameter'], Response::HTTP_BAD_REQUEST);
+            }
+        }
+
         $contract = $request->query->get('contract', '1');
         if (!in_array($contract, ['1', '2'], true)) {
             return new JsonResponse(['error' => 'Unsupported report contract'], Response::HTTP_BAD_REQUEST);
         }
         $canonical = '2' === $contract;
 
-        $page = max(1, (int) $request->query->get('page', '1'));
-        $limit = min(max(1, (int) $request->query->get('limit', '20')), 100);
+        $page = filter_var($request->query->get('page', '1'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $requestedLimit = filter_var($request->query->get('limit', '20'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (false === $page || false === $requestedLimit) {
+            return new JsonResponse(['error' => 'Invalid pagination'], Response::HTTP_BAD_REQUEST);
+        }
+        $limit = min($requestedLimit, 100);
         $severity = $request->query->get('severity');
         $status = $request->query->get('status');
         $municipality = $request->query->get('municipality');
@@ -147,15 +158,17 @@ final readonly class PublicIncidentController
 
         $sortField = self::SORT_FIELD_MAP[$sortBy] ?? 'r.createdAt';
         $sortDir = 'asc' === $sortOrder ? 'ASC' : 'DESC';
-        $qb->orderBy($sortField, $sortDir);
+        $qb->orderBy($sortField, $sortDir)->addOrderBy('r.id', 'ASC');
 
         $total = (int) (clone $qb)->resetDQLPart('orderBy')->select('COUNT(r.id)')->getQuery()->getSingleScalarResult();
+        $totalPages = intdiv($total, $limit) + (0 === $total % $limit ? 0 : 1);
 
-        $qb->setFirstResult(($page - 1) * $limit)
-           ->setMaxResults($limit);
-
+        // Bound the offset by the actual public result set before multiplying.
         /** @var CitizenReport[] $reports */
-        $reports = $qb->getQuery()->getResult();
+        $reports = $page > $totalPages ? [] : $qb->setFirstResult(($page - 1) * $limit)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $items = [];
         foreach ($reports as $report) {
@@ -171,7 +184,7 @@ final readonly class PublicIncidentController
             'total' => $total,
             'page' => $page,
             'limit' => $limit,
-            'totalPages' => (int) ceil($total / $limit),
+            'totalPages' => $totalPages,
         ]);
     }
 
