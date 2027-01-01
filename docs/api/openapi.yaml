@@ -486,6 +486,38 @@ paths:
                 error: "Too many moderation actions"
                 retry_after: 1718371200
 
+
+  /users/{id}/stats:
+    get:
+      summary: "Consultar estadísticas de la cuenta"
+      description: "Solo la cuenta propia o un administrador autorizado. Los valores históricos se conservan por compatibilidad y no son una medida actual de reputación ni de atribución de avisos."
+      operationId: getUserStats
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Estadísticas históricas; la reputación automática permanece inactiva."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [totalReports, validatedReports, rejectedReports, reputationScore, reputationActive]
+                properties:
+                  totalReports: { type: integer, minimum: 0 }
+                  validatedReports: { type: integer, minimum: 0 }
+                  rejectedReports: { type: integer, minimum: 0 }
+                  reputationScore: { type: number, description: "Valor legado, no debe mostrarse cuando reputationActive es false." }
+                  reputationActive: { type: boolean, enum: [false] }
+        "401":
+          description: "Autenticación requerida."
+        "404":
+          description: "Usuario no encontrado o no autorizado."
+
 components:
   securitySchemes:
     BearerAuth:

@@ -27,7 +27,7 @@ final readonly class UserStatsDto
         );
     }
 
-    /** @return array<string, int|float> */
+    /** @return array<string, int|float|bool> */
     public function toArray(): array
     {
         return [
@@ -35,6 +35,7 @@ final readonly class UserStatsDto
             'validatedReports' => $this->validatedReports,
             'rejectedReports' => $this->rejectedReports,
             'reputationScore' => $this->reputationScore,
+            'reputationActive' => false,
         ];
     }
 }
