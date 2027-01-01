@@ -75,7 +75,7 @@ function LoginContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-950 px-4">
+    <main className="flex min-h-screen items-center justify-center bg-gray-950 px-4">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link href="/" className="inline-flex items-center gap-2.5">
@@ -178,16 +178,16 @@ function LoginContent() {
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-600">
+        <p className="mt-6 text-center text-xs text-gray-300">
           Non tes conta?{" "}
           <Link
             href="/auth/register"
-            className="text-forest-400 hover:text-forest-300 transition-colors"
+            className="text-forest-400 underline underline-offset-2 hover:text-forest-300 transition-colors"
           >
             Rexístrate
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

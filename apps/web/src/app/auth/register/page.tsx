@@ -81,7 +81,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-950 px-4">
+    <main className="flex min-h-screen items-center justify-center bg-gray-950 px-4">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link href="/" className="inline-flex items-center gap-2.5">
@@ -205,16 +205,16 @@ export default function RegisterPage() {
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-600">
+        <p className="mt-6 text-center text-xs text-gray-300">
           Xa tes conta?{" "}
           <Link
             href="/auth/login"
-            className="text-forest-400 hover:text-forest-300 transition-colors"
+            className="text-forest-400 underline underline-offset-2 hover:text-forest-300 transition-colors"
           >
             Inicia sesión
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

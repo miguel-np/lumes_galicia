@@ -12,7 +12,7 @@ test.describe("Home Page", () => {
     await page.goto("/");
     await expect(page.getByText("LumeGalicia")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Reportar incendio" }),
+      page.getByRole("link", { name: "Reportar incendio" }),
     ).toBeVisible();
     await expect(page.getByText("Avisos publicados · 24 h")).toBeVisible();
     await expect(page.getByText("Non é un reconto de incendios activos.")).toBeVisible();
@@ -42,7 +42,7 @@ test.describe("Home Page", () => {
 });
 
 test.describe("Public safety", () => {
-  for (const width of [320, 375, 1440]) {
+  for (const width of [280, 320, 375, 768, 1440]) {
     test(`shows official safety channels before interacting at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       const riskRequests: string[] = [];
@@ -128,6 +128,9 @@ test("prevents reversed date queries, hides stale results, and recovers when cor
   await dates.nth(0).fill("2026-03-29");
   await dates.nth(1).fill("2026-03-28");
   await expect(page.getByRole("alert").filter({ hasText: "A data de fin non pode ser anterior á de inicio." })).toBeVisible();
+  const map = page.getByRole("region", { name: "Mapa de avisos" });
+  await expect(map.getByText("Corrixe as datas para ver os avisos.")).toBeVisible();
+  await expect(map.getByText(/Avisos cargados: \d+ de \d+ publicados/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toHaveCount(0);
   expect(invalidRequests).toHaveLength(0);
   await expect(page.getByLabel("Data inicio")).toBeVisible();
@@ -136,4 +139,91 @@ test("prevents reversed date queries, hides stale results, and recovers when cor
   await dates.nth(1).fill("");
   await expect(page.getByRole("alert").filter({ hasText: "A data de fin non pode ser anterior á de inicio." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
+});
+
+test("shows the map coverage and makes the data failure readable on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  let fail = false;
+  await page.route(/\/api\/reports\?/, async (route) => {
+    if (fail) {
+      await route.abort();
+      return;
+    }
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, json: { ...data, total: 101, totalPages: 2 } });
+  });
+
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Mapa de avisos" });
+  await expect(map.getByRole("status").filter({ hasText: /Avisos cargados: \d+ de 101 publicados/ })).toBeVisible();
+  await map.getByRole("button", { name: "Satélite" }).click();
+  await expect(map.getByRole("button", { name: "Satélite" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("link", { name: "Reportar incendio" })).toBeVisible();
+
+  fail = true;
+  await page.reload();
+  await expect(map.getByText("Datos dos avisos non dispoñibles.")).toBeVisible();
+});
+
+test("map does not claim zero reports while the first external request is pending", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/reports\?/, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto("/map");
+    const map = page.getByRole("region", { name: "Mapa de avisos" });
+    await expect(map.getByText("Cargando avisos…")).toBeVisible();
+    await expect(map.getByText(/Avisos cargados: \d+ de \d+ publicados/)).toHaveCount(0);
+    release();
+    await expect(map.getByText(/Avisos cargados: \d+ de \d+ publicados/)).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test("map clears prior filter results before it counts the new request", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/map");
+  await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toBeVisible();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/reports\?/, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("severity") === "low") await gate;
+    await route.continue();
+  });
+  const map = page.getByRole("region", { name: "Mapa de avisos" });
+  try {
+    await page.getByLabel("Severidade do aviso").selectOption("low");
+    await expect(map.getByText("Cargando avisos…")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Columna de humo visible/ })).toHaveCount(0);
+    await expect(map.getByText(/Avisos cargados: \d+ de \d+ publicados/)).toHaveCount(0);
+    release();
+    await expect(map.getByText(/Avisos cargados: \d+ de \d+ publicados/)).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test("hides unlocated markers when the entire basemap is unavailable", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.route(/tile\.openstreetmap\.org/, (route) => route.abort());
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Mapa de avisos" });
+  await expect(map.getByText("Cartografía non dispoñible. Proba outra capa ou consulta a lista de avisos.")).toBeVisible();
+  await expect(map.locator(".leaflet-marker-icon")).toHaveCount(0);
+  await expect(map.getByText(/Avisos cargados: \d+ de \d+ publicados/)).toBeVisible();
+  await page.route(/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\//, (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aoy8AAAAASUVORK5CYII=", "base64"),
+    }),
+  );
+  await map.getByRole("button", { name: "Satélite" }).click();
+  await expect(map.getByText("Cartografía non dispoñible.", { exact: false })).toHaveCount(0);
+  await expect(map.locator(".leaflet-marker-icon")).not.toHaveCount(0);
 });

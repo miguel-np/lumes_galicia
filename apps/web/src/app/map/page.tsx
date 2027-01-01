@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useSyncExternalStore, Suspense } from "react";
+import { useState, useCallback, useSyncExternalStore, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -53,6 +53,7 @@ interface ReportFormData {
   longitude: string;
   description: string;
   photo: File | null;
+  severity: SeverityFilter;
 }
 
 export default function MapPage() {
@@ -83,6 +84,7 @@ function MapContent() {
     longitude: "",
     description: "",
     photo: null,
+    severity: "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
@@ -95,10 +97,9 @@ function MapContent() {
     setSubmitError(null);
     setNeedsReauth(false);
   }, []);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const invalidDateRange = Boolean(startDate && endDate && startDate > endDate);
-  const { reports: fetchedReports, loading, error, totalPages, page, setPage } =
+  const { reports: fetchedReports, loading, error, total, totalPages, page, setPage } =
     useFireReports({
       limit: 20,
       severity: severityFilter || undefined,
@@ -118,8 +119,8 @@ function MapContent() {
     if (submitting || !location || !locationConfirmed) return;
     setSubmitError(null);
     setNeedsReauth(false);
-    if (!reportForm.photo) {
-      toast.error("Selecciona unha foto para o reporte");
+    if (!reportForm.severity) {
+      setSubmitError("Escolle a gravidade estimada do aviso.");
       return;
     }
     if (!reportForm.description.trim()) {
@@ -134,6 +135,7 @@ function MapContent() {
         longitude: location.longitude,
         description: reportForm.description,
         photo: reportForm.photo,
+        severity: reportForm.severity,
       });
       toast.success("Aviso recibido pola plataforma. Non se enviou a emerxencias.");
       setReportModalOpen(false);
@@ -143,6 +145,7 @@ function MapContent() {
         longitude: "",
         description: "",
         photo: null,
+        severity: "",
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -165,7 +168,7 @@ function MapContent() {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-gray-950">
+    <div className="map-page-shell flex min-h-dvh flex-col bg-gray-950">
       <nav className="relative z-50 flex-shrink-0 border-b border-gray-800 bg-gray-950/90 px-4 py-2.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 sm:gap-4">
@@ -187,7 +190,7 @@ function MapContent() {
               </svg>
               Voltar
             </Link>
-            <h1 className="text-sm font-bold text-white sm:text-lg">Mapa de avisos</h1>
+            <h1 tabIndex={-1} className="text-sm font-bold text-white sm:text-lg">Mapa de avisos</h1>
           </div>
 
           <div className="flex items-center gap-1 sm:gap-3">
@@ -242,14 +245,14 @@ function MapContent() {
 
       <SafetyNotice />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <main className="flex min-h-0 flex-1">
         {sidebarOpen && (
           <aside className="w-full sm:w-80 flex-shrink-0 overflow-y-auto border-r border-gray-800 bg-gray-950">
             <div className="space-y-4 p-4">
               <div>
-                <h3 className="mb-3 text-sm font-semibold text-gray-200">
+                <h2 className="mb-3 text-sm font-semibold text-gray-200">
                   Filtros
-                </h3>
+                </h2>
                 <div className="space-y-2">
                   <select
                     aria-label="Severidade do aviso"
@@ -265,7 +268,7 @@ function MapContent() {
                   </select>
 
                   <div>
-                    <label htmlFor="report-start-date" className="mb-1 block text-xs text-gray-500">
+                    <label htmlFor="report-start-date" className="mb-1 block text-xs text-gray-400">
                       Data inicio
                     </label>
                     <input
@@ -278,7 +281,7 @@ function MapContent() {
                   </div>
 
                   <div>
-                    <label htmlFor="report-end-date" className="mb-1 block text-xs text-gray-500">
+                    <label htmlFor="report-end-date" className="mb-1 block text-xs text-gray-400">
                       Data fin
                     </label>
                     <input
@@ -300,9 +303,9 @@ function MapContent() {
               </div>
 
               <div>
-                <h3 className="mb-3 text-sm font-semibold text-gray-200">
-                  Reportes ({reports.length})
-                </h3>
+                <h2 className="mb-3 text-sm font-semibold text-gray-200">
+                  Avisos
+                </h2>
                 {invalidDateRange ? (
                   <p className="py-4 text-sm text-gray-400">Corrixe as datas para ver os avisos.</p>
                 ) : loading && reports.length === 0 ? (
@@ -312,7 +315,7 @@ function MapContent() {
                     {error}
                   </div>
                 ) : reports.length === 0 ? (
-                  <div className="py-8 text-center text-sm text-gray-500">
+                  <div className="py-8 text-center text-sm text-gray-400">
                     Non se atoparon reportes
                   </div>
                 ) : (
@@ -333,7 +336,7 @@ function MapContent() {
                               severity={report.severity}
                               size="sm"
                             />
-                            <span className="text-xs text-gray-500">
+                            <span className="text-xs text-gray-400">
                               {new Date(report.createdAt).toLocaleDateString(
                                 "gl-ES",
                                 { day: "numeric", month: "short" }
@@ -360,7 +363,7 @@ function MapContent() {
                         >
                           Anterior
                         </Button>
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-gray-400">
                           {page} / {totalPages}
                         </span>
                         <Button
@@ -380,16 +383,16 @@ function MapContent() {
           </aside>
         )}
 
-        <div className={`relative min-w-0 flex-1 ${sidebarOpen ? "hidden sm:block" : ""}`}>
+        <div className={`map-page-canvas relative min-w-0 flex-1 ${sidebarOpen ? "hidden sm:block" : ""}`}>
           <FireMap
             reports={reports}
-            externalDataUnavailable={!invalidDateRange && !!error}
+            externalTotal={total}
+            externalState={invalidDateRange ? "invalid" : loading ? "loading" : error ? "unavailable" : "available"}
             onReportClick={handleReportClick}
-            showFilters={false}
             centerOnGalicia={true}
           />
         </div>
-      </div>
+      </main>
 
       <Modal
         isOpen={detailModalOpen}
@@ -415,13 +418,13 @@ function MapContent() {
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
-                <span className="text-gray-500">Concello:</span>
+                <span className="text-gray-400">Concello:</span>
                 <span className="ml-2 text-gray-200">
                   {selectedReport.municipality}
                 </span>
               </div>
               <div>
-                <span className="text-gray-500">Provincia:</span>
+                <span className="text-gray-400">Provincia:</span>
                 <span className="ml-2 text-gray-200">
                   {selectedReport.province}
                 </span>
@@ -431,7 +434,7 @@ function MapContent() {
                 <span className="ml-2 text-gray-200">Aproximada (arredor de 1 km)</span>
               </div>
               <div className="col-span-2">
-                <span className="text-gray-500">Data:</span>
+                <span className="text-gray-400">Data:</span>
                 <span className="ml-2 text-gray-200">
                   {new Date(selectedReport.createdAt).toLocaleDateString(
                     "gl-ES",
@@ -520,22 +523,43 @@ function MapContent() {
           {submitError && <div role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-300"><p>{submitError}</p>{needsReauth && <Link href="/auth/login" target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-medium underline">Iniciar sesión noutra pestana</Link>}</div>}
 
           <div>
+            <label htmlFor="report-severity" className="mb-1 block text-sm text-gray-200">Gravidade estimada (obrigatoria)</label>
+            <select id="report-severity" required value={reportForm.severity}
+              aria-describedby="report-severity-help"
+              onChange={(event) => {
+                const value = event.target.value;
+                setReportForm((previous) => ({ ...previous, severity: isSeverityLevel(value) ? value : "" }));
+              }}
+              className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-gray-100 focus-ring">
+              <option value="">Escolle a gravidade</option>
+              {severityLevels.map((severity) => <option key={severity} value={severity}>{severityLabel(severity)}</option>)}
+            </select>
+            <p id="report-severity-help" className="mt-1 text-sm text-gray-300">Valora só o que observas. Se hai perigo inmediato, chama ao 112.</p>
+          </div>
+
+          <div>
             <label htmlFor="report-photo" className="mb-1 block text-sm text-gray-400">
-              Foto do incendio <span className="text-danger-500">*</span>
+              Foto do incendio (opcional)
             </label>
             <input
-              ref={fileInputRef}
               id="report-photo"
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 const file = e.target.files?.[0] || null;
+                if (file && file.size > 10 * 1024 * 1024) {
+                  e.target.value = "";
+                  setReportForm((prev) => ({ ...prev, photo: null }));
+                  setSubmitError("A foto supera os 10 MiB. Escolle outra ou continúa sen foto.");
+                  return;
+                }
+                setSubmitError(null);
                 setReportForm((prev) => ({ ...prev, photo: file }));
               }}
               className="block w-full text-sm text-gray-400 file:mr-4 file:rounded-lg file:border-0 file:bg-gray-800 file:px-4 file:py-2 file:text-sm file:text-gray-200 hover:file:bg-gray-700"
             />
-            <p className="mt-1 text-xs text-gray-500">
-              Formatos aceptados: JPEG, PNG, WebP. Máx 10MB.
+            <p className="mt-1 text-xs text-gray-400">
+              Formatos aceptados: JPEG, PNG, WebP. Máximo 10 MiB.
             </p>
           </div>
 

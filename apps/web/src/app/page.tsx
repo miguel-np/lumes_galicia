@@ -27,7 +27,7 @@ export default function HomePage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden">
+    <div className="flex min-h-dvh flex-col lg:h-dvh">
       <nav className="relative z-50 border-b border-gray-800 bg-gray-950/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
@@ -41,9 +41,9 @@ export default function HomePage() {
                 <path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.55 10.89 20.5C12.5 20.45 14.05 19.4 14.78 17.95C15.24 17.05 15.38 16.04 15.5 15.05C15.62 14.06 15.72 13.06 16.08 12.13C16.5 11.04 17.24 10.41 17.66 11.2Z" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-white">
+            <h1 className="text-lg font-bold text-white">
               Lume<span className="text-forest-400">Galicia</span>
-            </span>
+            </h1>
           </Link>
 
           <div className="hidden items-center gap-3 sm:flex">
@@ -82,18 +82,17 @@ export default function HomePage() {
                 </Button>
               </>
             ) : (
-              <Link href="/auth/login">
-                <Button variant="primary" size="sm">
-                  Iniciar sesión
-                </Button>
+              <Link href="/auth/login" className="rounded-lg bg-forest-600 px-3 py-2 text-sm font-medium text-white hover:bg-forest-700 focus-ring">
+                Iniciar sesión
               </Link>
             )}
           </div>
 
           <button
-            className="rounded-lg p-1.5 text-gray-400 sm:hidden"
+            className="grid size-11 place-items-center rounded-lg text-gray-300 focus-ring sm:hidden"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Menú"
+            aria-expanded={mobileMenuOpen}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -176,32 +175,25 @@ export default function HomePage() {
 
       <SafetyNotice />
 
-      <main className="relative min-h-0 flex-1">
-        <FireMap />
-
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-gray-950/80 to-transparent" />
-
-        <div className="absolute bottom-6 right-6 z-[1000]">
-          <Link href="/map?report=true">
-            <Button
-              variant="danger"
-              size="lg"
-              className="shadow-glow transition-transform hover:scale-105"
-            >
+      <main className="grid flex-1 gap-3 p-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <aside className="flex flex-col gap-3 lg:col-start-2 lg:row-start-1">
+          <Link href="/map?report=true" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-danger-700 px-4 py-2 font-semibold text-white hover:bg-danger-800 focus-ring">
               <svg
+                aria-hidden="true"
                 xmlns="http://www.w3.org/2000/svg"
-                className="mr-1.5 h-5 w-5"
+                className="size-5"
                 viewBox="0 0 24 24"
                 fill="currentColor"
               >
                 <path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.55 10.89 20.5C12.5 20.45 14.05 19.4 14.78 17.95C15.24 17.05 15.38 16.04 15.5 15.05C15.62 14.06 15.72 13.06 16.08 12.13C16.5 11.04 17.24 10.41 17.66 11.2Z" />
               </svg>
-              Reportar incendio
-            </Button>
+            Reportar incendio
           </Link>
+          <PublishedReportStats />
+        </aside>
+        <div className="min-h-[28rem] lg:col-start-1 lg:row-start-1 lg:min-h-0">
+          <FireMap />
         </div>
-
-        <PublishedReportStats />
       </main>
     </div>
   );

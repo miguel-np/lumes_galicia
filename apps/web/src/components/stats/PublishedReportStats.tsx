@@ -40,7 +40,7 @@ export default function PublishedReportStats() {
   }, []);
 
   return (
-    <section className="glass-panel absolute left-4 top-4 z-[1000] max-w-[calc(100%_-_5rem)] space-y-2 p-3 sm:max-w-sm" aria-labelledby="published-stats-heading">
+    <section className="rounded-lg border border-gray-800 bg-gray-900 p-3" aria-labelledby="published-stats-heading">
       <h2 id="published-stats-heading" className="text-sm font-semibold text-gray-100">Avisos publicados · 24 h</h2>
       <p className="text-xs text-gray-300">Non é un reconto de incendios activos.</p>
       <div role="status" aria-live="polite">
@@ -59,7 +59,7 @@ export default function PublishedReportStats() {
           </>
         ) : failed ? <p className="text-sm text-amber-300">Datos non dispoñibles</p> : <p className="text-sm text-gray-400">Cargando datos…</p>}
       </div>
-      {failed && <button className="text-sm text-gray-100 underline focus-ring" onClick={() => void load()}>Tentar de novo</button>}
+      {failed && <button className="min-h-11 text-sm text-gray-100 underline focus-ring" onClick={() => void load()}>Tentar de novo</button>}
     </section>
   );
 }

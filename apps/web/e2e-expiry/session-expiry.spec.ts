@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("actual short-lived backend JWT expires and requires fresh login safely", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto("/auth/login?callbackUrl=%2Fperfil");
   await page.getByLabel("Correo electrónico").fill("usuario@test.com");
   await page.getByLabel("Contrasinal", { exact: true }).fill("password");

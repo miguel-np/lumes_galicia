@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("requires explicit coordinates, preserves them on failure and persists the confirmed location", async ({ page, request }) => {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const login = await request.post(`${apiBase}/api/auth/login`, { data: { email: "moderador@test.com", password: "password" } });
   expect(login.ok()).toBeTruthy();
   const { token } = await login.json();
@@ -49,7 +49,8 @@ test("requires explicit coordinates, preserves them on failure and persists the 
     return canvas.toDataURL("image/jpeg").split(",")[1];
   });
   const description = "Aviso sintético E2E de localización, non é un incendio real";
-  await page.getByLabel("Foto do incendio").setInputFiles({ name: "synthetic.jpg", mimeType: "image/jpeg", buffer: Buffer.from(photo, "base64") });
+  await page.getByLabel("Gravidade estimada").selectOption("high");
+  await page.getByLabel("Foto do incendio", { exact: false }).setInputFiles({ name: "synthetic.jpg", mimeType: "image/jpeg", buffer: Buffer.from(photo, "base64") });
   await page.getByLabel("Descrición", { exact: false }).fill(description);
   await page.route(`${apiBase}/api/reports`, (route) => route.abort());
   await submit.click();
@@ -64,7 +65,7 @@ test("requires explicit coordinates, preserves them on failure and persists the 
   const result = await resultPromise;
   expect(result.status()).toBe(201);
   const payload = result.request().postDataJSON();
-  expect(payload).toMatchObject({ latitude: 43.51234, longitude: -8.34713, description, severity: "low" });
+  expect(payload).toMatchObject({ latitude: 43.51234, longitude: -8.34713, description, severity: "high" });
   for (const field of ["phone_hash", "reporterPhone", "reporterName", "reporterEmail"]) {
     expect(payload).not.toHaveProperty(field);
   }
@@ -114,3 +115,34 @@ for (const width of [320, 1440]) {
     expect(requests).toBe(0);
   });
 }
+
+test("contains keyboard focus and sends a report without a photo", async ({ page }) => {
+  await page.goto("/map");
+  const trigger = page.getByRole("button", { name: "Reportar incendio" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Reportar incendio forestal" });
+  await expect(dialog.getByRole("heading")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Pechar", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await dialog.getByLabel("Latitude", { exact: true }).fill("43.51234");
+  await dialog.getByLabel("Lonxitude", { exact: true }).fill("-8.34712");
+  await dialog.getByRole("checkbox", { name: "Confirmo que esta é a localización do foco." }).check();
+  await expect(dialog.getByLabel("Gravidade estimada")).toHaveValue("");
+  await dialog.getByLabel("Gravidade estimada").selectOption("medium");
+  await dialog.getByLabel("Descrición", { exact: false }).fill("Aviso sintético sen foto");
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  const request = page.waitForRequest((request) => request.url() === `${apiBase}/api/reports` && request.method() === "POST");
+  await page.route(`${apiBase}/api/reports`, (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 201, json: { id: "synthetic", status: "pending" }, headers: { "Access-Control-Allow-Origin": "*" } })
+    : route.continue());
+  await dialog.getByRole("button", { name: "Enviar reporte" }).click();
+  const payload = (await request).postDataJSON();
+  expect(payload).toMatchObject({ severity: "medium", description: "Aviso sintético sen foto" });
+  expect(payload).not.toHaveProperty("photo_base64");
+  await expect(dialog).toHaveCount(0);
+});
