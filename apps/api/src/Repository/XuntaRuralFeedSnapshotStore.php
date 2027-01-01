@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Service\OfficialData\XuntaLocalSandboxGuard;
 use App\Service\OfficialData\XuntaRuralFeedContract;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -26,16 +27,7 @@ final readonly class XuntaRuralFeedSnapshotStore
 
     public function assertLocalSandbox(): void
     {
-        $params = $this->connection->getParams();
-        $database = $params['dbname'] ?? null;
-        if (!\in_array($this->environment, ['dev', 'test'], true)
-            || !\in_array($params['host'] ?? null, ['127.0.0.1', 'localhost', '::1'], true)
-            || !\is_string($database) || !(str_ends_with($database, '_test') || str_ends_with($database, '_xunta_sandbox'))) {
-            throw new \LogicException('Xunta RSS storage requires a dedicated local sandbox database.');
-        }
-        if ($database !== $this->connection->fetchOne('SELECT current_database()')) {
-            throw new \LogicException('Xunta sandbox database identity mismatch.');
-        }
+        (new XuntaLocalSandboxGuard($this->connection, $this->environment))->assertLocalSandbox();
     }
 
     public function record(string $raw, \DateTimeImmutable $retrievedAt): bool

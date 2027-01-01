@@ -31,17 +31,29 @@ final readonly class XuntaArchivedNoticeReader
     /** @return ArchivedNotice */
     public function read(string $url): array
     {
+        return $this->readDocument($url)['result'];
+    }
+
+    /** @return array{result:ArchivedNotice,raw:string} */
+    public function readDocument(string $url): array
+    {
         $raw = $this->fetch($url);
 
-        return $this->contract->decode($raw, $url, $this->clock->now());
+        return ['result' => $this->contract->decode($raw, $url, $this->clock->now()), 'raw' => $raw];
     }
 
     /** @return MultiResult */
     public function inspectMulti(string $url): array
     {
+        return $this->inspectMultiDocument($url)['result'];
+    }
+
+    /** @return array{result:MultiResult,raw:string} */
+    public function inspectMultiDocument(string $url): array
+    {
         $raw = $this->fetch($url);
 
-        return $this->multi->decode($raw, $url, $this->clock->now());
+        return ['result' => $this->multi->decode($raw, $url, $this->clock->now()), 'raw' => $raw];
     }
 
     private function fetch(string $url): string
