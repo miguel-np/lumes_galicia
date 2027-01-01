@@ -107,7 +107,9 @@ services:
       - ../../package-lock.json:/app/package-lock.json:ro
       - ../../turbo.json:/app/turbo.json:ro
       - ../../apps/web:/app/apps/web
-      - ../../packages/shared-types:/app/packages/shared-types:ro
+      - ../../packages/shared-types/package.json:/app/packages/shared-types/package.json:ro
+      - ../../packages/shared-types/tsconfig.json:/app/packages/shared-types/tsconfig.json:ro
+      - ../../packages/shared-types/src:/app/packages/shared-types/src:ro
       - web_node_modules:/app/node_modules
       - web_workspace_node_modules:/app/apps/web/node_modules
       - web_shared_types_node_modules:/app/packages/shared-types/node_modules
