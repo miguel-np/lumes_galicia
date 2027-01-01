@@ -1,8 +1,9 @@
 # Calidad local y CI (sin despliegue)
 
-La rama principal se valida con PHP 8.5, Composer 2.11.4, Symfony 7.4 LTS,
+La rama principal se valida con PHP 8.6, Composer 2.11.4, Symfony 7.4 LTS,
 Node 26 LTS (>=26.15.1, <27), npm 11.21.3, Next.js 16, PostgreSQL 17/PostGIS 3.5
-y Redis 8. La instalación Node se realiza desde la raíz del monorepo. Los
+y Redis 8. La instalación Node se realiza desde la raíz del monorepo.
+El control de estilo permanece obligatorio bajo PHP 8.5, que soporta la versión de PHP CS Fixer fijada; las pruebas y el análisis de ejecución usan 8.6. Los
 Dockerfiles históricos de `infra/docker` y la guía Compose antigua no están
 certificados con estos runtimes. No utilizarlos para preparar un servidor.
 
@@ -34,7 +35,7 @@ certificados con estos runtimes. No utilizarlos para preparar un servidor.
 En esa copia aislada, con la configuración de prueba ya preparada:
 
 ```bash
-# PHP 8.5 y extensiones pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
+# PHP 8.6 y extensiones pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
 (cd apps/api && composer validate --strict && composer install --prefer-dist --no-interaction && composer check-platform-reqs)
 npm ci
 
@@ -44,7 +45,8 @@ npm ci
 
 # Pruebas API y web: cualquier fallo devuelve un estado no cero
 make test
-(cd apps/api && php vendor/bin/php-cs-fixer fix --dry-run --diff --allow-risky=yes --config=.php-cs-fixer.dist.php)
+# Ejecutar con PHP 8.5 (PHP CS Fixer 3.95.33 no soporta 8.6 todavía):
+(cd apps/api && php8.5 vendor/bin/php-cs-fixer fix --dry-run --diff --allow-risky=yes --config=.php-cs-fixer.dist.php)
 (cd apps/api && php vendor/bin/phpstan analyse --memory-limit=768M --no-progress)
 npm run lint -w apps/web
 npm run typecheck -w apps/web

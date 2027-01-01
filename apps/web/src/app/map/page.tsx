@@ -386,8 +386,8 @@ function MapContent() {
         <div className={`map-page-canvas relative min-w-0 flex-1 ${sidebarOpen ? "hidden sm:block" : ""}`}>
           <FireMap
             reports={reports}
-            externalTotal={invalidDateRange ? 0 : total}
-            externalDataUnavailable={!invalidDateRange && !!error}
+            externalTotal={total}
+            externalState={invalidDateRange ? "invalid" : loading ? "loading" : error ? "unavailable" : "available"}
             onReportClick={handleReportClick}
             centerOnGalicia={true}
           />

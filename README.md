@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml/badge.svg)](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777bb4.svg)](https://php.net)
+[![PHP 8.6](https://img.shields.io/badge/PHP-8.6-777bb4.svg)](https://php.net)
 [![Node 26 LTS](https://img.shields.io/badge/Node-26_LTS-339933.svg)](https://nodejs.org)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791.svg)](https://postgresql.org)
 
@@ -10,7 +10,7 @@
 
 Un parte oficial dun incendio, unha detección térmica por satélite e un aviso cidadán son tres tipos de evidencia distintos. A aplicación non os transforma en confirmacións equivalentes. A fonte, a data, a cobertura e a precisión da localización deben acompañar os datos; a falta de información non implica ausencia de lume.
 
-**Estado actual:** o backend de deteccións FIRMS almacenadas e o fluxo de avisos cidadáns con moderación humana teñen probas locais e CI. A incorporación de partes oficiais actuais, a capa de deteccións satelitais e o histórico estatístico oficial son traballos pendentes, non datos en directo xa integrados. O IRDI municipal permanece non dispoñible mentres non exista unha fonte verificable.
+**Estado actual:** o backend de deteccións FIRMS almacenadas e o fluxo de avisos cidadáns con moderación humana teñen probas locais e CI. A lectura explícita, conservación local e API de histórico do IGE tamén están implementadas: verificáronse as seleccións 2001–2025 nun entorno desechable, e as comparativas anuais de Galicia e provincias. Non existe aínda unha interface histórica pública nin unha base permanente; 2026 non está dispoñible. A incorporación de partes oficiais actuais e a capa de deteccións satelitais seguen pendentes, non son datos en directo xa integrados. O IRDI municipal permanece non dispoñible mentres non exista unha fonte verificable.
 
 A plataforma **non substitúe** os servizos de emerxencias: 085 para avisos de incendios forestais e 112 para emerxencias. Enviar aquí un aviso non contacta con eses servizos. As fotografías dos avisos permanecen privadas cando non existe unha copia anonimizada acreditada. O uso de datos públicos non supón aval institucional nin certificación de cumprimento legal.
 
@@ -66,7 +66,6 @@ A documentación completa do proxecto atópase no directorio [`docs/`](docs/READ
 - [Guía de contribución](docs/contributing.md)
 - [Guía para axentes de IA](AGENTS.md)
 - [Runbooks operativos](docs/runbooks/)
-- [Estimación de custos](docs/estimacion-costes.md)
 
 ## Arquitectura
 
@@ -114,12 +113,13 @@ O seguinte diagrama corresponde á proposta histórica de despregamento (non val
 
 | Capa          | Tecnoloxía                                    |
 |---------------|-----------------------------------------------|
-| Backend       | Symfony 7.4 LTS / PHP 8.5                         |
-| Frontend      | Next.js 16 / TypeScript 5.x / Tailwind CSS    |
+| Backend       | Symfony 7.4 LTS / PHP 8.6                         |
+| Frontend      | Node.js 26 LTS / Next.js 16 / TypeScript 6.0.3 / Tailwind CSS 3.4 |
 | Base de datos | PostgreSQL 17 + PostGIS 3.5                   |
 | Caché/Colas   | Redis 8 + Symfony Messenger                   |
 | Infraestrutura| AWS (proposta histórica, non activa)       |
-| CI de calidade | GitHub Actions                                |
+| ML local      | Python 3.14.11 / ONNX Runtime (sen modelo real certificado) |
+| CI de calidade | GitHub Actions / Vitest / Playwright / PHPUnit |
 | IaC           | Terraform 1.x                                 |
 
 ## Equipo

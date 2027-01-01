@@ -50,12 +50,12 @@ jobs:
   backend-lint-and-analyse:
     name: 'Backend: Lint & Static Analysis'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
@@ -73,10 +73,21 @@ jobs:
           composer validate --strict
           composer install --no-progress --prefer-dist --no-interaction
           composer check-platform-reqs
-      - name: PHP syntax (all source and configuration)
-        run: find src tests config migrations -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: PHP CS Fixer (dry-run)
+      # PHP CS Fixer 3.95.33 currently supports syntax through PHP 8.5.
+      # Keep the style gate mandatory, then run all runtime-dependent checks on PHP 8.6.
+      - name: PHP CS Fixer (dry-run on supported PHP 8.5)
         run: vendor/bin/php-cs-fixer fix --dry-run --diff --allow-risky=yes --config=.php-cs-fixer.dist.php
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.6'
+          extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
+          coverage: none
+          tools: composer:2.11.4
+      - name: PHP 8.6 platform and syntax (all source and configuration)
+        run: |
+          php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 6 ? 0 : 1);'
+          composer check-platform-reqs
+          find src tests config migrations -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Symfony container lint (all environments, synthetic configuration)
         run: |
           for environment in dev test prod; do
@@ -110,12 +121,12 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: xdebug
           tools: composer:2.11.4
@@ -134,10 +145,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
           cache: npm
@@ -172,16 +183,16 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: none
           tools: composer:2.11.4
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
           cache: npm

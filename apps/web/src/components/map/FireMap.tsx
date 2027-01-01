@@ -21,7 +21,7 @@ interface FireMapProps {
   onReportClick?: (report: FireReport) => void;
   externalTotal?: number;
   centerOnGalicia?: boolean;
-  externalDataUnavailable?: boolean;
+  externalState?: "loading" | "invalid" | "unavailable" | "available";
 }
 
 const GALICIA_CENTER: [number, number] = [42.8, -7.8];
@@ -110,17 +110,18 @@ export default function FireMap({
   reports: externalReports,
   onReportClick,
   centerOnGalicia = true,
-  externalDataUnavailable = false,
+  externalState = "available",
   externalTotal,
 }: FireMapProps) {
   const [fetchedReports, setReports] = useState<FireReport[]>([]);
-  const reports = externalDataUnavailable ? [] : externalReports ?? fetchedReports;
+  const reports = externalState === "unavailable" || externalState === "invalid" ? [] : externalReports ?? fetchedReports;
   const [total, setTotal] = useState(0);
   const [failedLayer, setFailedLayer] = useState<TileLayerType | null>(null);
+  const [loadedLayer, setLoadedLayer] = useState<TileLayerType | null>(null);
   const [tileLayer, setTileLayer] = useState<TileLayerType>("standard");
   const [loadingInternal, setLoading] = useState(true);
   const [dataUnavailable, setDataUnavailable] = useState(false);
-  const loading = !externalReports && loadingInternal;
+  const loading = externalReports ? externalState === "loading" : loadingInternal;
 
   const fetchData = useCallback(async (signal: AbortSignal) => {
     try {
@@ -160,17 +161,20 @@ export default function FireMap({
     };
   }, [externalReports, fetchData]);
 
-  const unavailable = externalDataUnavailable || (!externalReports && dataUnavailable);
+  const unavailable = externalState === "unavailable" || (!externalReports && dataUnavailable);
+  const cartographyUnavailable = failedLayer === tileLayer && loadedLayer !== tileLayer;
   return (
     <section aria-label="Mapa de avisos" className="flex h-full flex-col overflow-hidden rounded-lg border border-gray-800 bg-gray-900">
       <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-gray-800 px-3 py-1">
-        <MapLayerToggle current={tileLayer} onChange={(layer) => { setFailedLayer(null); setTileLayer(layer); }} />
+        <MapLayerToggle current={tileLayer} onChange={(layer) => { setFailedLayer(null); setLoadedLayer(null); setTileLayer(layer); }} />
         <p role="status" className="py-1 text-sm text-gray-200">
-          {loading ? "Cargando avisos…" : unavailable ? "Datos dos avisos non dispoñibles." :
-            `No mapa: ${reports.length} de ${externalTotal ?? total} avisos publicados`}
+          {externalState === "invalid" ? "Corrixe as datas para ver os avisos." : loading ? "Cargando avisos…" : unavailable ? "Datos dos avisos non dispoñibles." :
+            `Avisos cargados: ${reports.length} de ${externalTotal ?? total} publicados`}
         </p>
       </div>
-      {failedLayer === tileLayer && <p role="status" className="px-3 py-2 text-sm text-amber-200">Parte da cartografía non está dispoñible. Proba outra capa.</p>}
+      {failedLayer === tileLayer && <p role="status" className="px-3 py-2 text-sm text-amber-200">{cartographyUnavailable
+        ? "Cartografía non dispoñible. Proba outra capa ou consulta a lista de avisos."
+        : "Parte da cartografía non está dispoñible. Proba outra capa."}</p>}
       <div className="relative isolate min-h-64 flex-1">
         <MapContainer
           center={GALICIA_CENTER}
@@ -188,10 +192,10 @@ export default function FireMap({
             key={tileLayer}
             url={TILE_LAYERS[tileLayer].url}
             attribution={TILE_LAYERS[tileLayer].attribution}
-            eventHandlers={{ tileerror: () => setFailedLayer(tileLayer) }}
+            eventHandlers={{ tileerror: () => setFailedLayer(tileLayer), tileload: () => setLoadedLayer(tileLayer) }}
           />
 
-          {reports.map((report) => (
+          {(cartographyUnavailable ? [] : reports).map((report) => (
             <Marker
               key={report.id}
               position={[report.latitude, report.longitude]}

@@ -12,7 +12,6 @@ updates:
     labels:
       - dependencies
       - php
-      - automerge
     groups:
       symfony:
         patterns:
@@ -34,14 +33,9 @@ updates:
         update-types:
           - minor
           - patch
-    ignore:
-      - dependency-name: 'php'
-        versions: ['>=8.4']
-    reviewers:
-      - 'backend-team'
 
   - package-ecosystem: npm
-    directory: /apps/web/
+    directory: /
     schedule:
       interval: weekly
       day: monday
@@ -52,7 +46,6 @@ updates:
     labels:
       - dependencies
       - javascript
-      - automerge
     groups:
       nextjs:
         patterns:
@@ -93,14 +86,11 @@ updates:
         update-types:
           - minor
           - patch
-    ignore:
-      - dependency-name: 'next'
-        versions: ['>=15.0.0']
-    reviewers:
-      - 'frontend-team'
 
   - package-ecosystem: docker
-    directory: /infra/docker/
+    directories:
+      - /.github/ci/
+      - /packages/ml-models/
     schedule:
       interval: weekly
       day: tuesday
@@ -109,8 +99,21 @@ updates:
     labels:
       - dependencies
       - docker
-    reviewers:
-      - 'infra-team'
+
+  # Track the active inference runtime only; training/model preparation is deferred.
+  - package-ecosystem: pip
+    directory: /packages/ml-models/
+    exclude-paths:
+      - requirements-model-preparation.in
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: '09:00'
+      timezone: Europe/Madrid
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - python
 
   - package-ecosystem: github-actions
     directory: /
@@ -122,7 +125,6 @@ updates:
     labels:
       - dependencies
       - ci-cd
-      - automerge
     groups:
       actions:
         patterns:
@@ -130,5 +132,3 @@ updates:
         update-types:
           - minor
           - patch
-    reviewers:
-      - 'infra-team'
