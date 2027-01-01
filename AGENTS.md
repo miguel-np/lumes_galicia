@@ -10,8 +10,8 @@ The platform is being built for the Spanish Chapter of the Red Cross (Cruz Roja)
 
 | Layer       | Technology                              |
 |-------------|-----------------------------------------|
-| Backend     | Symfony 7.x / PHP 8.3                   |
-| Frontend    | Next.js 14 / TypeScript 5.x / Tailwind CSS |
+| Backend     | Symfony 7.x / PHP 8.5                   |
+| Frontend    | Next.js 16 / TypeScript 5.x / Tailwind CSS |
 | Database    | PostgreSQL 16 + PostGIS 3.4             |
 | Cache/Queue | Redis 7 + Symfony Messenger             |
 | Infra       | AWS (ECS Fargate, RDS, ElastiCache, S3) |
@@ -28,7 +28,7 @@ The platform is being built for the Spanish Chapter of the Red Cross (Cruz Roja)
 lumes_galicia/
 ├── apps/
 │   ├── api/          # Symfony 7 backend (REST API + Messenger workers)
-│   └── web/          # Next.js 14 frontend
+│   └── web/          # Next.js 16 frontend
 ├── packages/
 │   ├── types/        # Shared TypeScript type definitions
 │   └── ui/           # Shared React UI component library (future)
@@ -72,7 +72,7 @@ composer install                    # Install PHP dependencies
 php bin/console doctrine:database:create   # Create dev database
 php bin/console doctrine:migrations:migrate # Run migrations
 php bin/console doctrine:fixtures:load     # Load test fixtures
-php bin/console messenger:consume async   # Start queue worker
+php bin/console messenger:consume scoring_high_priority scoring_standard post_publication_watcher   # Start queue worker
 php bin/phpunit                    # Run PHP test suite
 vendor/bin/php-cs-fixer fix --dry-run    # Check code style
 vendor/bin/phpstan analyse --level=8      # Static analysis
@@ -128,11 +128,11 @@ terraform apply            # Apply infrastructure changes
 - **Validation:** Symfony Validator constraints on entities and DTOs. Custom validators in `src/Validator/`.
 - **Serialization:** API Platform with serializer groups. Normalizers in `src/Serializer/`.
 - **UUIDs:** All primary keys use UUID v7 (`symfony/uid`). Do NOT use auto-increment integers.
-- **Enums:** Use PHP 8.3 native enums for fixed value sets (e.g., `ReportStatus`, `RiskLevel`). Backed enums (string) for storage.
+- **Enums:** Use PHP 8.5 native enums for fixed value sets (e.g., `ReportStatus`, `RiskLevel`). Backed enums (string) for storage.
 
 ### TypeScript / React
 
-- **Framework:** Next.js 14 App Router. File-based routing under `apps/web/src/app/`.
+- **Framework:** Next.js 16 App Router. File-based routing under `apps/web/src/app/`.
 - **Component model:** Server Components by default. Add `'use client'` directive ONLY when using hooks, event handlers, or browser APIs.
 - **TypeScript:** Strict mode enabled. No `any` unless there is a documented, unavoidable reason. Use branded types for IDs where helpful.
 - **Naming:**
@@ -175,7 +175,7 @@ terraform apply            # Apply infrastructure changes
 2. **GDPR by design:** Identity separation in audit logs via `AuditIdentity` (pseudonymous) — never log raw `user_id` in `AuditEvent` tables.
 3. **PostGIS from day 1:** All spatial queries (proximity, risk zones, clustering) use PostGIS geometry types. No string-based lat/lng concatenation.
 4. **Stateless API:** No PHP sessions. Authentication via JWT (LexikJWTAuthenticationBundle). Each request is self-contained.
-5. **Image anonymization before publication:** All citizen-submitted photos are processed through face blurring (AWS Rekognition) and SafeSearch (Google Vision) before they become publicly accessible. Raw originals are stored in a private S3 bucket with 72-hour TTL.
+5. **Image anonymization before publication:** Citizen-submitted photos remain private until a verified public derivative exists. The deferred S3 configuration expires current originals after three days and expires noncurrent versions separately. S3 lifecycle runs asynchronously.
 6. **Queue prioritization:** Symfony Messenger transport with priority routing:
    - `high` — urgent fire reports (human review needed within minutes)
    - `normal` — standard citizen reports

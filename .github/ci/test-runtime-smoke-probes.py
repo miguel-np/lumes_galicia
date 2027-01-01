@@ -41,7 +41,7 @@ class RuntimeSmokeProbeTest(unittest.TestCase):
             target = self.root / name
             target.write_text(script)
             target.chmod(0o700)
-        self.env = {**os.environ, 'PATH': f'{self.root}:{os.environ["PATH"]}', 'SMOKE_TEST_STATE': str(self.root)}
+        self.env = {**os.environ, 'PATH': f'{self.root}:{os.environ["PATH"]}', 'SMOKE_TEST_STATE': str(self.root), 'SMOKE_MAX_ATTEMPTS': '2'}
         self.script = Path(__file__).with_name('smoke-runtime-image.sh')
 
     def run_smoke(self, kind, **env):

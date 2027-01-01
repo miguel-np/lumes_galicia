@@ -1,5 +1,5 @@
 # Stage 1: Build PHP dependencies
-FROM php:8.3-fpm AS builder
+FROM php:8.5-fpm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
@@ -21,7 +21,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && docker-php-ext-install -j$(nproc) \
         pdo_pgsql \
         pgsql \
-        opcache \
         intl \
         exif \
         gd \
@@ -29,22 +28,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && pecl install redis \
     && docker-php-ext-enable redis
 
-COPY --from=composer:2.7 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-COPY composer.json composer.lock symfony.lock ./
+COPY apps/api/composer.json apps/api/composer.lock apps/api/symfony.lock ./
 
 RUN composer install --no-dev --no-interaction --optimize-autoloader --no-scripts
 
-COPY . .
+COPY apps/api/ ./
 
 RUN mkdir -p var/cache var/log var/sessions \
-    && chown -R www-data:www-data var public \
-    && php bin/console cache:warmup --env=prod --no-debug
+    && chown -R www-data:www-data var public
 
 # Stage 2: Minimal runtime
-FROM php:8.3-fpm-alpine AS runtime
+FROM php:8.5-fpm-alpine AS runtime
 
 RUN apk add --no-cache \
     postgresql-dev \
@@ -64,7 +62,6 @@ RUN apk add --no-cache \
     && docker-php-ext-install -j$(nproc) \
         pdo_pgsql \
         pgsql \
-        opcache \
         intl \
         exif \
         gd \
@@ -96,7 +93,7 @@ exec php-fpm\n\
     && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
-    CMD SCRIPT_NAME=/api/health SCRIPT_FILENAME=/api/health REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 || exit 1
+    CMD SCRIPT_NAME=/api/health SCRIPT_FILENAME=/var/www/html/public/index.php REQUEST_URI=/api/health REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 || exit 1
 
 USER www-data
 

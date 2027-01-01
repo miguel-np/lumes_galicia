@@ -1,4 +1,26 @@
-version: "3.8"
+x-api: &api
+  build:
+    context: ../..
+    dockerfile: .github/ci/api.Dockerfile
+    target: development
+  env_file: ../../apps/api/.env.example
+  environment:
+    APP_RUNTIME_OPTIONS: '{"disable_dotenv":true}'
+    APP_SECRET: "${LUMES_DEV_APP_SECRET:?Set a local application secret}"
+    JWT_PASSPHRASE: "${LUMES_DEV_JWT_PASSPHRASE:?Set a local JWT passphrase}"
+    DATABASE_URL: "postgresql://lume:${LUMES_DEV_DB_PASSWORD:?Set a private local database password}@postgres:5432/lume_galicia?serverVersion=16&charset=utf8"
+    REDIS_URL: redis://redis:6379
+    REDIS_CACHE_URL: redis://redis:6379/1
+    REDIS_RATE_LIMITER_URL: redis://redis:6379/2
+    REDIS_MESSENGER_URL: redis://redis:6379/3
+    MESSENGER_TRANSPORT_DSN: doctrine://default
+    CORS_ALLOW_ORIGIN: "http://localhost:3000"
+  volumes:
+    - ../../apps/api:/app
+    - api_vendor:/app/vendor
+    - api_var:/app/var
+    - api_keys:/app/config/jwt
+  networks: [lume-net]
 
 services:
   postgres:
@@ -9,11 +31,11 @@ services:
       POSTGRES_USER: lume
       POSTGRES_PASSWORD: "${LUMES_DEV_DB_PASSWORD:?Set a private local database password}"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lume -d lume_galicia"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lume -d lume_galicia"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -26,7 +48,7 @@ services:
     image: redis:7-alpine
     container_name: lume-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -39,101 +61,97 @@ services:
     restart: unless-stopped
 
   api:
-    build:
-      context: ../../apps/api
-      dockerfile: ../../infra/docker/api.Dockerfile
-      target: builder
-    container_name: lume-api
-    environment:
-      APP_ENV: dev
-      APP_DEBUG: 1
-      DATABASE_URL: "postgresql://lume:${LUMES_DEV_DB_PASSWORD:?Set a private local database password}@postgres:5432/lume_galicia?serverVersion=16&charset=utf8"
-      REDIS_URL: "redis://redis:6379"
-      JWT_SECRET_KEY: dev-secret-key-change-in-production
-      CORS_ALLOW_ORIGIN: "http://localhost:3000"
-      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY:-}
-      HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY:-}
-      AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
-      NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY:-}
-      LOG_LEVEL: ${LOG_LEVEL:-debug}
+    <<: *api
     ports:
-      - "8000:8000"
-    volumes:
-      - ../../apps/api:/var/www/html
-      - ../../apps/api/config/jwt:/var/www/html/config/jwt:ro
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    networks:
-      - lume-net
+    command:
+      - sh
+      - -ec
+      - |
+        composer install --no-interaction --prefer-dist
+        php bin/console lexik:jwt:generate-keypair --skip-if-exists
+        php bin/console doctrine:migrations:migrate --no-interaction
+        exec php -d variables_order=EGPCS -S 0.0.0.0:8000 -t public public/index.php
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/api/health') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 30s
+
+  worker:
+    profiles: [worker]
+    <<: *api
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["php", "bin/console", "messenger:consume", "scoring_high_priority", "scoring_standard", "post_publication_watcher"]
     restart: unless-stopped
-    command: >
-      sh -c "composer install --no-interaction &&
-             php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration &&
-             php -S 0.0.0.0:8000 -t public"
-    working_dir: /var/www/html
 
   web:
     image: node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
-    container_name: lume-web
     environment:
       NEXT_PUBLIC_API_URL: "http://localhost:8000"
-      NODE_ENV: development
+      API_INTERNAL_URL: "http://api:8000"
+      NEXTAUTH_URL: "http://localhost:3000"
+      NEXTAUTH_SECRET: "${LUMES_DEV_APP_SECRET:?Set a local application secret}"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ../../package.json:/app/package.json:ro
       - ../../package-lock.json:/app/package-lock.json:ro
       - ../../turbo.json:/app/turbo.json:ro
       - ../../apps/web:/app/apps/web
-      - ../../packages/shared-types:/app/packages/shared-types:ro
+      - ../../packages/shared-types/package.json:/app/packages/shared-types/package.json:ro
+      - ../../packages/shared-types/tsconfig.json:/app/packages/shared-types/tsconfig.json:ro
+      - ../../packages/shared-types/src:/app/packages/shared-types/src:ro
       - web_node_modules:/app/node_modules
       - web_workspace_node_modules:/app/apps/web/node_modules
       - web_shared_types_node_modules:/app/packages/shared-types/node_modules
+      - web_build:/app/apps/web/.next
     working_dir: /app
-    command: >
-      sh -c "npm ci &&
-             npm run dev -w apps/web -- -p 3000"
+    command: ["sh", "-ec", "npm ci && exec npm run dev --workspace apps/web -- --hostname 0.0.0.0"]
     depends_on:
-      - api
-    networks:
-      - lume-net
-    restart: unless-stopped
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/', { signal: AbortSignal.timeout(20000) }).then(response => { process.exitCode = response.ok ? 0 : 1; }).catch(() => { process.exitCode = 1; });"
+      interval: 5s
+      timeout: 25s
+      retries: 12
+      start_period: 60s
+    networks: [lume-net]
 
   ml-model:
+    profiles: [ml]
     build:
-      context: ../../
-      dockerfile: infra/docker/ml-model.Dockerfile
-    container_name: lume-ml
+      context: ../../packages/ml-models
     ports:
-      - "8001:8001"
-    environment:
-      MODEL_PATH: "/app/models/emergency_mobilenet.onnx"
-      LOG_LEVEL: "info"
+      - "127.0.0.1:8001:8000"
     volumes:
       - ../../packages/ml-models/models:/app/models:ro
-    networks:
-      - lume-net
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
+    networks: [lume-net]
 
 volumes:
+  api_vendor:
+  api_var:
+  api_keys:
+  web_node_modules:
+  web_workspace_node_modules:
+  web_shared_types_node_modules:
+  web_build:
   postgres_data:
     driver: local
   redis_data:
-    driver: local
-  web_node_modules:
-    driver: local
-  web_workspace_node_modules:
-    driver: local
-  web_shared_types_node_modules:
     driver: local
 
 networks:

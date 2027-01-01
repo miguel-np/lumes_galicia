@@ -1,45 +1,31 @@
-FROM python:3.12-slim
+# Local inference runtime. A real, verified model is deliberately not included.
+# Public Wolfi base pinned by digest. Install the explicitly selected Python
+# minor/patch from Wolfi rather than trusting a floating image's interpreter.
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:74d536b01031e1db25591bbad60e580f3cd971931b0137514156327da6b1ab3b AS base
+RUN apk upgrade --no-cache \
+    && apk add --no-cache python-3.14=3.14.11_git20261230-r0 libgcc libstdc++ zlib ca-certificates
 
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PIP_NO_CACHE_DIR=1
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1-mesa-glx \
-    libglib2.0-0 \
-    libsm6 \
-    libxext6 \
-    libxrender1 \
-    libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN pip install --no-cache-dir \
-    torch==2.3.0 \
-    onnxruntime==1.18.0 \
-    fastapi==0.111.0 \
-    uvicorn[standard]==0.29.0 \
-    pillow==10.3.0 \
-    numpy==1.26.4
-
+FROM base AS build
+RUN apk add --no-cache uv=0.14.0-r2
 WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 UV_PYTHON_DOWNLOADS=never
+COPY packages/ml-models/requirements.txt ./
+RUN python3.14 -c 'import sys; assert sys.version_info[:3] == (3, 14, 11)' \
+    && uv venv --python /usr/bin/python3.14 /venv \
+    && uv pip sync --python /venv/bin/python --require-hashes requirements.txt \
+    && uv pip check --python /venv/bin/python
+COPY packages/ml-models/app ./app
+COPY packages/ml-models/tests ./tests
+RUN --network=none /venv/bin/python -m unittest discover -s tests -v
 
-COPY ml/requirements.txt ml/ /app/ml/
-RUN pip install --no-cache-dir -r ml/requirements.txt 2>/dev/null || true
-
-COPY ml/src/ /app/src/
-COPY ml/models/ /app/models/
-
-RUN mkdir -p /app/models && chmod -R 755 /app
-
-RUN addgroup --system appuser && adduser --system --no-create-home --ingroup appuser appuser
-RUN chown -R appuser:appuser /app
-
-USER appuser
-
-EXPOSE 8001
-
-HEALTHCHECK --interval=20s --timeout=5s --start-period=45s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')" || exit 1
-
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1", "--log-level", "info"]
+FROM base
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+COPY --from=build /venv /venv
+COPY --from=build /app/app ./app
+# Import under the actual scanner image; missing runtime shared libraries fail closed.
+USER 65532
+RUN --network=none ["/venv/bin/python", "-c", "import cv2, onnxruntime; import app.main"]
+EXPOSE 8000
+ENTRYPOINT ["/venv/bin/python", "-m", "uvicorn"]
+CMD ["app.main:app", "--host", "0.0.0.0", "--port", "8000"]

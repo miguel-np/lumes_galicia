@@ -24,8 +24,9 @@ trap cleanup EXIT
 wait_for() {
   local label=$1
   shift
-  local attempt
-  for attempt in {1..40}; do
+  local attempt max_attempts=${SMOKE_MAX_ATTEMPTS:-40}
+  [[ $max_attempts =~ ^[1-9][0-9]?$ ]] || return 2
+  for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     if "$@" >/dev/null 2>&1; then
       printf '%s: verified\n' "$label"
       return 0

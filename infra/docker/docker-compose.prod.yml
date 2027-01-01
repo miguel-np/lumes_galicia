@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -53,8 +51,8 @@ services:
 
   api:
     build:
-      context: ../../apps/api
-      dockerfile: ../../infra/docker/api.Dockerfile
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
       target: runtime
     container_name: lume-api-prod
     environment:
@@ -68,7 +66,7 @@ services:
       HIVE_MODERATION_API_KEY: ${HIVE_MODERATION_API_KEY:-}
       NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY:-}
       AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
-      MESSENGER_TRANSPORT_DSN: "redis://default:${REDIS_PASSWORD}@redis:6379/messages"
+      MESSENGER_TRANSPORT_DSN: doctrine://default
       LOG_LEVEL: ${LOG_LEVEL:-warning}
     ports:
       - "9000:9000"
@@ -89,8 +87,8 @@ services:
 
   api-worker:
     build:
-      context: ../../apps/api
-      dockerfile: ../../infra/docker/api.Dockerfile
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
       target: runtime
     container_name: lume-api-worker-prod
     environment:
@@ -105,7 +103,7 @@ services:
       NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY:-}
       AWS_REKOGNITION_REGION: ${AWS_REKOGNITION_REGION:-eu-west-1}
       LOG_LEVEL: ${LOG_LEVEL:-warning}
-      MESSENGER_TRANSPORT_DSN: "redis://default:${REDIS_PASSWORD}@redis:6379/messages"
+      MESSENGER_TRANSPORT_DSN: doctrine://default
     depends_on:
       postgres:
         condition: service_healthy
@@ -114,7 +112,8 @@ services:
     networks:
       - lume-net
     restart: unless-stopped
-    command: php bin/console messenger:consume scoring_standard scoring_high_priority post_publication_watcher --time-limit=3600 --memory-limit=256M
+    entrypoint: []
+    command: php bin/console messenger:consume scoring_high_priority scoring_standard post_publication_watcher --time-limit=3600 --memory-limit=256M
     deploy:
       resources:
         limits:
@@ -127,6 +126,8 @@ services:
       context: ../../
       dockerfile: infra/docker/web.Dockerfile
       target: runner
+      args:
+        NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:-https://api.lume-galicia.example.com}
     container_name: lume-web-prod
     environment:
       NODE_ENV: production
@@ -147,11 +148,10 @@ services:
 
   ml-model:
     build:
-      context: ../../
-      dockerfile: infra/docker/ml-model.Dockerfile
+      context: ../../packages/ml-models
     container_name: lume-ml-model-prod
     ports:
-      - "8001:8001"
+      - "8001:8000"
     environment:
       MODEL_PATH: "/app/models/emergency_mobilenet.onnx"
       LOG_LEVEL: "info"
@@ -160,9 +160,8 @@ services:
     networks:
       - lume-net
     restart: unless-stopped
-    command: uvicorn src.main:app --host 0.0.0.0 --port 8001
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      test: ["CMD", "/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
       timeout: 5s
       retries: 3
