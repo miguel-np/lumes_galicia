@@ -59,3 +59,5 @@ programación automática ni se publica contenido no acreditado. Si falta un
 feed oficial completo, presentar cobertura parcial explícita, no prometer
 vigilancia exhaustiva. La web debe facilitar 085/112 y no emitir órdenes
 propias de emergencia.
+
+La [lectura anual local del IGE](ige-official-year-reader.md) documenta las selecciones reales contrastadas y sus límites.
