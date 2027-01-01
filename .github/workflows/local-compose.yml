@@ -1,0 +1,95 @@
+name: Local Docker Compose
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - '.github/ci/api.Dockerfile'
+      - '.github/workflows/local-compose.yml'
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'infra/docker/docker-compose.yml'
+      - 'packages/shared-types/**'
+      - 'Makefile'
+      - 'package*.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/ci/api.Dockerfile'
+      - '.github/workflows/local-compose.yml'
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'infra/docker/docker-compose.yml'
+      - 'packages/shared-types/**'
+      - 'Makefile'
+      - 'package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-compose-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-smoke:
+    name: Start the local stack and verify HTTP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      COMPOSE_FILE: infra/docker/docker-compose.yml
+      COMPOSE_PROJECT_NAME: lume-compose-smoke
+      LUMES_DEV_DB_PASSWORD: synthetic-local-compose-db
+      LUMES_DEV_APP_SECRET: synthetic-local-compose-session
+      LUMES_DEV_JWT_PASSPHRASE: synthetic-local-compose-jwt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate and start API, web and worker
+        run: |
+          docker compose --profile worker config --quiet
+          docker compose --profile worker up --build --wait --wait-timeout 240
+      - name: Check health, submit a photo-free report and load the homepage
+        run: |
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8000/api/health
+          curl --fail --silent --show-error --max-time 10 \
+            -H 'Content-Type: application/json' \
+            --data '{"latitude":42.88,"longitude":-8.54,"severity":"low","description":"Synthetic Compose smoke report"}' \
+            http://127.0.0.1:8000/api/reports | jq -e '.status == "pending" and (.id | type == "string")'
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 3 --max-time 45 \
+            http://127.0.0.1:3000/ --output "$RUNNER_TEMP/lume-index.html"
+          grep -F 'href="tel:085"' "$RUNNER_TEMP/lume-index.html"
+          grep -F 'href="tel:112"' "$RUNNER_TEMP/lume-index.html"
+          docker compose --profile worker ps --status running --services | grep -Fx worker
+          for attempt in $(seq 1 20); do
+            queued=$(docker compose exec -T postgres psql -U lume -d lume_galicia -At -c "SELECT count(*) FROM messenger_messages WHERE queue_name IN ('scoring_high_priority','scoring_standard','failed')")
+            [ "$queued" = 0 ] && break
+            sleep 2
+          done
+          test "$queued" = 0
+          test "$(docker compose exec -T postgres psql -U lume -d lume_galicia -At -c 'SELECT count(*) FROM moderation_queues')" = 1
+      - name: Verify the local-only backend proxy
+        run: curl --fail --silent --show-error --max-time 10 http://127.0.0.1:3000/api/backend/health
+      - name: Verify the local sign-in and session
+        run: |
+          password=$(openssl rand -hex 24)
+          email=compose-smoke@example.invalid
+          jq -n --arg email "$email" --arg password "$password" '{email:$email,password:$password}' | \
+            curl --fail --silent --show-error --max-time 10 -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8000/api/auth/register >/dev/null
+          jar="$RUNNER_TEMP/lume-session.cookies"
+          csrf=$(curl --fail --silent --show-error --max-time 15 -c "$jar" http://localhost:3000/api/auth/csrf | jq -er .csrfToken)
+          curl --fail --silent --show-error --max-time 20 -b "$jar" -c "$jar" \
+            --data-urlencode "csrfToken=$csrf" --data-urlencode "email=$email" --data-urlencode "password=$password" \
+            --data-urlencode 'json=true' --data-urlencode 'callbackUrl=http://localhost:3000/' \
+            http://localhost:3000/api/auth/callback/credentials >/dev/null
+          curl --fail --silent --show-error --max-time 15 -b "$jar" http://localhost:3000/api/auth/session | \
+            jq -e --arg email "$email" '.user.email == $email and .reauthRequired == false' >/dev/null
+          rm -f "$jar"
+      - name: Show local runtime logs
+        if: failure()
+        run: docker compose --profile worker logs --tail 100
+      - name: Stop disposable services and remove their volumes
+        if: always()
+        run: docker compose --profile worker down --volumes

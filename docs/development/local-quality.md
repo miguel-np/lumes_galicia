@@ -4,8 +4,8 @@ La rama principal se valida con PHP 8.6, Composer 2.11.4, Symfony 7.4 LTS,
 Node 26 LTS (>=26.15.1, <27), npm 11.21.3, Next.js 16, PostgreSQL 17/PostGIS 3.5
 y Redis 8. La instalación Node se realiza desde la raíz del monorepo.
 El control de estilo permanece obligatorio bajo PHP 8.5, que soporta la versión de PHP CS Fixer fijada; las pruebas y el análisis de ejecución usan 8.6. Los
-Dockerfiles históricos de `infra/docker` y la guía Compose antigua no están
-certificados con estos runtimes. No utilizarlos para preparar un servidor.
+Dockerfiles históricos de producción de `infra/docker` no están certificados con
+estos runtimes. No utilizarlos para preparar un servidor.
 
 ## Preparar una copia de pruebas
 
@@ -73,6 +73,47 @@ base existente. Si no hace falta purgar o cargar fixtures, utiliza la migración
 expresa de la sección anterior. Las pruebas de esta barrera simulan los
 comandos; no eliminan ninguna base ni cargan datos en un entorno real.
 
+## Docker Compose para desarrollo local
+
+Usa exclusivamente una copia local y datos de desarrollo. No es una receta de
+producción ni un despliegue. Desde la raíz, crea un archivo privado `.env.local`
+con `LUMES_DEV_DB_PASSWORD`, `LUMES_DEV_APP_SECRET` y
+`LUMES_DEV_JWT_PASSPHRASE`. Genera los secretos de aplicación y JWT con valores
+diferentes (`openssl rand -hex 32`). Si conservas un volumen local existente,
+conserva su contraseña de PostgreSQL y comprueba la frase de paso de las claves
+JWT locales; no borres volúmenes o claves para resolver un error.
+
+```bash
+make up
+# Alternativa explícita, con worker local opcional
+# docker compose --env-file .env.local -f infra/docker/docker-compose.yml --profile worker up --build --wait
+curl --fail http://localhost:8000/api/health
+make logs
+make down
+```
+
+La web utiliza `http://localhost:3000`; API, PostgreSQL, Redis y ML se publican
+solo en loopback. La imagen de desarrollo instala las dependencias de Composer
+fijadas, genera claves JWT locales si no existen y aplica migraciones; no carga
+fixtures ni reinicia datos automáticamente. Los originales de imágenes se guardan
+fuera del directorio público, en `var/local-media/private`, sin proveedores
+externos, y el entorno de desarrollo no genera URLs públicas remotas. El perfil
+`worker` consume las tres colas; `ml` es independiente y no configura inferencia
+externa ni requiere un modelo. No se monta ni transmite una imagen real en CI.
+
+Para conservar compatibilidad con los volúmenes previos, el Compose local mantiene
+PostgreSQL 16/PostGIS 3.4 y Redis 7. El entorno de calidad usa PostgreSQL 17 y Redis 8;
+actualizar un volumen existente requiere una migración probada y no forma parte de
+esta corrección. No uses `down --volumes` con tus datos de desarrollo.
+
+El workflow `Local Docker Compose` comprueba la instalación real, salud, rutas
+HTTP, cola y sesión con datos efímeros y secretos sintéticos. No publica imágenes
+ni realiza despliegues. Si prefieres PHP y Node locales, prepara primero la
+configuración de desarrollo, las claves locales, PostgreSQL y Redis; después
+`npm run dev` inicia ambos servidores desde la raíz sin recrear bases ni cargar
+fixtures. La configuración de CI sigue siendo la referencia para pruebas con datos
+desechables.
+
 ## Diagnóstico local de fuentes y colas
 
 Para consultar metadatos de la instantánea térmica y las colas persistidas sin
@@ -86,8 +127,7 @@ Los workflows comprueban instalación limpia, migraciones, lint y análisis
 estricto, pruebas reales PostGIS/Redis, frontend, navegador y escaneo de
 imágenes locales. Las imágenes de `.github/ci` y `packages/ml-models` son
 artefactos de calidad, no imágenes de despliegue. Los smoke tests utilizan
-contenedores y datos efímeros y no llaman a proveedores externos. La guía
-Compose histórica necesita una actualización y verificación separadas antes
-de considerarse un entorno soportado. No se acredita un entorno de producción,
+contenedores y datos efímeros y no llaman a proveedores externos. El Compose de desarrollo tiene su propia comprobación local; la guía histórica
+no debe usarse como referencia operativa. No se acredita un entorno de producción,
 VPS, cuenta real, envío de correo, OAuth externo, datos de incendio en vivo ni
 un procedimiento de backup/restauración real.

@@ -93,6 +93,13 @@ class S3StorageServiceTest extends TestCase
         $this->assertSame('https://lume-galicia-media.s3.amazonaws.com/anonymized/2026/06/13/abc-123.webp', $url);
     }
 
+    public function testLocalStorageNeverInventsRemotePublicUrls(): void
+    {
+        $service = new S3StorageService($this->privateStorage, $this->publicStorage, allowPublicUrl: false);
+        $this->expectException(\LogicException::class);
+        $service->getPublicUrl('anonymized/2026/06/13/synthetic.webp');
+    }
+
     public function testReadOriginalUsesOnlyPrivateStorageAndClosesStream(): void
     {
         $key = 'originals/2026/06/13/0189c5d5-6f33-7c1d-8ace-120000000001.jpg';

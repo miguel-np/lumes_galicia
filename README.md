@@ -16,7 +16,7 @@ A plataforma **non substitúe** os servizos de emerxencias: 085 para avisos de i
 
 ## Inicio rápido
 
-Consulta a [guía de calidade local e CI](docs/development/local-quality.md), que utiliza os runtimes e os contratos de proba actuais, sen despregamento nin credenciais reais. A guía anterior de Docker Compose é histórica e non está certificada co entorno actual. As imaxes de CI son para validación local, non para produción.
+Consulta a [guía de calidade local e CI](docs/development/local-quality.md), que utiliza os runtimes e os contratos de proba actuais, sen despregamento nin credenciais reais. O fluxo Docker Compose de desenvolvemento está documentado nesa guía; o despregamento histórico non está certificado. As imaxes de CI son para validación local, non para produción.
 
 ## Estado do proxecto
 

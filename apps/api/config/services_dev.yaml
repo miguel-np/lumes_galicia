@@ -1,0 +1,18 @@
+services:
+    local.private_storage.adapter:
+        class: League\Flysystem\Local\LocalFilesystemAdapter
+        arguments: ['%kernel.project_dir%/var/local-media/private']
+    local.public_storage.adapter:
+        class: League\Flysystem\Local\LocalFilesystemAdapter
+        arguments: ['%kernel.project_dir%/var/local-media/public']
+    private.storage:
+        class: League\Flysystem\Filesystem
+        arguments: ['@local.private_storage.adapter']
+    public.storage:
+        class: League\Flysystem\Filesystem
+        arguments: ['@local.public_storage.adapter']
+    App\Service\Storage\S3StorageService:
+        arguments:
+            $privateStorage: '@private.storage'
+            $publicStorage: '@public.storage'
+            $allowPublicUrl: false

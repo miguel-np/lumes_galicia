@@ -14,6 +14,7 @@ final readonly class S3StorageService implements S3StorageServiceInterface
         private Filesystem $privateStorage,
         private Filesystem $publicStorage,
         private ?LoggerInterface $logger = null,
+        private bool $allowPublicUrl = true,
     ) {
     }
 
@@ -71,6 +72,10 @@ final readonly class S3StorageService implements S3StorageServiceInterface
 
     public function getPublicUrl(string $key): string
     {
+        if (!$this->allowPublicUrl) {
+            throw new \LogicException('Local storage does not publish remote URLs.');
+        }
+
         return sprintf('https://%s.s3.amazonaws.com/%s', $_ENV['S3_BUCKET'] ?? 'lume-galicia-media', $key);
     }
 

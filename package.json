@@ -9,7 +9,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "dev": "concurrently --kill-others-on-fail -n api,web -c blue,green \"cd apps/api && php -d variables_order=EGPCS -S 127.0.0.1:8000 -t public public/index.php\" \"npm run dev -w apps/web -- --hostname 127.0.0.1\"",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "test": "turbo run test",
