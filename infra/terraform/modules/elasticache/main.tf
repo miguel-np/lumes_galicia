@@ -27,10 +27,9 @@ resource "aws_elasticache_replication_group" "main" {
   num_cache_clusters       = var.automatic_failover ? 2 : 1
   automatic_failover_enabled = var.automatic_failover
 
-  at_rest_encryption_enabled  = true
-  transit_encryption_enabled  = true
-  auth_token_enabled          = true
-  auth_token                  = random_password.redis_auth.result
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+  auth_token                 = random_password.redis_auth.result
 
   multi_az_enabled = var.automatic_failover
 
