@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Uid\Uuid;
 
@@ -286,21 +287,35 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
     }
 
-    public function testItRejectsImageThatDoesNotMeetQualityRequirements(): void
+    /** @return iterable<string, array{string}> */
+    public static function forbiddenPhotoUrls(): iterable
+    {
+        yield 'arbitrary external domain' => ['https://example.invalid/synthetic-photo.jpg'];
+        yield 'IPv4 loopback' => ['http://127.0.0.1/private'];
+        yield 'IPv6 loopback' => ['http://[::1]/private'];
+        yield 'link local' => ['http://169.254.169.254/private'];
+        yield 'private IPv4' => ['http://10.0.0.1/private'];
+        yield 'arbitrary DNS resolution' => ['http://rebind-fixture.example.invalid/photo'];
+        yield 'redirect-shaped URL' => ['https://example.invalid/redirect?to=http%3A%2F%2F127.0.0.1'];
+    }
+
+    #[DataProvider('forbiddenPhotoUrls')]
+    public function testItRejectsAllSuppliedPhotoUrlsBeforeStorage(string $url): void
     {
         $client = static::createClient();
-        $payload = $this->validReportPayload([
-            'photo_url' => 'https://example.invalid/synthetic-photo.jpg',
-        ]);
-        $this->postReport($client, $payload);
+        $client->disableReboot();
+        $storage = $this->createMock(\App\Service\Storage\S3StorageServiceInterface::class);
+        $storage->expects(self::never())->method('storeOriginal');
+        $storage->expects(self::never())->method('readOriginal');
+        static::getContainer()->set(\App\Service\Storage\S3StorageServiceInterface::class, $storage);
+        $this->postReport($client, $this->validReportPayload(['photo_url' => $url]));
 
         self::assertResponseStatusCodeSame(422);
-
         $content = (string) $client->getResponse()->getContent();
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-
-        $this->assertArrayHasKey('error', $data);
-        $this->assertStringContainsString('upload image data instead of a URL', $data['error']);
+        self::assertArrayHasKey('error', $data);
+        self::assertStringContainsString('upload image data instead of a URL', $data['error']);
+        self::assertStringNotContainsString($url, $content);
         self::assertSame(0, static::entityManager()->getRepository(\App\Entity\CitizenReport::class)->count([]));
     }
 

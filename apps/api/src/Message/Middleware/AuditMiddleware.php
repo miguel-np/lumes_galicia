@@ -25,21 +25,19 @@ class AuditMiddleware implements MiddlewareInterface
         $messageClass = $message::class;
 
         $auditEvent = new AuditEvent();
-        $auditEvent->setSessionHash(hash('sha256', $messageClass.microtime()));
+        $auditEvent->setSessionHash(hash('sha256', random_bytes(32)));
         $auditEvent->setEventType('messenger.dispatch');
         $auditEvent->setEventData([
             'message_class' => $messageClass,
             'timestamp' => (new \DateTimeImmutable())->format('c'),
         ]);
-        $auditEvent->setIpAddress('127.0.0.1');
+        $auditEvent->setIpAddress(null);
 
         try {
             $this->entityManager->persist($auditEvent);
             $this->entityManager->flush();
-        } catch (\Throwable $e) {
-            $this->logger?->warning('AuditMiddleware: failed to persist dispatch audit event: {message}', [
-                'message' => $e->getMessage(),
-            ]);
+        } catch (\Throwable) {
+            $this->logger?->warning('AuditMiddleware: failed to persist dispatch audit event');
         }
 
         try {
@@ -50,18 +48,16 @@ class AuditMiddleware implements MiddlewareInterface
             $failEvent->setEventType('messenger.failure');
             $failEvent->setEventData([
                 'message_class' => $messageClass,
-                'error' => $e->getMessage(),
+                'error_class' => $e::class,
                 'timestamp' => (new \DateTimeImmutable())->format('c'),
             ]);
-            $failEvent->setIpAddress('127.0.0.1');
+            $failEvent->setIpAddress(null);
 
             try {
                 $this->entityManager->persist($failEvent);
                 $this->entityManager->flush();
-            } catch (\Throwable $inner) {
-                $this->logger?->warning('AuditMiddleware: failed to persist failure audit event: {message}', [
-                    'message' => $inner->getMessage(),
-                ]);
+            } catch (\Throwable) {
+                $this->logger?->warning('AuditMiddleware: failed to persist failure audit event');
             }
 
             throw $e;
@@ -74,15 +70,13 @@ class AuditMiddleware implements MiddlewareInterface
             'message_class' => $messageClass,
             'timestamp' => (new \DateTimeImmutable())->format('c'),
         ]);
-        $successEvent->setIpAddress('127.0.0.1');
+        $successEvent->setIpAddress(null);
 
         try {
             $this->entityManager->persist($successEvent);
             $this->entityManager->flush();
-        } catch (\Throwable $e) {
-            $this->logger?->warning('AuditMiddleware: failed to persist success audit event: {message}', [
-                'message' => $e->getMessage(),
-            ]);
+        } catch (\Throwable) {
+            $this->logger?->warning('AuditMiddleware: failed to persist success audit event');
         }
 
         return $result;
