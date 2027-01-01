@@ -91,7 +91,7 @@ jobs:
         working-directory: apps/api
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
         env:
           POSTGRES_DB: lume_galicia_test
           POSTGRES_USER: lume
@@ -101,7 +101,7 @@ jobs:
           --health-cmd "pg_isready -U lume -d lume_galicia_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:8-alpine
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
@@ -151,7 +151,7 @@ jobs:
     timeout-minutes: 18
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
         env:
           POSTGRES_DB: lume_galicia_test
           POSTGRES_USER: lume
@@ -161,7 +161,7 @@ jobs:
           --health-cmd "pg_isready -U lume -d lume_galicia_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:8-alpine
+        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"

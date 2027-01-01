@@ -21,8 +21,10 @@ RUN composer validate --strict \
     && composer check-platform-reqs --no-dev
 
 FROM base
+# Production runtime receives configuration through the environment; no .env is baked into the image.
+ENV APP_ENV=prod APP_DEBUG=0 APP_RUNTIME_OPTIONS="{\"disable_dotenv\":true}"
 WORKDIR /app
 COPY --from=build /app ./
 RUN mkdir -p var/cache var/log && chown -R www-data:www-data var
 USER www-data
-CMD ["php", "-S", "0.0.0.0:8000", "-t", "public", "public/index.php"]
+CMD ["php", "-d", "variables_order=EGPCS", "-S", "0.0.0.0:8000", "-t", "public", "public/index.php"]
