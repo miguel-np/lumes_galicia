@@ -110,6 +110,7 @@ class CitizenReportController
         $report->setReporterPhoneHash(hash('sha256', $dto->phoneHash));
         $report->setReportedLatitude($dto->latitude);
         $report->setReportedLongitude($dto->longitude);
+        $report->setResolvedLocation($this->geocodingService->resolve($dto->latitude, $dto->longitude));
         $report->setSeverityLevel($severityEnum);
 
         if (null !== $dto->description) {
@@ -247,10 +248,7 @@ class CitizenReportController
             throw new NotFoundHttpException('Report not found');
         }
 
-        $geo = $this->geocodingService->resolve(
-            $report->getReportedLatitude(),
-            $report->getReportedLongitude(),
-        );
+        $geo = $report->getResolvedLocation();
 
         return new JsonResponse([
             'id' => $report->getId()->toRfc4122(),
@@ -264,6 +262,7 @@ class CitizenReportController
             'ai_labels' => $report->getAiLabels(),
             'municipality' => $geo['municipality'],
             'province' => $geo['province'],
+            'location_source' => $geo['source_version'],
             'created_at' => $report->getCreatedAt()->format('c'),
             'updated_at' => $report->getUpdatedAt()->format('c'),
         ]);

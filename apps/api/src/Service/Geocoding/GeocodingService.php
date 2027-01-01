@@ -4,87 +4,43 @@ declare(strict_types=1);
 
 namespace App\Service\Geocoding;
 
+use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-final class GeocodingService implements GeocodingServiceInterface
+final readonly class GeocodingService implements GeocodingServiceInterface
 {
-    private const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/reverse';
-    private const RATE_LIMIT_SECONDS = 1;
-    private static ?int $lastRequestTime = null;
+    private const UNKNOWN = ['municipality' => '', 'province' => '', 'source_version' => null];
 
-    public function __construct(
-        private readonly HttpClientInterface $httpClient,
-        private readonly ?LoggerInterface $logger = null,
-    ) {
+    public function __construct(private Connection $connection, private ?LoggerInterface $logger = null)
+    {
     }
 
-    /**
-     * Resolve coordinates to municipality and province.
-     *
-     * @return array{municipality: string, province: string}
-     */
     public function resolve(float $lat, float $lng): array
     {
-        $this->respectRateLimit();
+        if (!is_finite($lat) || !is_finite($lng) || $lat < 41 || $lat > 44 || $lng < -9.5 || $lng > -6.5) {
+            return self::UNKNOWN;
+        }
 
         try {
-            $response = $this->httpClient->request('GET', self::NOMINATIM_URL, [
-                'query' => [
-                    'lat' => $lat,
-                    'lon' => $lng,
-                    'format' => 'json',
-                    'addressdetails' => 1,
-                    'zoom' => 10,
-                    'accept-language' => 'gl',
-                ],
-                'headers' => [
-                    'User-Agent' => 'LumeGalicia/1.0 (wildfire-monitoring; contacto@lumegalicia.gal)',
-                ],
-                'timeout' => 5,
-            ]);
-
-            $data = $response->toArray();
-            $address = $data['address'] ?? [];
-
-            $municipality = $address['municipality']
-                ?? $address['city']
-                ?? $address['town']
-                ?? $address['village']
-                ?? $address['county']
-                ?? '';
-
-            $province = $address['state']
-                ?? $address['province']
-                ?? $address['region']
-                ?? '';
-
-            $this->logger?->debug('GeocodingService: resolved {lat},{lng} → {municipality}, {province}', [
-                'lat' => $lat,
-                'lng' => $lng,
-                'municipality' => $municipality,
-                'province' => $province,
-            ]);
-
-            return ['municipality' => $municipality, 'province' => $province];
-        } catch (\Throwable $e) {
-            $this->logger?->warning('GeocodingService: Nominatim failed: {message}', [
-                'message' => $e->getMessage(),
-            ]);
-
-            return ['municipality' => '', 'province' => ''];
-        } finally {
-            self::$lastRequestTime = hrtime(true);
-        }
-    }
-
-    private function respectRateLimit(): void
-    {
-        if (null !== self::$lastRequestTime) {
-            $deadline = self::$lastRequestTime + self::RATE_LIMIT_SECONDS * 1_000_000_000;
-            while (($remaining = $deadline - hrtime(true)) > 0) {
-                usleep((int) ceil($remaining / 1000));
+            // Search the local GiST index. Do not assign a municipality on or near a
+            // boundary, or when more than one source polygon contains the point.
+            $rows = $this->connection->fetchAllAssociative(<<<'SQL'
+                WITH point AS (SELECT ST_SetSRID(ST_MakePoint(:lng, :lat), 4326) AS geom)
+                SELECT name, province, source_version,
+                       ST_DWithin(ST_Boundary(boundary)::geography, point.geom::geography, 40) AS uncertain
+                FROM municipal_boundaries, point
+                WHERE ST_Covers(boundary, point.geom)
+                LIMIT 2
+                SQL, ['lat' => $lat, 'lng' => $lng]);
+            if (1 !== count($rows) || !in_array($rows[0]['uncertain'], [false, 0, '0', 'f', 'false'], true) || !is_string($rows[0]['name']) || !is_string($rows[0]['province']) || !is_string($rows[0]['source_version'])) {
+                return self::UNKNOWN;
             }
+
+            return ['municipality' => $rows[0]['name'], 'province' => $rows[0]['province'], 'source_version' => $rows[0]['source_version']];
+        } catch (\Throwable) {
+            $this->logger?->warning('Local municipality lookup unavailable.');
+
+            return self::UNKNOWN;
         }
     }
 }
