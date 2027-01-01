@@ -6,6 +6,7 @@ parameters:
     env(METEOGALICIA_API_KEY): ''
     env(AWS_REKOGNITION_REGION): 'eu-west-1'
     env(REDIS_URL): 'redis://127.0.0.1:6379'
+    env(JWT_TOKEN_TTL): '3600'
 
 services:
     _defaults:

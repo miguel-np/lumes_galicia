@@ -6,6 +6,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import Button from "@/components/ui/Button";
 import { api } from "@/lib/api";
+import { readSessionState } from "@/lib/session-state";
 
 const FireMap = dynamic(
   () => import("@/components/map/FireMap"),
@@ -20,7 +21,8 @@ const FireMap = dynamic(
 );
 
 export default function HomePage() {
-  const { data: session } = useSession();
+  const { data: currentSession } = useSession();
+  const session = readSessionState(currentSession).kind === "active" ? currentSession : null;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [severityCounts, setSeverityCounts] = useState<Record<string, number>>({});
   const severityLegend = [

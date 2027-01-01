@@ -1,3 +1,4 @@
+import { readSessionState } from "./session-state";
 import type {
   FireReport,
   FireReportPaginated,
@@ -32,89 +33,63 @@ export class ApiError extends Error {
   }
 }
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
-  if (typeof window === "undefined") {
-    return { "Content-Type": "application/json" };
-  }
+type AuthMode = "none" | "required" | "optional";
 
-  const token = localStorage.getItem("access_token");
-  if (!token) {
-    const session = await fetch("/api/auth/session").then((r) => r.json());
-    if (session?.accessToken) {
-      localStorage.setItem("access_token", session.accessToken as string);
-      return {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.accessToken}`,
-      };
-    }
-    return { "Content-Type": "application/json" };
+async function getAuthHeaders(mode: AuthMode): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Clear a legacy browser token without reading or using it. Storage may be
+  // disabled, which must not stop public or authenticated calls.
+  try { if (typeof window !== "undefined") window.localStorage.removeItem("access_token"); } catch { /* no persistent token needed */ }
+  if (mode === "none") return headers;
+  let raw: unknown;
+  try {
+    const response = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store", redirect: "error" });
+    if (!response.ok) throw new Error("Session unavailable");
+    raw = await response.json();
+    if (raw !== null && typeof raw !== "object") throw new Error("Invalid session");
+  } catch {
+    throw new ApiError("Non se puido comprobar a sesión. Revisa a conexión.", 0);
   }
-  return {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
-  };
+  const state = readSessionState(raw);
+  if (state.kind === "active") return { ...headers, Authorization: `Bearer ${state.accessToken}` };
+  if (state.kind === "expired" || mode === "required") {
+    throw new ApiError("A sesión caducou. Volve iniciar sesión.", 401);
+  }
+  return headers;
 }
 
-async function fetchApi<T>(
-  endpoint: string,
-  options: RequestInit = {},
-  retries = 2
-): Promise<T> {
-  const url = `${API_BASE}/api${endpoint}`;
-  const headers = await getAuthHeaders();
-  const mergedHeaders = { ...headers, ...options.headers };
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const response = await fetch(url, {
-        ...options,
-        headers: mergedHeaders,
-      });
-
-      if (response.status === 401 && attempt < retries) {
-        localStorage.removeItem("access_token");
-        await fetch("/api/auth/session").then((r) => r.json());
-        continue;
-      }
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => null);
-        throw new ApiError(
-          (errorData as { message?: string })?.message ||
-            `Request failed with status ${response.status}`,
-          response.status,
-          errorData
-        );
-      }
-
-      if (response.status === 204) {
-        return undefined as T;
-      }
-
-      return (await response.json()) as T;
-    } catch (error) {
-      if (error instanceof ApiError) throw error;
-      if (attempt === retries) {
-        throw new ApiError(
-          error instanceof Error ? error.message : "Network error",
-          0
-        );
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, 1000 * Math.pow(2, attempt))
-      );
+async function fetchApi<T>(endpoint: string, options: RequestInit = {}, auth: AuthMode = "none"): Promise<T> {
+  const headers = await getAuthHeaders(auth);
+  try {
+    const response = await fetch(`${API_BASE}/api${endpoint}`, {
+      ...options,
+      headers: { ...headers, ...options.headers },
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => null);
+      const message = response.status === 401 ? "A sesión caducou. Volve iniciar sesión."
+        : response.status === 429 ? "Demasiadas solicitudes. Agarda antes de repetir."
+        : `Non se puido completar a solicitude (${response.status}).`;
+      throw new ApiError(message, response.status, errorData);
     }
+    if (response.status === 204) return undefined as T;
+    return await response.json() as T;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (options.signal?.aborted) throw error;
+    // A failed response does not imply the server did not commit a mutation.
+    // Never replay it here; the user may check state before trying again.
+    throw new ApiError("Non se puido confirmar a resposta. Revisa a conexión.", 0);
   }
-
-  throw new ApiError("Max retries exceeded", 0);
 }
 
 export const api = {
   async submitReport(
     payload: Omit<SubmitReportPayload, "photo"> & { photo: File }
   ): Promise<SubmitReportResponse> {
-    const url = `${API_BASE}/api/reports`;
-
     const photoBase64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -134,22 +109,7 @@ export const api = {
       photo_base64: photoBase64,
     });
 
-    const token = localStorage.getItem("access_token");
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-
-    const response = await fetch(url, { method: "POST", headers, body });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      throw new ApiError(
-        (errorData as { message?: string })?.message || "Failed to submit report",
-        response.status,
-        errorData
-      );
-    }
-
-    return response.json();
+    return fetchApi<SubmitReportResponse>("/reports", { method: "POST", body }, "optional");
   },
 
   async getReportStatus(reportId: string): Promise<FireReport> {
@@ -166,7 +126,7 @@ export const api = {
     if (params?.limit) searchParams.set("limit", String(params.limit));
     if (params?.status) searchParams.set("status", params.status);
     const qs = searchParams.toString();
-    return fetchApi(`/moderator/queue${qs ? `?${qs}` : ""}`);
+    return fetchApi(`/moderator/queue${qs ? `?${qs}` : ""}`, {}, "required");
   },
 
   async submitReview(
@@ -177,7 +137,7 @@ export const api = {
     return fetchApi<ModerationItem>(`/moderator/queue/${moderationId}/review`, {
       method: "POST",
       body: JSON.stringify({ action, notes }),
-    });
+    }, "required");
   },
 
   async getFireIncidents(filters?: FireReportFilters): Promise<FireReportPaginated> {
@@ -204,7 +164,7 @@ export const api = {
   },
 
   async getUserStats(userId: string): Promise<{ totalReports: number; validatedReports: number; rejectedReports: number; reputationScore: number }> {
-    return fetchApi(`/users/${userId}/stats`);
+    return fetchApi(`/users/${encodeURIComponent(userId)}/stats`, {}, "required");
   },
 
   async getMunicipalityRisks(): Promise<MunicipalityRisk[]> {

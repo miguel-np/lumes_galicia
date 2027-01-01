@@ -16,6 +16,11 @@ api_auth_refresh:
     path: /auth/refresh
     methods: POST
 
+api_auth_revoke:
+    path: /auth/revoke
+    controller: App\Controller\Api\RefreshTokenRevocationController::revoke
+    methods: POST
+
 api_user_stats:
     path: /users/{id}/stats
     controller: App\Controller\Api\UserStatsController::stats

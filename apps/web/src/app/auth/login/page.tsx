@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { safeReturnPath } from "@/lib/session-state";
 
 const loginSchema = z.object({
   email: z
@@ -52,17 +53,18 @@ function LoginContent() {
     setIsLoading(true);
 
     try {
+      const returnPath = safeReturnPath(callbackUrl, window.location.origin);
       const result = await signIn("credentials", {
         email: data.email,
         password: data.password,
         redirect: false,
-        callbackUrl,
+        callbackUrl: returnPath,
       });
 
       if (result?.error) {
         setError("Credenciais incorrectas. Téntao de novo.");
       } else if (result?.ok) {
-        router.push(callbackUrl);
+        router.push(returnPath);
         router.refresh();
       }
     } catch {

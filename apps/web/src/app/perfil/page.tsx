@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { readSessionState } from "@/lib/session-state";
 
 interface UserStats {
   totalReports: number;
@@ -17,9 +17,9 @@ interface UserStats {
 
 export default function ProfilePage() {
   const { data: session, status } = useSession();
-  const router = useRouter();
-  const userId = (session?.user as Record<string, unknown> | undefined)?.id as string | undefined;
-  const [statsResult, setStatsResult] = useState<{ userId: string; stats: UserStats | null } | null>(null);
+  const state = readSessionState(session);
+  const userId = state.kind === "active" ? state.userId : undefined;
+  const [statsResult, setStatsResult] = useState<{ userId: string; stats: UserStats | null; expired?: boolean } | null>(null);
   const stats = statsResult && statsResult.userId === userId ? statsResult.stats : null;
   const statsLoading = !!userId && statsResult?.userId !== userId;
 
@@ -30,8 +30,8 @@ export default function ProfilePage() {
       (data) => {
         if (!cancelled) setStatsResult({ userId, stats: data ? data as unknown as UserStats : null });
       },
-      () => {
-        if (!cancelled) setStatsResult({ userId, stats: null });
+      (error: unknown) => {
+        if (!cancelled) setStatsResult({ userId, stats: null, expired: error instanceof ApiError && error.status === 401 });
       },
     );
     return () => { cancelled = true; };
@@ -45,9 +45,14 @@ export default function ProfilePage() {
     );
   }
 
-  if (status === "unauthenticated" || !session?.user) {
-    router.push("/auth/login");
-    return null;
+  if (status === "unauthenticated" || state.kind !== "active" || !session?.user || (statsResult?.userId === userId && statsResult?.expired)) {
+    return (
+      <main className="mx-auto max-w-xl space-y-3 p-6 text-gray-200">
+        <h1 className="text-xl font-semibold">Perfil</h1>
+        <p>A sesión non está dispoñible. Volve iniciar sesión para acceder ao teu perfil.</p>
+        <Link href="/auth/login?callbackUrl=%2Fperfil" className="text-green-300 underline">Iniciar sesión</Link>
+      </main>
+    );
   }
 
   const user = session.user as {

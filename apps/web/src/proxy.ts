@@ -1,6 +1,7 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequestWithAuth } from "next-auth/middleware";
+import { validAccessClaims } from "@/lib/session-state";
 
 export default withAuth(
   function proxy(req: NextRequestWithAuth) {
@@ -26,7 +27,7 @@ export default withAuth(
           pathname.startsWith("/perfil") ||
           pathname.startsWith("/api/admin")
         ) {
-          return !!token;
+          return validAccessClaims(token?.accessToken, token?.sub) !== null;
         }
 
         return true;

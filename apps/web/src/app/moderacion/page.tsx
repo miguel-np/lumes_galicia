@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
-import type { Session } from "next-auth";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -11,6 +10,7 @@ import ModerationReview from "@/components/moderation/ModerationReview";
 import { SkeletonList } from "@/components/Skeleton";
 import { useModerationQueue } from "@/hooks/useModerationQueue";
 import { moderationApi, type ModerationDecision, type ModerationDetail, type ModerationStatusFilter } from "@/lib/moderation-api";
+import { readSessionState } from "@/lib/session-state";
 
 function ModerationWorkspace({ token, isAdmin }: { token: string; isAdmin: boolean }) {
   const [filter, setFilter] = useState<ModerationStatusFilter>("active");
@@ -137,10 +137,10 @@ function ModerationWorkspace({ token, isAdmin }: { token: string; isAdmin: boole
 
 export default function ModeracionPage() {
   const { data: session, status } = useSession();
-  const user = session?.user as (NonNullable<Session["user"]> & { accessToken?: string; roles?: string[] }) | undefined;
-  const token = user?.accessToken;
-  const isAdmin = Array.isArray(user?.roles) && user.roles.includes("ROLE_ADMIN");
-  const isModerator = Array.isArray(user?.roles) && user.roles.includes("ROLE_MODERATOR");
+  const state = readSessionState(session);
+  const token = state.kind === "active" ? state.accessToken : undefined;
+  const isAdmin = state.kind === "active" && state.roles.includes("ROLE_ADMIN");
+  const isModerator = state.kind === "active" && state.roles.includes("ROLE_MODERATOR");
   if (status === "loading") return <div className="flex min-h-screen items-center justify-center bg-gray-950"><LoadingSpinner size="lg" /></div>;
   if (!token || (!isAdmin && !isModerator)) {
     return <main className="mx-auto max-w-xl space-y-3 p-6 text-gray-200"><h1 className="text-xl font-semibold">Moderación</h1><p>Precisas iniciar sesión como moderador autorizado.</p><Link className="text-green-300 underline" href="/auth/login?callbackUrl=%2Fmoderacion">Iniciar sesión</Link></main>;

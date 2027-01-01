@@ -44,3 +44,26 @@ test.describe("Authentication", () => {
     ).toBeVisible();
   });
 });
+
+test("signed-in account reaches its own profile through a verified session", async ({ page }) => {
+  await page.goto("/auth/login?callbackUrl=%2Fperfil");
+  await page.getByLabel("Correo electrónico").fill("usuario@test.com");
+  await page.getByLabel("Contrasinal", { exact: true }).fill("password");
+  const statsResponse = page.waitForResponse((response) => /\/api\/users\/.+\/stats$/.test(response.url()));
+  await page.getByRole("button", { name: "Acceder" }).click();
+  await expect(page).toHaveURL(/\/perfil/);
+  const stats = await statsResponse;
+  expect(stats.status()).toBe(200);
+  await expect(page.getByText("Total de reportes")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
+  const session = await page.evaluate(async () => (await fetch("/api/auth/session", { cache: "no-store" })).json());
+  expect(session.user.id).toMatch(/^[a-f0-9-]{36}$/i);
+  expect(session.user.accessToken).toBeTruthy();
+  expect(JSON.stringify(session)).not.toContain("refreshToken");
+  await page.getByRole("button", { name: "Pechar sesión" }).click();
+  await expect(page).toHaveURL("/");
+  const closed = await page.evaluate(async () => (await fetch("/api/auth/session", { cache: "no-store" })).json());
+  expect(closed?.user?.accessToken).toBeUndefined();
+  await page.goto("/perfil");
+  await expect(page).toHaveURL(/\/auth\/login/);
+});
