@@ -141,6 +141,8 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: '1'
           ignore-unfixed: false
+      - name: Smoke-test the actual scanned runtime image (isolated; no deploy)
+        run: bash .github/ci/smoke-runtime-image.sh "${{ matrix.image }}"
 
   sast-scan:
     name: SAST Scan (PHPStan)
