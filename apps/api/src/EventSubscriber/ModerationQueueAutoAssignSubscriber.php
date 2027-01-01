@@ -27,7 +27,7 @@ final class ModerationQueueAutoAssignSubscriber
             return;
         }
 
-        if ($entity->getStatus() !== ModerationStatus::PENDING || $entity->getAssignedTo() !== null) {
+        if (ModerationStatus::PENDING !== $entity->getStatus() || null !== $entity->getAssignedTo()) {
             return;
         }
 
@@ -39,12 +39,12 @@ final class ModerationQueueAutoAssignSubscriber
             ->getQuery()
             ->getResult();
 
-        if ($moderators === []) {
+        if ([] === $moderators) {
             return;
         }
 
         $leastLoaded = null;
-        $minCount    = PHP_INT_MAX;
+        $minCount = PHP_INT_MAX;
 
         foreach ($moderators as $moderator) {
             $count = (int) $this->entityManager->createQueryBuilder()
@@ -58,12 +58,12 @@ final class ModerationQueueAutoAssignSubscriber
                 ->getSingleScalarResult();
 
             if ($count < $minCount) {
-                $minCount    = $count;
+                $minCount = $count;
                 $leastLoaded = $moderator;
             }
         }
 
-        if ($leastLoaded !== null) {
+        if (null !== $leastLoaded) {
             $entity->markInReview($leastLoaded);
             $this->entityManager->flush();
         }

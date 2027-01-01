@@ -18,25 +18,24 @@ interface UserStats {
 export default function ProfilePage() {
   const { data: session, status } = useSession();
   const router = useRouter();
-  const [stats, setStats] = useState<UserStats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(false);
+  const userId = (session?.user as Record<string, unknown> | undefined)?.id as string | undefined;
+  const [statsResult, setStatsResult] = useState<{ userId: string; stats: UserStats | null } | null>(null);
+  const stats = statsResult && statsResult.userId === userId ? statsResult.stats : null;
+  const statsLoading = !!userId && statsResult?.userId !== userId;
 
   useEffect(() => {
-    if (status !== "authenticated" || !session?.user) return;
-
-    setStatsLoading(true);
-    (async () => {
-      try {
-        const userId = (session.user as Record<string, unknown>).id as string;
-        const data = await api.getUserStats(userId);
-        if (data) setStats(data as unknown as UserStats);
-      } catch {
-        // Stats not available; show only session data
-      } finally {
-        setStatsLoading(false);
-      }
-    })();
-  }, [status, session]);
+    if (status !== "authenticated" || !userId) return;
+    let cancelled = false;
+    void api.getUserStats(userId).then(
+      (data) => {
+        if (!cancelled) setStatsResult({ userId, stats: data ? data as unknown as UserStats : null });
+      },
+      () => {
+        if (!cancelled) setStatsResult({ userId, stats: null });
+      },
+    );
+    return () => { cancelled = true; };
+  }, [status, userId]);
 
   if (status === "loading") {
     return (

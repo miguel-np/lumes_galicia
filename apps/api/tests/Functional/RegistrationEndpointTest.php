@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Uid\Uuid;
 
-class RegistrationEndpointTest extends WebTestCase
+class RegistrationEndpointTest extends IsolatedWebTestCase
 {
     private function validRegistrationPayload(): array
     {
         return [
-            'email'    => 'test_' . Uuid::v4()->toRfc4122() . '@lumesgalicia.local',
+            'email' => 'test_'.Uuid::v4()->toRfc4122().'@lumesgalicia.local',
             'password' => 'securePassword123',
         ];
     }
@@ -26,21 +24,6 @@ class RegistrationEndpointTest extends WebTestCase
         ], json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $kernel = static::bootKernel();
-        /** @var EntityManagerInterface $em */
-        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
-
-        $em->createQuery('DELETE FROM App\Entity\ModerationQueue')->execute();
-        $em->createQuery('DELETE FROM App\Entity\AuditEvent')->execute();
-        $em->createQuery('DELETE FROM App\Entity\CitizenReport')->execute();
-        $em->createQuery('DELETE FROM App\Entity\UserReputation')->execute();
-        $em->createQuery('DELETE FROM App\Entity\User')->execute();
-    }
-
     public function testItRegistersNewUser(): void
     {
         $client = static::createClient();
@@ -49,7 +32,7 @@ class RegistrationEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('id', $data);
         $this->assertArrayHasKey('email', $data);
@@ -60,7 +43,7 @@ class RegistrationEndpointTest extends WebTestCase
 
     public function testItRejectsDuplicateEmail(): void
     {
-        $client  = static::createClient();
+        $client = static::createClient();
         $payload = $this->validRegistrationPayload();
 
         $this->postRegistration($client, $payload);
@@ -73,7 +56,7 @@ class RegistrationEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(409);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertSame('Este email ya está registrado', $data['error']);
@@ -83,14 +66,14 @@ class RegistrationEndpointTest extends WebTestCase
     {
         $client = static::createClient();
         $this->postRegistration($client, [
-            'email'    => 'not-an-email',
+            'email' => 'not-an-email',
             'password' => 'securePassword123',
         ]);
 
         self::assertResponseStatusCodeSame(400);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertSame('Error de validación', $data['error']);
@@ -101,14 +84,14 @@ class RegistrationEndpointTest extends WebTestCase
     {
         $client = static::createClient();
         $this->postRegistration($client, [
-            'email'    => 'valid@lumesgalicia.local',
+            'email' => 'valid@lumesgalicia.local',
             'password' => 'short',
         ]);
 
         self::assertResponseStatusCodeSame(400);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertSame('Error de validación', $data['error']);
@@ -119,7 +102,7 @@ class RegistrationEndpointTest extends WebTestCase
     {
         $client = static::createClient();
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 5; ++$i) {
             $client->request('POST', '/api/auth/register', [], [], [
                 'CONTENT_TYPE' => 'application/json',
             ], json_encode($this->validRegistrationPayload(), JSON_THROW_ON_ERROR));
@@ -132,7 +115,7 @@ class RegistrationEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(429);
 
         $content = (string) $client->getResponse()->getContent();
-        $data    = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertArrayHasKey('error', $data);
         $this->assertStringContainsString('Demasiadas solicitudes', $data['error']);

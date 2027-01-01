@@ -5,7 +5,6 @@ import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import Button from "@/components/ui/Button";
-import SeverityBadge from "@/components/ui/SeverityBadge";
 import { api } from "@/lib/api";
 
 const FireMap = dynamic(

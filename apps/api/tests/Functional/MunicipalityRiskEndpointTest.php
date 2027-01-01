@@ -6,21 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Entity\MunicipalityRisk;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-class MunicipalityRiskEndpointTest extends WebTestCase
+class MunicipalityRiskEndpointTest extends IsolatedWebTestCase
 {
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $kernel = static::bootKernel();
-        /** @var EntityManagerInterface $em */
-        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
-
-        $em->createQuery('DELETE FROM App\Entity\MunicipalityRisk')->execute();
-    }
-
     private function seedMunicipality(): void
     {
         $container = static::getContainer();
@@ -41,10 +29,10 @@ class MunicipalityRiskEndpointTest extends WebTestCase
 
     public function testItReturnsMunicipalityRiskList(): void
     {
+        $client = static::createClient();
         $this->seedMunicipality();
 
-        $client = static::createClient();
-        $client->request('GET', '/api/municipality-risks');
+        $client->request('GET', '/api/municipalities/risks');
 
         self::assertResponseStatusCodeSame(200);
 
@@ -56,10 +44,10 @@ class MunicipalityRiskEndpointTest extends WebTestCase
 
     public function testItReturnsCorrectStructure(): void
     {
+        $client = static::createClient();
         $this->seedMunicipality();
 
-        $client = static::createClient();
-        $client->request('GET', '/api/municipality-risks');
+        $client->request('GET', '/api/municipalities/risks');
 
         self::assertResponseStatusCodeSame(200);
 
@@ -77,10 +65,10 @@ class MunicipalityRiskEndpointTest extends WebTestCase
 
     public function testItIncludesProvinceField(): void
     {
+        $client = static::createClient();
         $this->seedMunicipality();
 
-        $client = static::createClient();
-        $client->request('GET', '/api/municipality-risks');
+        $client->request('GET', '/api/municipalities/risks');
 
         self::assertResponseStatusCodeSame(200);
 

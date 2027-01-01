@@ -10,6 +10,7 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
 
+/** @extends ServiceEntityRepository<ModerationQueue> */
 class ModerationQueueRepository extends ServiceEntityRepository
 {
     public function __construct(ManagerRegistry $registry)
@@ -74,7 +75,7 @@ class ModerationQueueRepository extends ServiceEntityRepository
             $statusName = $row['status'] instanceof ModerationStatus
                 ? $row['status']->value
                 : $row['status'];
-            $results[$statusName] = (int)$row['cnt'];
+            $results[$statusName] = (int) $row['cnt'];
         }
 
         return $results;

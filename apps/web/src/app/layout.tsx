@@ -1,13 +1,7 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/inter";
 import "./globals.css";
 import { Providers } from "./providers";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Lume Galicia - Monitorización de Incendios",
@@ -37,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="gl" className={`${inter.variable} dark`}>
+    <html lang="gl" className="dark">
       <body className="min-h-screen bg-gray-950 font-sans text-gray-100 antialiased">
         <Providers>{children}</Providers>
       </body>

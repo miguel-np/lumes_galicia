@@ -37,8 +37,8 @@ class SecurityHeadersSubscriberTest extends TestCase
     public function testItSkipsSubRequests(): void
     {
         $subscriber = new SecurityHeadersSubscriber();
-        $response   = new Response();
-        $event      = $this->createResponseEvent($response, false);
+        $response = new Response();
+        $event = $this->createResponseEvent($response, false);
 
         $subscriber($event);
 
@@ -48,8 +48,8 @@ class SecurityHeadersSubscriberTest extends TestCase
     public function testItAddsSecurityHeaders(): void
     {
         $subscriber = new SecurityHeadersSubscriber();
-        $response   = new Response();
-        $event      = $this->createResponseEvent($response);
+        $response = new Response();
+        $event = $this->createResponseEvent($response);
 
         $subscriber($event);
 
@@ -63,8 +63,8 @@ class SecurityHeadersSubscriberTest extends TestCase
     public function testItAddsContentSecurityPolicyHeader(): void
     {
         $subscriber = new SecurityHeadersSubscriber();
-        $response   = new Response();
-        $event      = $this->createResponseEvent($response);
+        $response = new Response();
+        $event = $this->createResponseEvent($response);
 
         $subscriber($event);
 
@@ -84,14 +84,14 @@ class SecurityHeadersSubscriberTest extends TestCase
         $_ENV['APP_ENV'] = 'prod';
 
         $subscriber = new SecurityHeadersSubscriber();
-        $response   = new Response();
-        $event      = $this->createResponseEvent($response);
+        $response = new Response();
+        $event = $this->createResponseEvent($response);
 
         $subscriber($event);
 
         $this->assertSame(
             'max-age=31536000; includeSubDomains',
-            $response->headers->get('Strict-Transport-Security')
+            $response->headers->get('Strict-Transport-Security'),
         );
 
         $_ENV['APP_ENV'] = 'test';
@@ -102,8 +102,8 @@ class SecurityHeadersSubscriberTest extends TestCase
         $_ENV['APP_ENV'] = 'dev';
 
         $subscriber = new SecurityHeadersSubscriber();
-        $response   = new Response();
-        $event      = $this->createResponseEvent($response);
+        $response = new Response();
+        $event = $this->createResponseEvent($response);
 
         $subscriber($event);
 
@@ -115,8 +115,8 @@ class SecurityHeadersSubscriberTest extends TestCase
         $_ENV['APP_ENV'] = 'dev';
 
         $subscriber = new SecurityHeadersSubscriber();
-        $response   = new Response();
-        $event      = $this->createResponseEvent($response);
+        $response = new Response();
+        $event = $this->createResponseEvent($response);
 
         $subscriber($event);
 

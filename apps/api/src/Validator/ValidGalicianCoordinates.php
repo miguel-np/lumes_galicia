@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Validator;
 
-use Attribute;
 use Symfony\Component\Validator\Attribute\HasNamedArguments;
 use Symfony\Component\Validator\Constraint;
 
-#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_METHOD)]
+#[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD)]
 final class ValidGalicianCoordinates extends Constraint
 {
     #[HasNamedArguments]

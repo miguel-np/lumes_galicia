@@ -9,9 +9,7 @@ use App\Service\CircuitBreakerInterface;
 use App\Service\MeteoGaliciaService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 class MeteoGaliciaServiceTest extends TestCase
 {
@@ -21,7 +19,7 @@ class MeteoGaliciaServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->httpClient     = $this->createMock(HttpClientInterface::class);
+        $this->httpClient = $this->createMock(HttpClientInterface::class);
         $this->circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
         $this->riskRepository = $this->createMock(MunicipalityRiskRepository::class);
     }
@@ -51,13 +49,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItCalculatesHighFireRiskForHotDryWindyWeather(): void
     {
-        $service  = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('calculateFireRiskFromWeather');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('calculateFireRiskFromWeather');
         $method->setAccessible(true);
 
         $highRisk = $method->invoke($service, [
@@ -73,13 +71,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItCalculatesLowFireRiskForCoolHumidRainyWeather(): void
     {
-        $service    = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('calculateFireRiskFromWeather');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('calculateFireRiskFromWeather');
         $method->setAccessible(true);
 
         $lowRisk = $method->invoke($service, [
@@ -124,13 +122,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItMapsMunicipalityCodesToCoordinates(): void
     {
-        $service    = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('getMunicipalityCenter');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('getMunicipalityCenter');
         $method->setAccessible(true);
 
         $coords = $method->invoke($service, '15078');
@@ -142,13 +140,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItReturnsNullForUnknownMunicipalityCode(): void
     {
-        $service    = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('getMunicipalityCenter');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('getMunicipalityCenter');
         $method->setAccessible(true);
 
         $coords = $method->invoke($service, '99999');
@@ -158,13 +156,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItParsesForecastResponseWithDay1Format(): void
     {
-        $service    = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('parseForecastResponse');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('parseForecastResponse');
         $method->setAccessible(true);
 
         $result = $method->invoke($service, [
@@ -188,13 +186,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItParsesForecastResponseWithIndexedArray(): void
     {
-        $service    = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('parseForecastResponse');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('parseForecastResponse');
         $method->setAccessible(true);
 
         $result = $method->invoke($service, [
@@ -218,13 +216,13 @@ class MeteoGaliciaServiceTest extends TestCase
 
     public function testItParsesForecastResponseWithDefaultsForMissingData(): void
     {
-        $service    = new MeteoGaliciaService(
+        $service = new MeteoGaliciaService(
             $this->httpClient,
             $this->circuitBreaker,
             $this->riskRepository,
         );
-        $reflection = new ReflectionClass($service);
-        $method     = $reflection->getMethod('parseForecastResponse');
+        $reflection = new \ReflectionClass($service);
+        $method = $reflection->getMethod('parseForecastResponse');
         $method->setAccessible(true);
 
         $result = $method->invoke($service, ['forecast' => ['day1' => []]]);

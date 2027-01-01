@@ -9,6 +9,7 @@ use App\Entity\Enum\ValidationStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
+/** @extends ServiceEntityRepository<CitizenReport> */
 class CitizenReportRepository extends ServiceEntityRepository
 {
     public function __construct(ManagerRegistry $registry)
@@ -105,7 +106,7 @@ class CitizenReportRepository extends ServiceEntityRepository
             $statusName = $row['validationStatus'] instanceof ValidationStatus
                 ? $row['validationStatus']->value
                 : $row['validationStatus'];
-            $results[$statusName] = (int)$row['cnt'];
+            $results[$statusName] = (int) $row['cnt'];
         }
 
         return $results;

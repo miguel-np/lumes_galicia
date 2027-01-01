@@ -15,10 +15,10 @@ monolog:
             type: stream
             path: '%kernel.logs_dir%/%kernel.environment%.json.log'
             level: debug
-            formatter: monolog.formatter.json
+            formatter: App\Monolog\JsonFormatter
         sentry:
             type: sentry
-            level: !php/const Monolog\Level::Error
+            level: error
             hub_id: Sentry\State\HubInterface
             channels: ['!event']
         console:
@@ -28,12 +28,8 @@ monolog:
         deprecation:
             type: stream
             path: '%kernel.logs_dir%/%kernel.environment%.deprecations.json.log'
-            formatter: monolog.formatter.json
+            formatter: App\Monolog\JsonFormatter
             channels: [deprecation]
-    json_formatter:
-        include_stacktraces: true
-        include_context: true
-        json_encode_flags: 1344
 
 when@dev:
     monolog:
@@ -42,5 +38,5 @@ when@dev:
                 type: stream
                 path: '%kernel.logs_dir%/%kernel.environment%.json.log'
                 level: debug
-                formatter: monolog.formatter.json
+                formatter: App\Monolog\JsonFormatter
                 channels: ['!event', '!doctrine', '!console']

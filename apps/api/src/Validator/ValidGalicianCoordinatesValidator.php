@@ -9,9 +9,6 @@ use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 use Symfony\Component\Validator\Exception\UnexpectedValueException;
 
-use function is_array;
-use function is_object;
-
 final class ValidGalicianCoordinatesValidator extends ConstraintValidator
 {
     private const float MIN_LATITUDE = 41.0;
@@ -25,7 +22,7 @@ final class ValidGalicianCoordinatesValidator extends ConstraintValidator
             throw new UnexpectedTypeException($constraint, ValidGalicianCoordinates::class);
         }
 
-        if ($value === null) {
+        if (null === $value) {
             return;
         }
 
@@ -34,7 +31,7 @@ final class ValidGalicianCoordinatesValidator extends ConstraintValidator
         $latitudePath = null;
         $longitudePath = null;
 
-        if (is_object($value)) {
+        if (\is_object($value)) {
             if (method_exists($value, 'getReportedLatitude') && method_exists($value, 'getReportedLongitude')) {
                 $latitude = $value->getReportedLatitude();
                 $longitude = $value->getReportedLongitude();
@@ -43,7 +40,7 @@ final class ValidGalicianCoordinatesValidator extends ConstraintValidator
             } else {
                 throw new UnexpectedValueException($value, 'object with getReportedLatitude() and getReportedLongitude() methods');
             }
-        } elseif (is_array($value)) {
+        } elseif (\is_array($value)) {
             if (!isset($value['latitude']) || !isset($value['longitude'])) {
                 throw new UnexpectedValueException($value, 'array with "latitude" and "longitude" keys');
             }

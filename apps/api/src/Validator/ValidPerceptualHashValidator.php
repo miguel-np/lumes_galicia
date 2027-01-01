@@ -10,11 +10,11 @@ use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 
-final readonly class ValidPerceptualHashValidator extends ConstraintValidator
+final class ValidPerceptualHashValidator extends ConstraintValidator
 {
     public function __construct(
-        private PerceptualHashService $perceptualHashService,
-        private CitizenReportRepository $citizenReportRepository,
+        private readonly PerceptualHashService $perceptualHashService,
+        private readonly CitizenReportRepository $citizenReportRepository,
     ) {
     }
 
@@ -24,7 +24,7 @@ final readonly class ValidPerceptualHashValidator extends ConstraintValidator
             throw new UnexpectedTypeException($constraint, ValidPerceptualHash::class);
         }
 
-        if ($value === null || $value === '') {
+        if (null === $value || '' === $value) {
             return;
         }
 
@@ -43,7 +43,7 @@ final readonly class ValidPerceptualHashValidator extends ConstraintValidator
 
             $existingHash = $existingReport->getPerceptualHash();
 
-            if ($existingHash === null) {
+            if (null === $existingHash) {
                 continue;
             }
 

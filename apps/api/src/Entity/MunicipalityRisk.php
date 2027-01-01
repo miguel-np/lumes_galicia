@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\MunicipalityRiskRepository;
-use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -42,13 +40,13 @@ class MunicipalityRisk
     #[ORM\Column(type: 'geography', nullable: true)]
     private ?string $geometry = null;
 
-    #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
-    private DateTimeInterface $lastUpdated;
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
+    private \DateTimeInterface $lastUpdated;
 
     public function __construct()
     {
-        $this->id          = Uuid::v7();
-        $this->lastUpdated = new DateTimeImmutable();
+        $this->id = Uuid::v7();
+        $this->lastUpdated = new \DateTimeImmutable();
     }
 
     public function getId(): Uuid
@@ -128,14 +126,14 @@ class MunicipalityRisk
         return $this;
     }
 
-    public function getLastUpdated(): DateTimeInterface
+    public function getLastUpdated(): \DateTimeInterface
     {
         return $this->lastUpdated;
     }
 
-    public function setLastUpdated(DateTimeInterface $lastUpdated): self
+    public function setLastUpdated(\DateTimeInterface $lastUpdated): self
     {
-        $this->lastUpdated = $lastUpdated;
+        $this->lastUpdated = \DateTimeImmutable::createFromInterface($lastUpdated);
 
         return $this;
     }

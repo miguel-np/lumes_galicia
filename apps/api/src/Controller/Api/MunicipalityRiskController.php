@@ -36,19 +36,19 @@ final readonly class MunicipalityRiskController
         if (!$limit->isAccepted()) {
             return new JsonResponse(
                 ['error' => 'Demasiadas solicitudes', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
-                Response::HTTP_TOO_MANY_REQUESTS
+                Response::HTTP_TOO_MANY_REQUESTS,
             );
         }
 
         $risks = $this->riskRepository->findAllOrderedByRisk();
 
         $items = array_map(function (MunicipalityRisk $risk): array {
-            $code      = $risk->getMunicipalityCode();
-            $irdi      = $risk->getIrdiScore();
+            $code = $risk->getMunicipalityCode();
+            $irdi = $risk->getIrdiScore();
             $riskLevel = $irdi > 0.7 ? 'extremo' : ($irdi > 0.5 ? 'alto' : ($irdi > 0.3 ? 'moderado' : 'bajo'));
-            $coords    = self::MUNICIPALITY_COORDS[$code] ?? ['lat' => 42.8, 'lng' => -7.8, 'province' => self::DEFAULT_PROVINCE];
+            $coords = self::MUNICIPALITY_COORDS[$code] ?? ['lat' => 42.8, 'lng' => -7.8, 'province' => self::DEFAULT_PROVINCE];
 
-            $delta  = 0.08;
+            $delta = 0.08;
             $bounds = [
                 [$coords['lat'] - $delta, $coords['lng'] - $delta],
                 [$coords['lat'] + $delta, $coords['lng'] - $delta],
@@ -59,12 +59,12 @@ final readonly class MunicipalityRiskController
 
             return [
                 'municipalityId' => $code,
-                'name'           => $risk->getMunicipalityName(),
-                'province'       => $coords['province'],
-                'riskLevel'      => $riskLevel,
-                'activeFires'    => 0,
-                'fireDensity'    => $risk->getFireHistoryScore(),
-                'coordinates'    => $bounds,
+                'name' => $risk->getMunicipalityName(),
+                'province' => $coords['province'],
+                'riskLevel' => $riskLevel,
+                'activeFires' => 0,
+                'fireDensity' => $risk->getFireHistoryScore(),
+                'coordinates' => $bounds,
             ];
         }, $risks);
 

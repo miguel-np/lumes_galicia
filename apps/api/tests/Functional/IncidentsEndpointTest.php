@@ -9,9 +9,8 @@ use App\Entity\Enum\SeverityLevel;
 use App\Entity\Enum\ValidationStatus;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-class IncidentsEndpointTest extends WebTestCase
+class IncidentsEndpointTest extends IsolatedWebTestCase
 {
     private function createReport(
         EntityManagerInterface $em,
@@ -19,7 +18,7 @@ class IncidentsEndpointTest extends WebTestCase
         ValidationStatus $status = ValidationStatus::VALIDATED,
     ): CitizenReport {
         $report = new CitizenReport();
-        $report->setReporterPhoneHash(hash('sha256', 'phone_' . random_int(1000, 9999)));
+        $report->setReporterPhoneHash(hash('sha256', 'phone_'.random_int(1000, 9999)));
         $report->setReportedLatitude(42.0 + (random_int(0, 100) / 100));
         $report->setReportedLongitude(-8.0 - (random_int(0, 100) / 100));
         $report->setSeverityLevel($severity);
@@ -34,38 +33,23 @@ class IncidentsEndpointTest extends WebTestCase
 
     private function seedReports(EntityManagerInterface $em, int $count, SeverityLevel $severity, ValidationStatus $status): void
     {
-        for ($i = 0; $i < $count; $i++) {
+        for ($i = 0; $i < $count; ++$i) {
             $this->createReport($em, $severity, $status);
         }
     }
 
     private function getList(KernelBrowser $client, array $params = []): array
     {
-        $queryString = $params !== [] ? '?' . http_build_query($params) : '';
-        $client->request('GET', '/api/reports' . $queryString);
+        $queryString = [] !== $params ? '?'.http_build_query($params) : '';
+        $client->request('GET', '/api/reports'.$queryString);
 
         return json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $kernel = static::bootKernel();
-        /** @var EntityManagerInterface $em */
-        $em = $kernel->getContainer()->get(EntityManagerInterface::class);
-
-        $em->createQuery('DELETE FROM App\Entity\ModerationQueue')->execute();
-        $em->createQuery('DELETE FROM App\Entity\AuditEvent')->execute();
-        $em->createQuery('DELETE FROM App\Entity\CitizenReport')->execute();
-        $em->createQuery('DELETE FROM App\Entity\UserReputation')->execute();
-        $em->createQuery('DELETE FROM App\Entity\User')->execute();
     }
 
     public function testItReturnsPaginatedList(): void
     {
         $client = static::createClient();
-        $em     = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
 
         $this->seedReports($em, 5, SeverityLevel::MEDIUM, ValidationStatus::VALIDATED);
 
@@ -87,7 +71,7 @@ class IncidentsEndpointTest extends WebTestCase
     public function testItFiltersBySeverity(): void
     {
         $client = static::createClient();
-        $em     = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
 
         $this->seedReports($em, 3, SeverityLevel::LOW, ValidationStatus::VALIDATED);
         $this->seedReports($em, 2, SeverityLevel::HIGH, ValidationStatus::VALIDATED);
@@ -104,7 +88,7 @@ class IncidentsEndpointTest extends WebTestCase
     public function testItFiltersByStatus(): void
     {
         $client = static::createClient();
-        $em     = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
 
         $this->seedReports($em, 2, SeverityLevel::LOW, ValidationStatus::VALIDATED);
         $this->seedReports($em, 2, SeverityLevel::LOW, ValidationStatus::PENDING);
@@ -118,10 +102,40 @@ class IncidentsEndpointTest extends WebTestCase
         }
     }
 
+    public function testPrivateStatesCannotBeQueriedPublicly(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->seedReports($em, 1, SeverityLevel::LOW, ValidationStatus::VALIDATED);
+        $this->seedReports($em, 1, SeverityLevel::LOW, ValidationStatus::PENDING);
+        $this->seedReports($em, 1, SeverityLevel::LOW, ValidationStatus::REJECTED);
+        foreach (['pendiente', 'rechazado', 'unknown'] as $status) {
+            $data = $this->getList($client, ['status' => $status]);
+            self::assertResponseStatusCodeSame(400);
+            self::assertArrayNotHasKey('items', $data);
+        }
+        $data = $this->getList($client);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(1, $data['total']);
+        self::assertSame('verificado', $data['items'][0]['status']);
+    }
+
+    public function testOriginalImageIsNeverUsedAsPublicFallback(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $report = $this->createReport($em, SeverityLevel::LOW, ValidationStatus::VALIDATED);
+        $report->setPhotoUrl('https://example.invalid/synthetic-private-original.jpg');
+        $em->flush();
+        $data = $this->getList($client);
+        self::assertResponseStatusCodeSame(200);
+        self::assertNull($data['items'][0]['photoUrl']);
+    }
+
     public function testItRespectsLimitParam(): void
     {
         $client = static::createClient();
-        $em     = static::getContainer()->get(EntityManagerInterface::class);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
 
         $this->seedReports($em, 10, SeverityLevel::LOW, ValidationStatus::VALIDATED);
 

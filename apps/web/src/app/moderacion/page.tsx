@@ -17,7 +17,6 @@ export default function ModeracionPage() {
   const {
     currentItem,
     items,
-    total,
     loading,
     error,
     actionLoading,
@@ -68,7 +67,7 @@ export default function ModeracionPage() {
   );
 
   const handleSkip = useCallback(
-    (id: string) => {
+    () => {
       skip();
     },
     [skip]
@@ -263,7 +262,7 @@ export default function ModeracionPage() {
                 key={item.id}
                 item={item}
                 onApprove={handleApprove}
-                onReject={(id) => {
+                onReject={() => {
                   setPendingAction("rechazado");
                   setNoteModalOpen(true);
                 }}

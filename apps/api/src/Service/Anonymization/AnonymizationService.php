@@ -9,24 +9,6 @@ use App\Service\Storage\S3StorageServiceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-use function base64_encode;
-use function count;
-use function imagecopyresampled;
-use function imagecreatetruecolor;
-use function imagecreatefromstring;
-use function imagecrop;
-use function imagedestroy;
-use function imagejpeg;
-use function imagesx;
-use function imagesy;
-use function imagewebp;
-use function json_encode;
-use function max;
-use function min;
-use function ob_get_clean;
-use function ob_start;
-use function sprintf;
-
 final readonly class AnonymizationService implements AnonymizationServiceInterface
 {
     public function __construct(
@@ -42,6 +24,7 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
      * Process an image through the full anonymization pipeline.
      *
      * @param string $imageBytes Raw image bytes
+     *
      * @return array{anonymizedBytes: string, hasFaces: bool, faceCount: int, safe: bool, explicitContent: bool}
      */
     public function process(string $imageBytes): array
@@ -49,42 +32,42 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
         $cleaned = $this->stripExifMetadata($imageBytes);
 
         $faceResult = $this->detectAndBlurFaces($cleaned);
-        $processed  = $faceResult['bytes'] ?? $cleaned;
-        $hasFaces   = $faceResult['hasFaces'] ?? false;
-        $faceCount  = $faceResult['faceCount'] ?? 0;
+        $processed = $faceResult['bytes'] ?? $cleaned;
+        $hasFaces = $faceResult['hasFaces'] ?? false;
+        $faceCount = $faceResult['faceCount'] ?? 0;
 
         $webp = $this->reencodeAsWebp($processed);
 
         $this->logger?->info('AnonymizationService: image processed', [
-            'hasFaces'  => $hasFaces,
+            'hasFaces' => $hasFaces,
             'faceCount' => $faceCount,
         ]);
 
         return [
-            'anonymizedBytes'  => $webp,
-            'hasFaces'         => $hasFaces,
-            'faceCount'        => $faceCount,
-            'safe'             => true,
-            'explicitContent'  => false,
+            'anonymizedBytes' => $webp,
+            'hasFaces' => $hasFaces,
+            'faceCount' => $faceCount,
+            'safe' => true,
+            'explicitContent' => false,
         ];
     }
 
     private function stripExifMetadata(string $imageBytes): string
     {
-        $resource = @imagecreatefromstring($imageBytes);
+        $resource = @\imagecreatefromstring($imageBytes);
 
-        if ($resource === false) {
+        if (false === $resource) {
             $this->logger?->warning('AnonymizationService: failed to create image from bytes');
 
             return $imageBytes;
         }
 
-        ob_start();
-        imagejpeg($resource, null, 85);
-        $cleaned = ob_get_clean();
-        imagedestroy($resource);
+        \ob_start();
+        \imagejpeg($resource, null, 85);
+        $cleaned = \ob_get_clean();
+        \imagedestroy($resource);
 
-        return $cleaned !== false ? $cleaned : $imageBytes;
+        return false !== $cleaned ? $cleaned : $imageBytes;
     }
 
     /**
@@ -100,16 +83,16 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
         }
 
         try {
-            $response = $this->httpClient->request('POST', sprintf(
+            $response = $this->httpClient->request('POST', \sprintf(
                 'https://rekognition.%s.amazonaws.com/',
-                $this->awsRekognitionRegion
+                $this->awsRekognitionRegion,
             ), [
                 'headers' => [
                     'Content-Type' => 'application/x-amz-json-1.1',
                     'X-Amz-Target' => 'RekognitionService.DetectFaces',
                 ],
-                'body' => json_encode([
-                    'Image' => ['Bytes' => base64_encode($imageBytes)],
+                'body' => \json_encode([
+                    'Image' => ['Bytes' => \base64_encode($imageBytes)],
                     'Attributes' => ['ALL'],
                 ]),
                 'timeout' => 15,
@@ -119,9 +102,9 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
             $this->circuitBreaker->recordSuccess();
 
             $faceDetails = $data['FaceDetails'] ?? [];
-            $faceCount   = count($faceDetails);
+            $faceCount = \count($faceDetails);
 
-            if ($faceCount === 0) {
+            if (0 === $faceCount) {
                 return ['bytes' => $imageBytes, 'hasFaces' => false, 'faceCount' => 0];
             }
 
@@ -145,50 +128,50 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
      */
     private function applyFaceBlurWithGD(string $imageBytes, array $faceDetails): string
     {
-        $resource = @imagecreatefromstring($imageBytes);
+        $resource = @\imagecreatefromstring($imageBytes);
 
-        if ($resource === false) {
+        if (false === $resource) {
             return $imageBytes;
         }
 
-        $width  = imagesx($resource);
-        $height = imagesy($resource);
+        $width = \imagesx($resource);
+        $height = \imagesy($resource);
 
         foreach ($faceDetails as $face) {
             $box = $face['BoundingBox'];
 
-            $x    = max(0, (int) ($box['Left'] * $width) - 10);
-            $y    = max(0, (int) ($box['Top'] * $height) - 10);
-            $boxW = min($width - $x, (int) ($box['Width'] * $width) + 20);
-            $boxH = min($height - $y, (int) ($box['Height'] * $height) + 20);
+            $x = \max(0, (int) ($box['Left'] * $width) - 10);
+            $y = \max(0, (int) ($box['Top'] * $height) - 10);
+            $boxW = \min($width - $x, (int) ($box['Width'] * $width) + 20);
+            $boxH = \min($height - $y, (int) ($box['Height'] * $height) + 20);
 
             if ($boxW < 10 || $boxH < 10) {
                 continue;
             }
 
-            $faceRegion = imagecrop($resource, ['x' => $x, 'y' => $y, 'width' => $boxW, 'height' => $boxH]);
+            $faceRegion = \imagecrop($resource, ['x' => $x, 'y' => $y, 'width' => $boxW, 'height' => $boxH]);
 
-            if ($faceRegion === false) {
+            if (false === $faceRegion) {
                 continue;
             }
 
-            $smallW = max(1, (int) ($boxW * 0.1));
-            $smallH = max(1, (int) ($boxH * 0.1));
-            $small  = imagecreatetruecolor($smallW, $smallH);
+            $smallW = \max(1, (int) ($boxW * 0.1));
+            $smallH = \max(1, (int) ($boxH * 0.1));
+            $small = \imagecreatetruecolor($smallW, $smallH);
 
-            imagecopyresampled($small, $faceRegion, 0, 0, 0, 0, $smallW, $smallH, $boxW, $boxH);
-            imagecopyresampled($resource, $small, $x, $y, 0, 0, $boxW, $boxH, $smallW, $smallH);
+            \imagecopyresampled($small, $faceRegion, 0, 0, 0, 0, $smallW, $smallH, $boxW, $boxH);
+            \imagecopyresampled($resource, $small, $x, $y, 0, 0, $boxW, $boxH, $smallW, $smallH);
 
-            imagedestroy($small);
-            imagedestroy($faceRegion);
+            \imagedestroy($small);
+            \imagedestroy($faceRegion);
         }
 
-        ob_start();
-        imagejpeg($resource, null, 85);
-        $blurred = ob_get_clean();
-        imagedestroy($resource);
+        \ob_start();
+        \imagejpeg($resource, null, 85);
+        $blurred = \ob_get_clean();
+        \imagedestroy($resource);
 
-        return $blurred !== false ? $blurred : $imageBytes;
+        return false !== $blurred ? $blurred : $imageBytes;
     }
 
     /**
@@ -198,35 +181,35 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
      */
     private function localFaceBlur(string $imageBytes): array
     {
-        $resource = @imagecreatefromstring($imageBytes);
+        $resource = @\imagecreatefromstring($imageBytes);
 
-        if ($resource === false) {
+        if (false === $resource) {
             return ['bytes' => $imageBytes, 'hasFaces' => false, 'faceCount' => 0];
         }
 
-        $width  = imagesx($resource);
-        $height = imagesy($resource);
+        $width = \imagesx($resource);
+        $height = \imagesy($resource);
 
-        $blurred = imagecreatetruecolor($width, $height);
-        $smallW  = max(1, (int) ($width * 0.25));
-        $smallH  = max(1, (int) ($height * 0.25));
-        $small   = imagecreatetruecolor($smallW, $smallH);
+        $blurred = \imagecreatetruecolor($width, $height);
+        $smallW = \max(1, (int) ($width * 0.25));
+        $smallH = \max(1, (int) ($height * 0.25));
+        $small = \imagecreatetruecolor($smallW, $smallH);
 
-        imagecopyresampled($small, $resource, 0, 0, 0, 0, $smallW, $smallH, $width, $height);
-        imagecopyresampled($blurred, $small, 0, 0, 0, 0, $width, $height, $smallW, $smallH);
+        \imagecopyresampled($small, $resource, 0, 0, 0, 0, $smallW, $smallH, $width, $height);
+        \imagecopyresampled($blurred, $small, 0, 0, 0, 0, $width, $height, $smallW, $smallH);
 
-        imagedestroy($small);
+        \imagedestroy($small);
 
-        ob_start();
-        imagejpeg($blurred, null, 85);
-        $result = ob_get_clean();
-        imagedestroy($resource);
-        imagedestroy($blurred);
+        \ob_start();
+        \imagejpeg($blurred, null, 85);
+        $result = \ob_get_clean();
+        \imagedestroy($resource);
+        \imagedestroy($blurred);
 
         $this->logger?->warning('AnonymizationService: applied local full-image pixelation fallback');
 
         return [
-            'bytes'    => $result !== false ? $result : $imageBytes,
+            'bytes' => false !== $result ? $result : $imageBytes,
             'hasFaces' => true,
             'faceCount' => 0,
         ];
@@ -237,17 +220,17 @@ final readonly class AnonymizationService implements AnonymizationServiceInterfa
      */
     private function reencodeAsWebp(string $imageBytes): string
     {
-        $resource = @imagecreatefromstring($imageBytes);
+        $resource = @\imagecreatefromstring($imageBytes);
 
-        if ($resource === false) {
+        if (false === $resource) {
             return $imageBytes;
         }
 
-        ob_start();
-        imagewebp($resource, null, 80);
-        $webp = ob_get_clean();
-        imagedestroy($resource);
+        \ob_start();
+        \imagewebp($resource, null, 80);
+        $webp = \ob_get_clean();
+        \imagedestroy($resource);
 
-        return $webp !== false ? $webp : $imageBytes;
+        return false !== $webp ? $webp : $imageBytes;
     }
 }

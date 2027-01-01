@@ -35,7 +35,7 @@ when@test:
     framework:
         messenger:
             transports:
-                scoring_high_priority: 'sync://'
-                scoring_standard: 'sync://'
-                post_publication_watcher: 'sync://'
-                failed: 'sync://'
+                scoring_high_priority: 'in-memory://'
+                scoring_standard: 'in-memory://'
+                post_publication_watcher: 'in-memory://'
+                failed: 'in-memory://'

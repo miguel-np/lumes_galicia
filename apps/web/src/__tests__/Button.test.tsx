@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import "@testing-library/jest-dom";
+import { describe, it, expect, vi } from "vitest";
 import Button from "@/components/ui/Button";
 
 describe("Button", () => {
@@ -39,7 +39,7 @@ describe("Button", () => {
 
   it("calls onClick handler when clicked", async () => {
     const user = userEvent.setup();
-    const handleClick = jest.fn();
+    const handleClick = vi.fn();
 
     render(<Button onClick={handleClick}>Click</Button>);
     await user.click(screen.getByRole("button"));
@@ -49,7 +49,7 @@ describe("Button", () => {
 
   it("does not call onClick when disabled", async () => {
     const user = userEvent.setup();
-    const handleClick = jest.fn();
+    const handleClick = vi.fn();
 
     render(
       <Button onClick={handleClick} disabled>
@@ -63,7 +63,7 @@ describe("Button", () => {
 
   it("does not call onClick when loading", async () => {
     const user = userEvent.setup();
-    const handleClick = jest.fn();
+    const handleClick = vi.fn();
 
     render(
       <Button onClick={handleClick} isLoading>

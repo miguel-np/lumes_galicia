@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-class AdminEndpointTest extends WebTestCase
+class AdminEndpointTest extends IsolatedWebTestCase
 {
     use AuthenticationHelperTrait;
 
@@ -30,7 +29,7 @@ class AdminEndpointTest extends WebTestCase
         $token = $this->authenticateAsModerator($client);
 
         $client->request('GET', '/api/admin/dashboard', [], [], [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
         ]);
 
         self::assertResponseStatusCodeSame(403);
@@ -42,7 +41,7 @@ class AdminEndpointTest extends WebTestCase
         $token = $this->authenticateAsAdmin($client);
 
         $client->request('GET', '/api/admin/dashboard', [], [], [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
         ]);
 
         self::assertResponseStatusCodeSame(200);
@@ -60,7 +59,7 @@ class AdminEndpointTest extends WebTestCase
         $token = $this->authenticateAsAdmin($client);
 
         $client->request('GET', '/api/admin/users', [], [], [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
         ]);
 
         self::assertResponseStatusCodeSame(200);

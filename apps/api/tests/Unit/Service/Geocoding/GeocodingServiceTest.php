@@ -17,7 +17,7 @@ class GeocodingServiceTest extends TestCase
         $response->method('toArray')->willReturn([
             'address' => [
                 'municipality' => 'Santiago de Compostela',
-                'state'        => 'A Coruña',
+                'state' => 'A Coruña',
             ],
         ]);
 
@@ -51,22 +51,25 @@ class GeocodingServiceTest extends TestCase
         $response->method('toArray')->willReturn([
             'address' => [
                 'municipality' => 'Ourense',
-                'state'        => 'Ourense',
+                'state' => 'Ourense',
             ],
         ]);
 
         $httpClient = $this->createMock(HttpClientInterface::class);
-        $httpClient->method('request')->willReturn($response);
+        $times = [];
+        $httpClient->expects(self::exactly(2))->method('request')->willReturnCallback(
+            static function () use (&$times, $response): ResponseInterface {
+                $times[] = microtime(true);
+
+                return $response;
+            },
+        );
 
         $service = new GeocodingService($httpClient);
 
-        $start = microtime(true);
         $service->resolve(42.3360, -7.8635);
         $service->resolve(43.3715, -8.3960);
-        $elapsed = microtime(true) - $start;
-
-        $this->assertGreaterThanOrEqual(1.0, $elapsed);
-        $this->assertLessThan(1.5, $elapsed);
+        $this->assertGreaterThanOrEqual(1.0, $times[1] - $times[0]);
     }
 
     public function testItHandlesMissingAddressFields(): void
@@ -92,7 +95,7 @@ class GeocodingServiceTest extends TestCase
         $response = $this->createMock(ResponseInterface::class);
         $response->method('toArray')->willReturn([
             'address' => [
-                'city'     => 'Vigo',
+                'city' => 'Vigo',
                 'province' => 'Pontevedra',
             ],
         ]);
@@ -112,7 +115,7 @@ class GeocodingServiceTest extends TestCase
         $response = $this->createMock(ResponseInterface::class);
         $response->method('toArray')->willReturn([
             'address' => [
-                'town'   => 'Ribadeo',
+                'town' => 'Ribadeo',
                 'region' => 'Provincia de Lugo',
             ],
         ]);

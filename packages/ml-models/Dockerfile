@@ -1,10 +1,13 @@
-fastapi==0.115.0
-uvicorn[standard]==0.30.0
-pillow==10.4.0
-numpy==1.26.4
-onnxruntime==1.18.0
-torch==2.4.0
-torchvision==0.19.0
-httpx==0.27.0
-huggingface_hub==0.24.0
-python-dotenv==1.0.1
+# Local inference runtime. A real, verified model is deliberately not included.
+FROM python:3.13-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
+    && pip check \
+    && adduser --system --no-create-home --group appuser
+COPY app ./app
+RUN mkdir -p /app/models && chown -R appuser:appuser /app/models
+USER appuser
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

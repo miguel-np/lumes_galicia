@@ -15,8 +15,18 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 trait AuthenticationHelperTrait
 {
+    private function fixtureEmail(string $email): string
+    {
+        if ('moderator@test.lumesgalicia.local' !== $email) {
+            return $email;
+        }
+
+        return 'moderator+'.substr(hash('sha256', static::class.':'.$this->name()), 0, 16).'@test.lumesgalicia.local';
+    }
+
     protected function createModeratorUser(string $email = 'moderator@test.lumesgalicia.local', string $password = 'moderator123', array $roles = ['ROLE_MODERATOR']): User
     {
+        $email = $this->fixtureEmail($email);
         $container = static::getContainer();
 
         /** @var UserPasswordHasherInterface $passwordHasher */
@@ -37,19 +47,24 @@ trait AuthenticationHelperTrait
 
     protected function authenticateAsModerator(KernelBrowser $client, string $email = 'moderator@test.lumesgalicia.local', string $password = 'moderator123', array $roles = ['ROLE_MODERATOR']): string
     {
-        $this->createModeratorUser($email, $password, $roles);
+        $email = $this->fixtureEmail($email);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $existing = $em->getRepository(User::class)->findOneBy(['email' => $email]);
+        if (null === $existing) {
+            $this->createModeratorUser($email, $password, $roles);
+        }
 
         $client->request('POST', '/api/auth/login', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode([
-            'email'    => $email,
+            'email' => $email,
             'password' => $password,
         ], JSON_THROW_ON_ERROR));
 
         $response = $client->getResponse();
 
-        if ($response->getStatusCode() !== 200) {
-            throw new \RuntimeException('Authentication failed: ' . $response->getContent());
+        if (200 !== $response->getStatusCode()) {
+            throw new \RuntimeException('Authentication failed: '.$response->getContent());
         }
 
         /** @var array{token: string} $data */
@@ -85,7 +100,7 @@ trait AuthenticationHelperTrait
         $em->flush();
 
         return [
-            'report'    => $report,
+            'report' => $report,
             'queueItem' => $queueItem,
         ];
     }
