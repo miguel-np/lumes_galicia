@@ -54,7 +54,8 @@ case "$kind" in
       -e POSTGRES_DB=lume_smoke_test -e POSTGRES_USER=lume -e "POSTGRES_PASSWORD=$db_password" \
       "$pg_image" >/dev/null
     docker run -d --name "$redis" --network "$network" --network-alias redis "$redis_image" >/dev/null
-    wait_for 'Isolated PostGIS' docker exec "$database" pg_isready -U lume -d lume_smoke_test
+    # The image initializes with a socket-only PostgreSQL before its final TCP listener.
+    wait_for 'Isolated PostGIS TCP' docker exec "$database" pg_isready -h postgres -p 5432 -U lume -d lume_smoke_test
     wait_for 'Isolated Redis' docker exec "$redis" redis-cli ping
 
     cat > "$envfile" <<VARS
@@ -119,8 +120,14 @@ VARS
       -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXTAUTH_URL=http://127.0.0.1:3000 \
       -e "NEXTAUTH_SECRET=$(openssl rand -hex 32)" "$image" >/dev/null
     wait_for 'Standalone web runtime' docker exec "$runtime" node -e '
-      fetch("http://127.0.0.1:3000/", {signal: AbortSignal.timeout(3000)})
-        .then(async r => { if (!r.ok || !(await r.text()).includes("LumeGalicia")) process.exitCode = 1; })
+      fetch("http://127.0.0.1:3000/", {signal: AbortSignal.timeout(3000), redirect: "error"})
+        .then(async r => {
+          const html = await r.text();
+          const correctPage = r.status === 200 && (r.headers.get("content-type") || "").includes("text/html")
+            && /<title>Lume Galicia[^<]*<\/title>/.test(html)
+            && ["tel:085", "tel:112", "/map?report=true"].every(href => html.includes(`href="${href}"`));
+          if (!correctPage) process.exitCode = 1;
+        })
         .catch(() => { process.exitCode = 1; })
     '
     ;;

@@ -43,3 +43,30 @@ Local preflight also checked all three shell branches using a mocked Docker
 CLI solely to validate control flow, no published host ports, cleanup, and
 nonzero exit on migration/readiness failure. This does not substitute for
 the actual Docker execution in GitHub CI.
+
+## First actual CI run: two probe regressions
+
+The first real image scan passed for all three images. The subsequent API
+smoke failed at migration immediately after reporting PostGIS ready (connection
+refused over TCP). The official PostgreSQL container initializes a temporary
+socket-only server before the final listener; `pg_isready` without `-h` can
+report that temporary instance. The smoke now checks `postgres:5432` on the
+isolated Docker network, and host CI services check TCP readiness too. The
+actual migration/readiness checks remain mandatory; no sleeps or retries of
+failed migrations are used to hide errors.
+
+The web container was running, but the readiness predicate incorrectly
+expected the contiguous raw HTML string `LumeGalicia`. The actual standalone
+HTTP response has a naturally styled split brand and the document title.
+The predicate now requires HTTP 200, HTML content, the actual title and
+both emergency-number links plus the report entry point. An error document
+with the correct title alone fails.
+
+Regression: both mocked-CLI probe cases failed before the change and pass
+after it, including rejection of the 200 error document. The corrected web
+predicate also passed against the actual locally built standalone server.
+Official [Postgres Docker entrypoint documentation](https://github.com/docker-library/docs/blob/master/postgres/README.md)
+documents the socket-only initialization stage. The CI runner still must
+verify the exact Docker images and actual API migration over the network;
+local socket creation is unavailable in this sandbox. No security controls
+or deployment boundaries were changed.

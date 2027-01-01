@@ -98,7 +98,7 @@ jobs:
           POSTGRES_PASSWORD: lume_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U lume -d lume_galicia_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U lume -d lume_galicia_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
@@ -139,6 +139,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Test local runtime smoke probe regressions
+        run: python3 .github/ci/test-runtime-smoke-probes.py
       - run: npm ci
       - run: npm run lint --workspace apps/web
       - run: npm run typecheck --workspace apps/web
@@ -158,7 +160,7 @@ jobs:
           POSTGRES_PASSWORD: lume_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U lume -d lume_galicia_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U lume -d lume_galicia_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
