@@ -50,3 +50,14 @@ Pruebas: contrato de HTTP 503 con estimaciones persistidas y base sin datos;
 Playwright con avisos locales sintéticos, anchos de 320/375/1440, detalle y
 fallo de red. Las pruebas no realizan llamadas al 085, 112 ni a los servicios
 de la Xunta.
+
+## Notificación por correo
+
+Las plantillas de creación de cuenta y actualización de aviso mantienen los
+mismos límites de seguridad que la UI: el servicio no sustituye al 085 ni al
+112, un aviso no contacta con emergencias y no debe motivar a obtener fotos en
+condiciones peligrosas. El correo distingue la moderación interna de una
+confirmación oficial; un rechazo no significa seguridad y un estado no
+reconocido no se presenta como rechazo. No se promete riesgo municipal en
+vivo ni visibilidad pública sin acreditar su estado actual. Las pruebas
+renderizan las plantillas Twig con datos ficticios; no envían correo.
