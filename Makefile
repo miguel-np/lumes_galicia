@@ -1,4 +1,4 @@
-.PHONY: up down install db-setup db-reset test lint cs-fix phpstan build clean shell-api shell-db shell-web
+.PHONY: up down install db-setup db-reset test test-api test-web test-coverage lint cs-fix phpstan build clean shell-api shell-db shell-web
 
 # ── Docker Environment ──────────────────────────────────────────────
 
@@ -52,20 +52,19 @@ db-validate:
 
 # ── Testing ──────────────────────────────────────────────────────────
 
+# Use only a disposable local test database and synthetic credentials.
 test:
-	@echo "Ejecutando tests PHP..."
-	php apps/api/bin/phpunit
-	@echo "Ejecutando tests frontend..."
-	npm run test -w apps/web || true
+	$(MAKE) test-api
+	$(MAKE) test-web
 
 test-api:
-	php apps/api/bin/phpunit
+	cd apps/api && php vendor/bin/phpunit
 
 test-web:
-	npm run test -w apps/web || true
+	npm run test -w apps/web
 
 test-coverage:
-	php apps/api/bin/phpunit --coverage-html coverage/api --coverage-text
+	cd apps/api && php vendor/bin/phpunit --coverage-html ../../coverage/api --coverage-text
 
 # ── Linting & Static Analysis ────────────────────────────────────────
 

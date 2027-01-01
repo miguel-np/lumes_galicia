@@ -1,44 +1,37 @@
 # Lume Galicia — Plataforma de monitorización de incendios forestais
 
-[![CI](https://github.com/lume-galicia/lumes_galicia/actions/workflows/ci.yml/badge.svg)](https://github.com/lume-galicia/lumes_galicia/actions/workflows/ci.yml)
+[![CI](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml/badge.svg)](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777bb4.svg)](https://php.net)
-[![Node 20](https://img.shields.io/badge/Node-20-339933.svg)](https://nodejs.org)
-[![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://postgresql.org)
+[![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777bb4.svg)](https://php.net)
+[![Node 24](https://img.shields.io/badge/Node-24-339933.svg)](https://nodejs.org)
+[![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791.svg)](https://postgresql.org)
 
-**Lume Galicia** é unha plataforma de código aberto para a monitorización de incendios forestais e a participación cidadá na Comunidade Autónoma de Galicia. Permite á cidadanía reportar avistamentos de lumes con fotos xeolocalizadas, ofrece un panel público con visualización en tempo real do risco de incendios mediante MapLibre, e integra datos de detección satelital de NASA FIRMS.
+**Lume Galicia** é un proxecto de información sobre incendios forestais en Galicia. O obxectivo principal é ofrecer datos actuais e históricos de fontes oficiais verificables, con análises propias transparentes, útiles aínda que non exista ningún aviso cidadán.
 
-O obxectivo principal é **complementar** —non substituír— o sistema de emerxencias 112, priorizando a privacidade desde o deseño mediante a anonimización automática de imaxes e o tratamento de datos conforme ao Regulamento Xeral de Protección de Datos (GDPR).
+Un parte oficial dun incendio, unha detección térmica por satélite e un aviso cidadán son tres tipos de evidencia distintos. A aplicación non os transforma en confirmacións equivalentes. A fonte, a data, a cobertura e a precisión da localización deben acompañar os datos; a falta de información non implica ausencia de lume.
 
-Desenvolvido para Cruz Roja Española (Capítulo Galego) como iniciativa pro-bono.
+**Estado actual:** o backend de deteccións FIRMS almacenadas e o fluxo de avisos cidadáns con moderación humana teñen probas locais e CI. A incorporación de partes oficiais actuais, a capa de deteccións satelitais e o histórico estatístico oficial son traballos pendentes, non datos en directo xa integrados. O IRDI municipal permanece non dispoñible mentres non exista unha fonte verificable.
+
+A plataforma **non substitúe** os servizos de emerxencias: 085 para avisos de incendios forestais e 112 para emerxencias. Enviar aquí un aviso non contacta con eses servizos. As fotografías dos avisos permanecen privadas cando non existe unha copia anonimizada acreditada. O uso de datos públicos non supón aval institucional nin certificación de cumprimento legal.
 
 ## Inicio rápido
 
-```bash
-# Clonar o repositorio
-git clone https://github.com/lume-galicia/lumes_galicia.git
-cd lumes_galicia
-
-# Iniciar o entorno de desenvolvemento (require Docker e Docker Compose)
-docker compose up -d
-
-# Instalar dependencias
-make install
-
-# Crear a base de datos e cargar datos de exemplo
-make db-setup
-
-# Abrir a aplicación
-# Frontend: http://localhost:3000
-# API: http://localhost:8080/api
-# Adminer (DB): http://localhost:8082
-```
+Consulta a [guía de calidade local e CI](docs/development/local-quality.md), que utiliza os runtimes e os contratos de proba actuais, sen despregamento nin credenciais reais. A guía anterior de Docker Compose é histórica e non está certificada co entorno actual. As imaxes de CI son para validación local, non para produción.
 
 ## Estado do proxecto
 
+Prioridade actual (01/01/2027):
+
+1. [#176](https://github.com/miguel-np/lumes_galicia/issues/176), partes actuais de incendios confirmados por fontes oficiais.
+2. [#177](https://github.com/miguel-np/lumes_galicia/issues/177), histórico estatístico oficial e comparativas territoriais reproducibles.
+3. Capas de evidencia satelital, risco oficial e áreas queimadas diferenciadas; consultar o [catálogo de fontes e criterios de verificación](docs/development/official-data-sources.md).
+4. Avisos cidadáns como información adicional; IA, alertas avanzadas, subscricións e despregamento máis adiante.
+
+A calidade e seguridade dos datos son criterios de aceptación: non se reduce ningún control CI por este cambio de enfoque. Os seguintes fitos/KPIs pertencen á planificación anterior e non acreditan resultados actuais.
+
 | Fase | Milestone | Estado |
 |------|-----------|--------|
-| M1-M2 | [Fundación][m1] — NASA FIRMS, PostGIS, mapa MapLibre, CI/CD | 🚧 En progreso |
+| M1-M2 | [Fundación][m1] — NASA FIRMS, PostGIS, mapa Leaflet, CI/CD | 🚧 En progreso |
 | M2-M3 | [MVP][m2] — Alertas push, geofencing, IRDI, EFFIS, app móbil | 📋 Planificado |
 | M3-M4 | [Lanzamento][m3] — Galego, tendas, SEO, restricións queimas | 📋 Planificado |
 | M4-M6 | [Comunidade e IA][m4] — Reportes cidadáns, validación IA, moderación | 📋 Planificado |
@@ -69,12 +62,15 @@ A documentación completa do proxecto atópase no directorio [`docs/`](docs/READ
 - [Arquitectura do sistema](docs/arquitectura.md)
 - [Decisiones Arquitectónicas (ADRs)](docs/adr/)
 - [Especificación da API](docs/api/openapi.yaml)
+- [Fontes oficiais, procedencia e límites](docs/development/official-data-sources.md)
 - [Guía de contribución](docs/contributing.md)
 - [Guía para axentes de IA](AGENTS.md)
 - [Runbooks operativos](docs/runbooks/)
 - [Estimación de custos](docs/estimacion-costes.md)
 
 ## Arquitectura
+
+O seguinte diagrama corresponde á proposta histórica de despregamento (non validada nin activa neste alcance). A arquitectura de calidade actual usa servizos locais e imaxes de proba.
 
 ```
 ┌───────────────────────────────────────────────────┐
@@ -107,23 +103,23 @@ A documentación completa do proxecto atópase no directorio [`docs/`](docs/READ
 | Directorio    | Descrición                                          |
 |---------------|-----------------------------------------------------|
 | `apps/api/`   | Backend Symfony 7 (API REST + traballadores de cola) |
-| `apps/web/`   | Frontend Next.js 14 con MapLibre                     |
+| `apps/web/`   | Frontend Next.js 16 con Leaflet                     |
 | `packages/`   | Paquetes compartidos TypeScript (tipos, UI)          |
 | `infra/`      | Docker Compose e Terraform (staging/produción)       |
 | `docs/`       | Documentación, ADRs, especificación OpenAPI          |
-| `.github/`    | GitHub Actions (CI/CD) e templates                   |
+| `.github/`    | GitHub Actions (calidade e seguridade; despregamento adiado)                   |
 | `.opencode/`  | Skills e instrucións para asistentes de IA           |
 
 ## Stack tecnolóxico
 
 | Capa          | Tecnoloxía                                    |
 |---------------|-----------------------------------------------|
-| Backend       | Symfony 7.x / PHP 8.3                         |
-| Frontend      | Next.js 14 / TypeScript 5.x / Tailwind CSS    |
-| Base de datos | PostgreSQL 16 + PostGIS 3.4                   |
-| Caché/Colas   | Redis 7 + Symfony Messenger                   |
-| Infraestrutura| AWS (ECS Fargate, RDS, ElastiCache, S3)       |
-| CI/CD         | GitHub Actions                                |
+| Backend       | Symfony 7.4 LTS / PHP 8.5                         |
+| Frontend      | Next.js 16 / TypeScript 5.x / Tailwind CSS    |
+| Base de datos | PostgreSQL 17 + PostGIS 3.5                   |
+| Caché/Colas   | Redis 8 + Symfony Messenger                   |
+| Infraestrutura| AWS (proposta histórica, non activa)       |
+| CI de calidade | GitHub Actions                                |
 | IaC           | Terraform 1.x                                 |
 
 ## Equipo

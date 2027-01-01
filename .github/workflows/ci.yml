@@ -64,6 +64,9 @@ jobs:
           extensions: pdo_pgsql, pgsql, redis, gd, exif, intl, opcache, zip, curl
           coverage: none
           tools: composer:2.11.4
+      - name: Verify local test entry points fail closed
+        working-directory: .
+        run: python3 .github/ci/test-make-quality.py
       - name: Validate lock and install
         run: |
           cp .env.example .env
