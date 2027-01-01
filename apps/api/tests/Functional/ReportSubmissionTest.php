@@ -413,17 +413,17 @@ class ReportSubmissionTest extends IsolatedWebTestCase
             ], json_encode($this->validReportPayload(), JSON_THROW_ON_ERROR));
         }
 
+        $startedAt = time();
         $client->request('POST', '/api/reports', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode($this->validReportPayload(), JSON_THROW_ON_ERROR));
 
+        $finishedAt = time();
         self::assertResponseStatusCodeSame(429);
 
         $retryAfter = $client->getResponse()->headers->get('Retry-After');
         self::assertNotNull($retryAfter);
         self::assertMatchesRegularExpression('/^[0-9]+$/', $retryAfter);
-        self::assertGreaterThanOrEqual(1, (int) $retryAfter);
-        self::assertLessThanOrEqual(3600, (int) $retryAfter);
 
         $content = (string) $client->getResponse()->getContent();
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
@@ -431,6 +431,9 @@ class ReportSubmissionTest extends IsolatedWebTestCase
         $this->assertArrayHasKey('error', $data);
         $this->assertSame('Too many reports', $data['error']);
         $this->assertArrayHasKey('retry_after', $data);
+        self::assertIsInt($data['retry_after']);
+        self::assertGreaterThanOrEqual(max(1, $data['retry_after'] - $finishedAt), (int) $retryAfter);
+        self::assertLessThanOrEqual(max(1, $data['retry_after'] - $startedAt), (int) $retryAfter);
     }
 
     public function testItAcceptsLatin1EncodedPayload(): void
