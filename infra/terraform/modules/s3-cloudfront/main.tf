@@ -119,7 +119,9 @@ resource "aws_kms_alias" "s3" {
   target_key_id = aws_kms_key.s3.id
 }
 
-data "aws_canonical_user_id" "current" {}
+data "aws_caller_identity" "current" {}
+
+data "aws_partition" "current" {}
 
 resource "aws_cloudfront_origin_access_control" "photos" {
   name                              = "${local.name_prefix}-s3-oac"
@@ -189,7 +191,7 @@ resource "aws_s3_bucket_policy" "photos" {
           Service = "cloudfront.amazonaws.com"
         }
         Action   = "s3:GetObject"
-        Resource = "${aws_s3_bucket.photos.arn}/*"
+        Resource = "${aws_s3_bucket.photos.arn}/public/*"
         Condition = {
           StringEquals = {
             "AWS:SourceArn" = aws_cloudfront_distribution.photos.arn
@@ -200,9 +202,35 @@ resource "aws_s3_bucket_policy" "photos" {
   })
 }
 
-resource "aws_kms_grant" "cloudfront_s3" {
-  name              = "${local.name_prefix}-cloudfront-s3-grant"
-  key_id            = aws_kms_key.s3.key_id
-  grantee_principal = "arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity"
-  operations        = ["Decrypt", "Encrypt", "GenerateDataKey"]
+resource "aws_kms_key_policy" "photos" {
+  key_id = aws_kms_key.s3.key_id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "EnableAccountPermissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      },
+      {
+        Sid    = "AllowCloudFrontToReadPhotos"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action   = "kms:Decrypt"
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceArn" = aws_cloudfront_distribution.photos.arn
+          }
+        }
+      }
+    ]
+  })
 }

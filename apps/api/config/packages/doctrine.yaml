@@ -1,8 +1,8 @@
 doctrine:
     dbal:
         url: '%env(DATABASE_URL)%'
-        # Native PostGIS and Messenger tables are owned by reviewed SQL migrations.
-        schema_filter: '~^(?!(?:fire_detections|firms_source_snapshots|municipal_boundaries|post_publication_checks|ige_historical_snapshots|ige_historical_retrievals|messenger_messages(?:_id_seq)?)$)~'
+        # Migration-owned tables and extension schemas are outside the ORM schema.
+        schema_filter: '~^(?!(?:(?:tiger|tiger_data|topology)\.)|(?:fire_detections|firms_source_snapshots|municipal_boundaries|post_publication_checks|ige_historical_snapshots|ige_historical_retrievals|messenger_messages(?:_id_seq)?)$)~'
         use_savepoints: true
         types:
             geography:
