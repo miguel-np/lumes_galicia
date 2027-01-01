@@ -20,9 +20,9 @@
 |---|---|---|
 | Docker | 24.x o superior | `docker --version` |
 | Docker Compose | v2.x o superior | `docker compose version` |
-| Node.js | 20 LTS | `node --version` |
+| Node.js | 26.15.1 | `node --version` |
 | npm | 10.x | `npm --version` |
-| PHP | 8.3 | `php --version` |
+| PHP | 8.4 (CI usa 8.5) | `php --version` |
 | Composer | 2.7 o superior | `composer --version` |
 | Git | 2.40 o superior | `git --version` |
 
@@ -55,7 +55,7 @@ Estructura del monorepo:
 ```
 lume-galicia/
 ├── apps/
-│   ├── api/         # Symfony 7 API (PHP 8.3)
+│   ├── api/         # Symfony 7 API (PHP 8.4+)
 │   └── web/         # Next.js 15 Frontend (TypeScript)
 ├── infra/
 │   ├── docker/      # Dockerfiles y docker-compose.yml
@@ -157,7 +157,7 @@ Editar `apps/web/.env.local`:
 
 ```env
 # apps/web/.env.local
-NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_API_URL=http://localhost:8000
 NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=change_me_to_a_random_secret_key_32chars
 NEXT_PUBLIC_MAPBOX_TOKEN=  # Opcional: token de Mapbox para mapas (sin token usa OpenStreetMap tiles)
@@ -186,38 +186,38 @@ chmod 644 apps/api/config/jwt/public.pem
 
 ### 4.1 Docker Compose
 
-```bash
-# Levantar todos los servicios
-docker compose up -d
+Desde la raíz, guarda tres variables en el fichero privado `.env.local`.
+Conserva el valor de `LUMES_DEV_DB_PASSWORD` si tienes un volumen existente.
+Para las dos variables nuevas, genera valores distintos con `openssl rand -hex 32`.
 
-# Verificar que todos los contenedores están corriendo
-docker compose ps
-
-# Servicios que se levantan:
-# - PostgreSQL 16 + PostGIS (puerto 5432)
-# - Redis 7 (puerto 6379)
-# - Mailpit (puerto 8025, captura emails en desarrollo)
-```
-
-### 4.2 Instalar dependencias
+- `LUMES_DEV_DB_PASSWORD`
+- `LUMES_DEV_APP_SECRET`
+- `LUMES_DEV_JWT_PASSPHRASE`
 
 ```bash
-# Dependencias PHP
-docker compose exec api composer install
-
-# Dependencias Node.js
-docker compose exec web npm ci
+docker compose --env-file .env.local -f infra/docker/docker-compose.yml up -d --build
+docker compose --env-file .env.local -f infra/docker/docker-compose.yml ps
+curl --fail http://localhost:8000/api/health
 ```
 
-Alternativamente, si tienes PHP y Node.js instalados localmente (sin Docker para API/Web), puedes ejecutar:
+La web se abre en http://localhost:3000. Compose instala las dependencias desde
+los archivos de bloqueo, genera las claves locales de JWT y aplica las
+migraciones. En desarrollo las fotos se guardan en `var/local-media`, dentro
+del volumen de la API. Activa `--profile worker` para consumir las tres colas.
+Activa `--profile ml` para probar el servicio de inferencia por separado.
+Sin un modelo disponible, su comprobación de salud devuelve 503.
+
+### 4.2 Desarrollo con PHP y Node.js locales
 
 ```bash
-# PHP
-cd apps/api && composer install
-
-# Node.js
-cd apps/web && npm ci
+composer --working-dir=apps/api install
+npm ci
 ```
+
+Ejecuta los comandos de npm desde la raíz para resolver los paquetes del
+monorepo. Usa migraciones revisadas para modificar PostgreSQL. Evita aplicar el
+SQL de `doctrine:schema:update` sin revisar sus diferencias con las migraciones
+y los objetos que mantiene cada componente.
 
 ---
 

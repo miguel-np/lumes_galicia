@@ -25,7 +25,7 @@ const nextConfig = {
       {
         source: "/api/backend/:path*",
         destination: `${
-          process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
+          process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
         }/api/:path*`,
       },
     ];

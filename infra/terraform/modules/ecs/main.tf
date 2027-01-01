@@ -530,7 +530,9 @@ resource "aws_ecs_task_definition" "api_worker" {
         "php",
         "bin/console",
         "messenger:consume",
-        "async",
+        "scoring_high_priority",
+        "scoring_standard",
+        "post_publication_watcher",
         "--time-limit=3600",
         "--memory-limit=256M"
       ]
@@ -554,7 +556,7 @@ resource "aws_ecs_task_definition" "api_worker" {
         },
         {
           name  = "MESSENGER_TRANSPORT_DSN"
-          value = "rediss://${var.redis_endpoint}:6379/messages"
+          value = "doctrine://default"
         },
         {
           name  = "S3_BUCKET"
