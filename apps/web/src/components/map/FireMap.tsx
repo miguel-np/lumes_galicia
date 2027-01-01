@@ -63,6 +63,7 @@ function MapLegend() {
   return (
     <div className="absolute bottom-6 left-6 z-[1000] glass-panel p-3 text-xs">
       <h4 className="mb-2 font-semibold text-gray-200">Severidade estimada do aviso</h4>
+      <p className="mb-2 max-w-40 text-gray-300">Localizacións aproximadas (arredor de 1 km)</p>
       {(
         ["bajo", "moderado", "alto", "extremo", "critico"] as const
       ).map((level) => (
@@ -195,6 +196,8 @@ export default function FireMap({
           <Marker
             key={report.id}
             position={[report.latitude, report.longitude]}
+            title="Localización aproximada do aviso"
+            alt="Localización aproximada do aviso"
             icon={createFireIcon(report.severity, false)}
             eventHandlers={{
               click: () => {
@@ -218,7 +221,8 @@ export default function FireMap({
                   <SeverityBadge severity={report.severity} size="sm" />
                 </div>
                 <div className="text-xs text-gray-500">
-                  <div>{report.municipality}, {report.province}</div>
+                  <div>{[report.municipality, report.province].filter(Boolean).join(", ") || "Municipio non dispoñible"}</div>
+                  <div className="mt-0.5">Localización aproximada (arredor de 1 km)</div>
                   <div className="mt-0.5">
                     {new Date(report.createdAt).toLocaleDateString("gl-ES", {
                       day: "numeric",
@@ -228,11 +232,9 @@ export default function FireMap({
                       minute: "2-digit",
                     })}
                   </div>
-                  {report.description && (
-                    <p className="mt-1.5 line-clamp-3 text-gray-400">
-                      {report.description}
-                    </p>
-                  )}
+                  <p className="mt-1.5 line-clamp-3 text-gray-600">
+                    {report.description || "Sen descrición pública revisada."}
+                  </p>
                 </div>
               </div>
             </Popup>

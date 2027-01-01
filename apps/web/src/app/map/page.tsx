@@ -339,13 +339,11 @@ function MapContent() {
                             </span>
                           </div>
                           <div className="text-xs text-gray-400">
-                            {report.municipality}, {report.province}
+                            {[report.municipality, report.province].filter(Boolean).join(", ") || "Municipio non dispoñible"}
                           </div>
-                          {report.description && (
-                            <p className="mt-1 line-clamp-2 text-xs text-gray-500">
-                              {report.description}
-                            </p>
-                          )}
+                          <p className="mt-1 line-clamp-2 break-words text-xs text-gray-400">
+                            {report.description || "Sen descrición pública revisada."}
+                          </p>
                         </button>
                       ))}
                     </div>
@@ -426,17 +424,9 @@ function MapContent() {
                   {selectedReport.province}
                 </span>
               </div>
-              <div>
-                <span className="text-gray-500">Latitude:</span>
-                <span className="ml-2 text-gray-200">
-                  {selectedReport.latitude.toFixed(4)}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-500">Lonxitude:</span>
-                <span className="ml-2 text-gray-200">
-                  {selectedReport.longitude.toFixed(4)}
-                </span>
+              <div className="col-span-2">
+                <span className="text-gray-400">Localización:</span>
+                <span className="ml-2 text-gray-200">Aproximada (arredor de 1 km)</span>
               </div>
               <div className="col-span-2">
                 <span className="text-gray-500">Data:</span>
@@ -454,14 +444,12 @@ function MapContent() {
                 </span>
               </div>
             </div>
-            {selectedReport.description && (
-              <div>
-                <span className="text-sm text-gray-500">Descrición:</span>
-                <p className="mt-1 text-sm text-gray-300">
-                  {selectedReport.description}
-                </p>
-              </div>
-            )}
+            <div>
+              <span className="text-sm text-gray-400">Descrición pública revisada:</span>
+              <p className="mt-1 break-words text-sm text-gray-300">
+                {selectedReport.description || "Sen descrición pública revisada."}
+              </p>
+            </div>
           </div>
         )}
       </Modal>

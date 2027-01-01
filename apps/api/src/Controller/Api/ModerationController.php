@@ -216,10 +216,16 @@ class ModerationController
         if (isset($data['override']) && !\is_bool($data['override'])) {
             return new JsonResponse(['error' => 'Invalid override flag'], Response::HTTP_BAD_REQUEST);
         }
-        if ((isset($data['action']) && !\is_string($data['action'])) || (isset($data['notes']) && !\is_string($data['notes']))) {
+        if ((isset($data['action']) && !\is_string($data['action']))
+            || (isset($data['notes']) && !\is_string($data['notes']))
+            || (isset($data['public_description']) && !\is_string($data['public_description']))
+            || (isset($data['public_description_reviewed']) && !\is_bool($data['public_description_reviewed']))) {
             return new JsonResponse(['error' => 'Invalid review data'], Response::HTTP_BAD_REQUEST);
         }
         $dto = ReviewDto::fromRequest($data);
+        if ($dto->hasPublicDescription() && ($dto->isReject() || !$dto->publicDescriptionReviewed)) {
+            return new JsonResponse(['error' => 'Public description requires explicit review on approval'], Response::HTTP_BAD_REQUEST);
+        }
         $violations = $this->validator->validate($dto);
         if (\count($violations) > 0) {
             $errors = [];
@@ -252,10 +258,12 @@ class ModerationController
                 $item->approve($dto->notes);
                 $report->setValidationStatus(ValidationStatus::VALIDATED);
                 $report->setPublishedAt(new \DateTimeImmutable());
+                $report->setPublicDescription($dto->publicDescription);
             } else {
                 $item->reject((string) $dto->notes);
                 $report->setValidationStatus(ValidationStatus::REJECTED);
                 $report->setPublishedAt(null);
+                $report->setPublicDescription(null);
             }
             $report->setModerator($user);
             $report->setModerationNotes($dto->notes);

@@ -87,6 +87,31 @@ async function fetchApi<T>(endpoint: string, options: RequestInit = {}, auth: Au
 }
 
 const reportDate = z.string().refine((value) => Number.isFinite(Date.parse(value)));
+const legacyReportList = z.object({
+  items: z.array(z.object({
+    id: z.uuid(),
+    latitude: z.number().min(-90).max(90).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8),
+    longitude: z.number().min(-180).max(180).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8),
+    locationApproximate: z.literal(true),
+    locationGridDegrees: z.literal(0.01),
+    severity: z.enum(["bajo", "moderado", "alto", "extremo", "critico"]),
+    status: z.literal("verificado"),
+    description: z.string(),
+    photoUrl: z.string().nullable(),
+    thumbnailUrl: z.string().nullable(),
+    reporterName: z.null(),
+    createdAt: reportDate,
+    updatedAt: reportDate,
+    municipality: z.string(),
+    province: z.string(),
+    addressDescription: z.null(),
+  })),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  limit: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+});
+
 const canonicalReportStatus = z.object({
   id: z.uuid(),
   status: z.literal("validated"),
@@ -168,7 +193,10 @@ export const api = {
     if (filters?.sortBy) searchParams.set("sortBy", filters.sortBy);
     if (filters?.sortOrder) searchParams.set("sortOrder", filters.sortOrder);
     const qs = searchParams.toString();
-    return fetchApi(`/reports${qs ? `?${qs}` : ""}`);
+    const data = await fetchApi<unknown>(`/reports${qs ? `?${qs}` : ""}`);
+    const parsed = legacyReportList.safeParse(data);
+    if (!parsed.success) throw new ApiError("Non se puideron interpretar os avisos. Actualiza a páxina ou téntao máis tarde.", 502);
+    return parsed.data;
   },
 
   async register(payload: { email: string; password: string }): Promise<{ id: string; email: string; message: string }> {

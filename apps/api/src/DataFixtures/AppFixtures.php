@@ -73,6 +73,7 @@ final class AppFixtures extends Fixture
         $report2->setSeverityLevel(SeverityLevel::MEDIUM);
         $report2->setValidationStatus(ValidationStatus::VALIDATED);
         $report2->setReportDescription('Columna de humo visible desde la Torre de Hércules');
+        $report2->setPublicDescription('Columna de humo visible na zona');
         $report2->setModerationNotes('Confirmado por el moderador: incendio controlado');
         $manager->persist($report2);
         $this->addReference('report.coruna_validated', $report2);
@@ -105,6 +106,7 @@ final class AppFixtures extends Fixture
         $report5->setSeverityLevel(SeverityLevel::MEDIUM);
         $report5->setValidationStatus(ValidationStatus::VALIDATED);
         $report5->setReportDescription('Foco activo detectado en la Serra do Xistral');
+        $report5->setPublicDescription('Fume observado na Serra do Xistral');
         $report5->setModerationNotes('Validado por múltiples fuentes. Riesgo moderado.');
         $manager->persist($report5);
         $this->addReference('report.lugo_validated', $report5);

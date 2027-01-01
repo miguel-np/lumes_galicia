@@ -147,6 +147,83 @@ paths:
           description: "Revocación temporalmente no disponible."
 
   /reports:
+    get:
+      summary: "Listar avisos publicados"
+      description: >
+        Solo informes validados por la plataforma; la validación no equivale
+        a confirmación oficial de incendios activos. Se muestra ubicación aproximada
+        y solo descripción revisada.
+      operationId: listPublishedReports
+      security: []
+      tags:
+        - Notificaciones
+      parameters:
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [bajo, moderado, alto, extremo, critico]
+          description: "Severidad histórica; extremo y critico seleccionan el mismo estado."
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [verificado]
+          description: "Solo avisos validados."
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: municipality
+          in: query
+          schema: { type: string }
+        - name: province
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página de avisos publicados; sin datos de identidad del informante ni originales privados."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, limit, totalPages]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  limit: { type: integer, minimum: 1, maximum: 100 }
+                  totalPages: { type: integer, minimum: 0 }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, latitude, longitude, locationApproximate, locationGridDegrees, severity, status, description, photoUrl, thumbnailUrl, reporterName, createdAt, updatedAt, municipality, province, addressDescription]
+                      properties:
+                        id: { type: string, format: uuid }
+                        latitude: { type: number, minimum: -90, maximum: 90, description: "Latitud aproximada, redondeada a 0,01 grados." }
+                        longitude: { type: number, minimum: -180, maximum: 180, description: "Longitud aproximada, redondeada a 0,01 grados." }
+                        locationApproximate: { type: boolean, enum: [true] }
+                        locationGridDegrees: { type: number, enum: [0.01], description: "Cuadrícula aproximada de 1 km; no es una ubicación operativa." }
+                        severity:
+                          type: string
+                          enum: [low, medium, high, critical, bajo, moderado, alto, critico]
+                        status: { type: string, enum: [verificado] }
+                        description: { type: string, description: "Texto público expresamente revisado; vacío si no existe. Nunca contiene automáticamente el original." }
+                        photoUrl: { type: string, nullable: true }
+                        thumbnailUrl: { type: string, nullable: true }
+                        reporterName: { type: string, nullable: true }
+                        createdAt: { type: string, format: date-time }
+                        updatedAt: { type: string, format: date-time }
+                        municipality: { type: string }
+                        province: { type: string }
+                        locationSource: { type: string, nullable: true }
+                        addressDescription: { type: string, nullable: true }
+        "400":
+          description: "Filtro de severidad o estado desconocido/no público."
+        "429":
+          description: "Límite de solicitudes alcanzado."
     post:
       summary: "Enviar una notificación ciudadana de incendio"
       description: >
@@ -872,6 +949,13 @@ components:
           description: >
             Notas explicativas de la decisión. Obligatorio si la acción es `reject`.
           example: "La foto no muestra indicios de incendio forestal"
+        public_description:
+          type: string
+          maxLength: 1000
+          description: "Resumen público opcional y separado de notas y original. Solo se admite al aprobar con revisión explícita."
+        public_description_reviewed:
+          type: boolean
+          description: "Debe ser true cuando la aprobación incluye una descripción pública no vacía."
 
     ReviewResponse:
       type: object

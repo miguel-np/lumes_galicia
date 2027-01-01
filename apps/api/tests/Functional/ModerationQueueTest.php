@@ -210,6 +210,106 @@ class ModerationQueueTest extends IsolatedWebTestCase
         $this->assertNotNull($data['reviewed_at']);
     }
 
+    public function testHistoricalPublicReportHidesOriginalTextAndRoundsBothCoordinates(): void
+    {
+        $client = static::createClient();
+        $queue = $this->createAssignedQueueItem();
+        $report = $queue->getReport();
+        $report->setReportDescription('Synthetic private address and phone 600000000');
+        $report->setValidationStatus(ValidationStatus::VALIDATED);
+        static::entityManager()->flush();
+
+        foreach (['1', '2'] as $contract) {
+            $client->request('GET', '/api/reports?contract='.$contract);
+            self::assertResponseIsSuccessful();
+            $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            $public = $data['items'][0];
+            self::assertSame(42.88, $public['latitude']);
+            self::assertSame(-8.55, $public['longitude']);
+            self::assertTrue($public['locationApproximate']);
+            self::assertSame(0.01, $public['locationGridDegrees']);
+            self::assertSame('', $public['description']);
+            self::assertStringNotContainsString('600000000', (string) $client->getResponse()->getContent());
+        }
+    }
+
+    public function testApprovalPublishesOnlyExplicitlyReviewedTextAndKeepsOriginal(): void
+    {
+        $client = static::createClient();
+        $queue = $this->createAssignedQueueItem();
+        $id = $queue->getReport()->getId();
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review', [
+            'action' => 'approve',
+            'notes' => 'Synthetic internal note',
+            'public_description' => '  Fume observado na zona  ',
+            'public_description_reviewed' => true,
+        ]);
+        self::assertResponseStatusCodeSame(200);
+
+        $client->request('GET', '/api/reports?contract=2');
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('Fume observado na zona', $data['items'][0]['description']);
+        self::assertStringNotContainsString('Synthetic internal note', (string) $client->getResponse()->getContent());
+        self::assertStringNotContainsString('Lume detectado dende a estrada principal', (string) $client->getResponse()->getContent());
+        $original = static::entityManager()->find(CitizenReport::class, $id);
+        self::assertInstanceOf(CitizenReport::class, $original);
+        self::assertSame('Lume detectado dende a estrada principal', $original->getReportDescription());
+        self::assertSame(42.8778, $original->getReportedLatitude());
+        self::assertSame(-8.5472, $original->getReportedLongitude());
+    }
+
+    public function testUnconfirmedPublicTextDoesNotApproveReport(): void
+    {
+        $client = static::createClient();
+        $queue = $this->createAssignedQueueItem();
+        $id = $queue->getReport()->getId();
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review', [
+            'action' => 'approve',
+            'public_description' => 'Unreviewed text',
+        ]);
+        self::assertResponseStatusCodeSame(400);
+        $report = static::entityManager()->find(CitizenReport::class, $id);
+        self::assertInstanceOf(CitizenReport::class, $report);
+        self::assertSame(ValidationStatus::PENDING, $report->getValidationStatus());
+    }
+
+    public function testMalformedOrRejectedPublicTextCannotMutateModeration(): void
+    {
+        $client = static::createClient();
+        $queue = $this->createAssignedQueueItem();
+        $endpoint = '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review';
+        $id = $queue->getReport()->getId();
+        foreach ([
+            ['action' => 'approve', 'public_description' => ['x'], 'public_description_reviewed' => true],
+            ['action' => 'approve', 'public_description' => 'x', 'public_description_reviewed' => 'true'],
+            ['action' => 'approve', 'public_description' => str_repeat('x', 1001), 'public_description_reviewed' => true],
+            ['action' => 'reject', 'notes' => 'Reject', 'public_description' => 'x', 'public_description_reviewed' => true],
+        ] as $data) {
+            $this->requestWithToken($client, 'POST', $endpoint, $data);
+            self::assertResponseStatusCodeSame(400);
+            $report = static::entityManager()->find(CitizenReport::class, $id);
+            self::assertInstanceOf(CitizenReport::class, $report);
+            self::assertSame(ValidationStatus::PENDING, $report->getValidationStatus());
+            self::assertNull($report->getPublicDescription());
+        }
+    }
+
+    public function testLegacyApprovalWithoutPublicTextNeverCopiesOriginal(): void
+    {
+        $client = static::createClient();
+        $queue = $this->createAssignedQueueItem();
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$queue->getId()->toRfc4122().'/review', [
+            'action' => 'approve',
+            'notes' => 'Internal note only',
+        ]);
+        self::assertResponseStatusCodeSame(200);
+        $client->request('GET', '/api/reports?contract=2');
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('', $data['items'][0]['description']);
+    }
+
     public function testItRejectsReport(): void
     {
         $client = static::createClient();

@@ -64,6 +64,9 @@ class CitizenReport
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $reportDescription = null;
 
+    #[ORM\Column(type: Types::STRING, length: 1000, nullable: true)]
+    private ?string $publicDescription = null;
+
     #[ORM\Column(type: Types::STRING, length: 20, enumType: SeverityLevel::class)]
     private SeverityLevel $severityLevel;
 
@@ -276,6 +279,19 @@ class CitizenReport
     public function setReportDescription(?string $reportDescription): self
     {
         $this->reportDescription = $reportDescription;
+
+        return $this;
+    }
+
+    public function getPublicDescription(): ?string
+    {
+        return $this->publicDescription;
+    }
+
+    public function setPublicDescription(?string $description): self
+    {
+        $trimmed = null === $description ? '' : trim($description);
+        $this->publicDescription = '' === $trimmed ? null : $trimmed;
 
         return $this;
     }
