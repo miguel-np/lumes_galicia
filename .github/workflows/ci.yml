@@ -74,8 +74,11 @@ jobs:
         run: find src tests config migrations -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: PHP CS Fixer (dry-run)
         run: vendor/bin/php-cs-fixer fix --dry-run --diff --allow-risky=yes --config=.php-cs-fixer.dist.php
-      - name: Symfony container lint
-        run: php bin/console lint:container
+      - name: Symfony container lint (all environments, synthetic configuration)
+        run: |
+          for environment in dev test prod; do
+            APP_ENV="$environment" APP_DEBUG=0 php bin/console lint:container --env="$environment"
+          done
       - name: PHPStan analysis (level 8)
         run: vendor/bin/phpstan analyse --memory-limit=768M --no-progress
 
@@ -193,7 +196,7 @@ jobs:
           npx --no-install playwright install --with-deps chromium
       - name: Run real browser journeys against local API
         run: |
-          php -S 127.0.0.1:8000 -t "$GITHUB_WORKSPACE/apps/api/public" "$GITHUB_WORKSPACE/apps/api/public/index.php" > "$RUNNER_TEMP/lumes-api.log" 2>&1 &
+          (cd "$GITHUB_WORKSPACE/apps/api" && exec php -d variables_order=EGPCS -S 127.0.0.1:8000 -t "$PWD/public" "$PWD/public/index.php") > "$RUNNER_TEMP/lumes-api.log" 2>&1 &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT
           if ! curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/api/health; then

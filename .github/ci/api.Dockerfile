@@ -6,7 +6,8 @@ RUN apk upgrade --no-cache \
     && apk add --no-cache libpq libpng libjpeg-turbo libwebp freetype icu-libs icu-data-full libzip \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS postgresql-dev libpng-dev libjpeg-turbo-dev libwebp-dev freetype-dev icu-dev libzip-dev linux-headers \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
-    && docker-php-ext-install -j1 pdo_pgsql pgsql gd intl exif zip opcache \
+    && docker-php-ext-install -j1 pdo_pgsql pgsql gd intl exif zip \
+    && php -r 'exit(extension_loaded("Zend OPcache") ? 0 : 1);' \
     && pecl install redis-6.4.0 && docker-php-ext-enable redis \
     && apk del .build-deps \
     && rm -rf /tmp/pear
