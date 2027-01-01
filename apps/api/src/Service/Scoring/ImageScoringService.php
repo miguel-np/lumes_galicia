@@ -6,11 +6,15 @@ namespace App\Service\Scoring;
 
 use App\Service\CircuitBreakerInterface;
 use App\Service\Validation\ResolutionValidationServiceInterface;
+use Aws\Credentials\Credentials;
+use Aws\Signature\SignatureV4;
+use GuzzleHttp\Psr7\Request;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 final class ImageScoringService implements ImageScoringServiceInterface
 {
@@ -33,10 +37,19 @@ final class ImageScoringService implements ImageScoringServiceInterface
         private readonly bool $allowExternalPrivateMedia = false,
         ?HttpClientInterface $httpClient = null,
     ) {
+        if ($this->timeoutSeconds < 1 || $this->timeoutSeconds > 45) {
+            throw new \InvalidArgumentException('Image scoring timeout must be between 1 and 45 seconds.');
+        }
         $this->httpClient = ($httpClient ?? HttpClient::create())->withOptions([
             'timeout' => $this->timeoutSeconds,
             'max_duration' => $this->timeoutSeconds,
             'max_redirects' => 0,
+            'buffer' => true,
+            'on_progress' => static function (int $downloaded, int $downloadSize): void {
+                if ($downloaded > 2_097_152 || $downloadSize > 2_097_152) {
+                    throw new \RuntimeException('Image scoring response exceeded size limit.');
+                }
+            },
         ]);
     }
 
@@ -47,43 +60,13 @@ final class ImageScoringService implements ImageScoringServiceInterface
             throw new \InvalidArgumentException('Image scoring requires valid bounded image data.');
         }
 
-        $scoringPromises = [];
-        $scoringPromises['google'] = $this->canUseGoogleVision()
-            ? $this->scoreWithGoogleVisionAsync($imageBytes)
-            : null;
-        $scoringPromises['aws'] = $this->canUseAwsRekognition()
-            ? $this->scoreWithAwsRekognitionAsync($imageBytes)
-            : null;
-        $scoringPromises['hive'] = $this->canUseHiveModeration()
-            ? $this->scoreWithHiveModerationAsync($imageBytes)
-            : null;
-
-        foreach ($scoringPromises as $service => $promise) {
-            if (null === $promise) {
-                continue;
-            }
-
-            $breaker = match ($service) {
-                'google' => $this->googleCircuitBreaker,
-                'aws' => $this->awsCircuitBreaker,
-                default => $this->hiveCircuitBreaker,
-            };
-
-            try {
-                $result = $promise();
-
-                match ($service) {
-                    'google' => $this->processGoogleVisionResult($score, $result),
-                    'aws' => $this->processAwsRekognitionResult($score, $result),
-                    default => $this->processHiveModerationResult($score, $result),
-                };
-                $breaker->recordSuccess();
-            } catch (\Throwable) {
-                $this->logger?->warning('ImageScoringService: {service} scoring failed', [
-                    'service' => $service,
-                ]);
-
-                $breaker->recordFailure();
+        if ($this->allowExternalPrivateMedia) {
+            // Metadata minimization only, not anonymization. External use stays opt-in.
+            $providerImage = $this->prepareProviderImage($imageBytes);
+            if (null !== $providerImage) {
+                $this->collectProviderResults($score, $providerImage);
+            } else {
+                $score->flags[] = 'provider_image_unavailable';
             }
         }
 
@@ -98,68 +81,180 @@ final class ImageScoringService implements ImageScoringServiceInterface
         return $score;
     }
 
-    private function scoreWithGoogleVisionAsync(string $imageBytes): callable
+    private function collectProviderResults(AggregatedScore $score, string $imageBytes): void
     {
-        return function () use ($imageBytes): array {
-            $response = $this->httpClient->request('POST', $this->googleVisionEndpoint.'?key='.$this->googleVisionApiKey, [
-                'json' => [
-                    'requests' => [
-                        [
-                            'image' => [
-                                'content' => base64_encode($imageBytes),
-                            ],
-                            'features' => [
-                                ['type' => 'LABEL_DETECTION', 'maxResults' => 20],
-                                ['type' => 'SAFE_SEARCH_DETECTION'],
-                                ['type' => 'OBJECT_LOCALIZATION', 'maxResults' => 20],
-                            ],
+        $deadline = hrtime(true) + $this->timeoutSeconds * 1_000_000_000;
+        $pending = [];
+        foreach ([
+            'google' => [$this->googleCircuitBreaker, $this->canUseGoogleVision(...)],
+            'aws' => [$this->awsCircuitBreaker, $this->canUseAwsRekognition(...)],
+            'hive' => [$this->hiveCircuitBreaker, $this->canUseHiveModeration(...)],
+        ] as $service => [$breaker, $canUse]) {
+            $remaining = ($deadline - hrtime(true)) / 1_000_000_000;
+            if ($remaining <= 0 || !$canUse()) {
+                continue;
+            }
+
+            try {
+                // Starting all requests before reading the responses lets the
+                // transport multiplex them, independently of completion order.
+                $response = match ($service) {
+                    'google' => $this->requestGoogleVision($imageBytes, $remaining),
+                    'aws' => $this->requestAwsRekognition($imageBytes, $remaining),
+                    default => $this->requestHiveModeration($imageBytes, $remaining),
+                };
+                $pending[spl_object_id($response)] = [$response, $service, $breaker];
+            } catch (\Throwable) {
+                $this->recordProviderFailure($service, $breaker);
+            }
+        }
+
+        if ([] === $pending) {
+            return;
+        }
+
+        try {
+            $remaining = ($deadline - hrtime(true)) / 1_000_000_000;
+            if ($remaining <= 0) {
+                return;
+            }
+            foreach ($this->httpClient->stream(array_column($pending, 0), $remaining) as $response => $chunk) {
+                $id = spl_object_id($response);
+                if (!isset($pending[$id])) {
+                    continue;
+                }
+                [, $service, $breaker] = $pending[$id];
+
+                try {
+                    if ($chunk->isTimeout() || hrtime(true) >= $deadline) {
+                        throw new \RuntimeException('Image scoring provider exceeded deadline.');
+                    }
+                    if (!$chunk->isLast()) {
+                        continue;
+                    }
+                    $result = $response->toArray();
+                    match ($service) {
+                        'google' => $this->processGoogleVisionResult($score, $result),
+                        'aws' => $this->processAwsRekognitionResult($score, $result),
+                        default => $this->processHiveModerationResult($score, $result),
+                    };
+                    unset($pending[$id]);
+                    $breaker->recordSuccess();
+                } catch (\Throwable) {
+                    unset($pending[$id]);
+                    $response->cancel();
+                    $this->recordProviderFailure($service, $breaker);
+                }
+            }
+        } catch (\Throwable) {
+            // All remaining responses are failed and cancelled below.
+        } finally {
+            // A transport-level interruption must not lose already parsed
+            // annotations, nor let unfinished requests continue in background.
+            foreach ($pending as [$response, $service, $breaker]) {
+                $response->cancel();
+                $this->recordProviderFailure($service, $breaker);
+            }
+        }
+    }
+
+    private function recordProviderFailure(string $service, CircuitBreakerInterface $breaker): void
+    {
+        $this->logger?->warning('ImageScoringService: {service} scoring failed', ['service' => $service]);
+        $breaker->recordFailure();
+    }
+
+    private function prepareProviderImage(string $imageBytes): ?string
+    {
+        $image = @imagecreatefromstring($imageBytes);
+        if (false === $image) {
+            return null;
+        }
+
+        try {
+            $width = imagesx($image);
+            $height = imagesy($image);
+            $scale = min(1.0, 1536 / max($width, $height));
+            if ($scale < 1.0) {
+                $scaled = imagescale($image, max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale)));
+                if (false === $scaled) {
+                    return null;
+                }
+                imagedestroy($image);
+                $image = $scaled;
+            }
+            ob_start();
+
+            try {
+                $encoded = imagejpeg($image, null, 85);
+                $bytes = ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+
+            return $encoded && is_string($bytes) && '' !== $bytes && strlen($bytes) <= 4_194_304 ? $bytes : null;
+        } finally {
+            imagedestroy($image);
+        }
+    }
+
+    private function requestGoogleVision(string $imageBytes, float $remaining): ResponseInterface
+    {
+        return $this->httpClient->request('POST', $this->googleVisionEndpoint, [
+            'headers' => ['X-Goog-Api-Key' => $this->googleVisionApiKey],
+            'max_duration' => $remaining,
+            'json' => [
+                'requests' => [
+                    [
+                        'image' => ['content' => base64_encode($imageBytes)],
+                        'features' => [
+                            ['type' => 'LABEL_DETECTION', 'maxResults' => 20],
+                            ['type' => 'SAFE_SEARCH_DETECTION'],
+                            ['type' => 'OBJECT_LOCALIZATION', 'maxResults' => 20],
                         ],
                     ],
                 ],
-            ]);
-
-            return $response->toArray();
-        };
+            ],
+        ]);
     }
 
-    private function scoreWithAwsRekognitionAsync(string $imageBytes): callable
+    private function requestAwsRekognition(string $imageBytes, float $remaining): ResponseInterface
     {
-        return function () use ($imageBytes): array {
-            $response = $this->httpClient->request('POST', \sprintf(
-                'https://rekognition.%s.amazonaws.com/',
-                $this->awsRekognitionRegion,
-            ), [
-                'headers' => [
-                    'Content-Type' => 'application/x-amz-json-1.1',
-                    'X-Amz-Target' => 'RekognitionService.DetectLabels',
-                ],
-                'body' => json_encode([
-                    'Image' => ['Bytes' => base64_encode($imageBytes)],
-                    'MaxLabels' => 20,
-                    'MinConfidence' => 50,
-                ]),
-            ]);
+        if (1 !== preg_match('/^[a-z]{2}(?:-[a-z]+)+-[0-9]+$/D', $this->awsRekognitionRegion)) {
+            throw new \InvalidArgumentException('Invalid AWS region.');
+        }
+        $uri = sprintf('https://rekognition.%s.amazonaws.com/', $this->awsRekognitionRegion);
+        $body = json_encode([
+            'Image' => ['Bytes' => base64_encode($imageBytes)],
+            'MaxLabels' => 20,
+            'MinConfidence' => 50,
+        ], JSON_THROW_ON_ERROR);
+        $request = new Request('POST', $uri, [
+            'Content-Type' => 'application/x-amz-json-1.1',
+            'X-Amz-Target' => 'RekognitionService.DetectLabels',
+        ], $body);
+        $signed = (new SignatureV4('rekognition', $this->awsRekognitionRegion))->signRequest(
+            $request,
+            new Credentials($this->awsRekognitionKey, $this->awsRekognitionSecret),
+        );
 
-            return $response->toArray();
-        };
+        return $this->httpClient->request('POST', $uri, [
+            'headers' => $signed->getHeaders(),
+            'body' => $body,
+            'max_duration' => $remaining,
+        ]);
     }
 
-    private function scoreWithHiveModerationAsync(string $imageBytes): callable
+    private function requestHiveModeration(string $imageBytes, float $remaining): ResponseInterface
     {
-        return function () use ($imageBytes): array {
-            // Hive's model-only API accepts a multipart media upload. Never forward a user URL or a private storage URL.
-            $metadata = getimagesizefromstring($imageBytes);
-            if (false === $metadata) {
-                throw new \InvalidArgumentException('Cannot determine validated image format.');
-            }
-            $media = new FormDataPart(['media' => new DataPart($imageBytes, 'image.'.image_type_to_extension($metadata[2], false), $metadata['mime'])]);
-            $response = $this->httpClient->request('POST', $this->hiveModerationApiUrl, [
-                'headers' => array_merge($media->getPreparedHeaders()->toArray(), ['Authorization: Token '.$this->hiveModerationApiKey]),
-                'body' => $media->bodyToIterable(),
-            ]);
+        // Never forward a user URL or a private storage URL.
+        $media = new FormDataPart(['media' => new DataPart($imageBytes, 'image.jpg', 'image/jpeg')]);
 
-            return $response->toArray();
-        };
+        return $this->httpClient->request('POST', $this->hiveModerationApiUrl, [
+            'headers' => array_merge($media->getPreparedHeaders()->toArray(), ['Authorization: Token '.$this->hiveModerationApiKey]),
+            'body' => $media->bodyToIterable(),
+            'max_duration' => $remaining,
+        ]);
     }
 
     /** @param array<string, mixed> $data */
