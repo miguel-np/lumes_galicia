@@ -28,7 +28,7 @@ class AuditEvent
     private string $eventType;
 
     /** @var array<string, mixed> */
-    #[ORM\Column(type: Types::JSON)]
+    #[ORM\Column(type: Types::JSONB)]
     private array $eventData;
 
     #[ORM\Column(type: Types::STRING, length: 45, nullable: true)]

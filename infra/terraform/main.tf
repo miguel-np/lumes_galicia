@@ -33,19 +33,6 @@ provider "aws" {
   }
 }
 
-provider "aws" {
-  alias  = "us-east-1"
-  region = "us-east-1"
-
-  default_tags {
-    tags = {
-      Project     = var.project_name
-      Environment = var.environment
-      ManagedBy   = "Terraform"
-    }
-  }
-}
-
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
@@ -127,10 +114,6 @@ module "s3_cloudfront" {
   environment      = var.environment
   bucket_name      = var.s3_photo_bucket_name
   cloudfront_price_class = var.environment == "prod" ? "PriceClass_100" : "PriceClass_200"
-
-  providers = {
-    aws.us-east-1 = aws.us-east-1
-  }
 
   depends_on = [module.vpc]
 }

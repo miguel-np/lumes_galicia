@@ -16,9 +16,8 @@ monolog:
             level: debug
             formatter: App\Monolog\JsonFormatter
         sentry:
-            type: sentry
-            level: error
-            hub_id: Sentry\State\HubInterface
+            type: service
+            id: Sentry\Monolog\Handler
             channels: ['!event']
         console:
             type: console

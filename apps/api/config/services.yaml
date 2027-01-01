@@ -18,6 +18,11 @@ services:
     _defaults:
         autowire: true
         autoconfigure: true
+    Sentry\Monolog\Handler:
+        arguments:
+            $hub: '@Sentry\State\HubInterface'
+            $level: error
+
     App\:
         resource: '../src/'
         exclude:

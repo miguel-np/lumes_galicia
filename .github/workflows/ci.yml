@@ -137,6 +137,8 @@ jobs:
           composer install --no-progress --prefer-dist --no-interaction
           php bin/console doctrine:migrations:migrate --no-interaction
           php bin/console lexik:jwt:generate-keypair --skip-if-exists
+      - name: Verify the ORM schema after running migrations
+        run: php bin/console doctrine:schema:validate
       - name: All unit, integration and functional tests
         run: vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml --log-junit=test-results.xml
 
