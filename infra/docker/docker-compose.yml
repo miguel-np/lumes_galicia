@@ -119,6 +119,16 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/', { signal: AbortSignal.timeout(20000) }).then(response => { process.exitCode = response.ok ? 0 : 1; }).catch(() => { process.exitCode = 1; });"
+      interval: 5s
+      timeout: 25s
+      retries: 12
+      start_period: 60s
     networks: [lume-net]
 
   ml-model:
