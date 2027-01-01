@@ -123,7 +123,7 @@ APP_ENV=dev
 APP_SECRET=change_me_to_a_random_secret_key_32chars
 
 # Base de datos (valores del docker-compose)
-DATABASE_URL="postgresql://lume:<LOCAL_DB_PASSWORD>_password@127.0.0.1:5432/lume_galicia?serverVersion=16&charset=utf8"
+DATABASE_URL="postgresql://lume:<LOCAL_DB_PASSWORD>@127.0.0.1:5432/lume_galicia?serverVersion=17&charset=utf8"
 
 # Redis (valores del docker-compose)
 REDIS_URL="redis://127.0.0.1:6379"
@@ -187,16 +187,14 @@ chmod 644 apps/api/config/jwt/public.pem
 ### 4.1 Docker Compose
 
 ```bash
-# Levantar todos los servicios
-docker compose up -d
+# Desde la raíz, arrancar el entorno local moderno.
+make up
 
-# Verificar que todos los contenedores están corriendo
-docker compose ps
+# Verificar los contenedores del proyecto local.
+docker compose --env-file .env.local -f infra/docker/docker-compose.yml ps
 
-# Servicios que se levantan:
-# - PostgreSQL 16 + PostGIS (puerto 5432)
-# - Redis 7 (puerto 6379)
-# - Mailpit (puerto 8025, captura emails en desarrollo)
+# PostgreSQL 17 + PostGIS 3.5 (5432), Redis 8 (6379),
+# API (8000), web (3000); todos en loopback.
 ```
 
 ### 4.2 Instalar dependencias

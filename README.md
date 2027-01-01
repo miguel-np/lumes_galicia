@@ -84,8 +84,8 @@ O seguinte diagrama corresponde á proposta histórica de despregamento (non val
               ┌───────────────────┼───────────────────┐
               │                   │                   │
     ┌─────────▼────────┐ ┌───────▼───────┐ ┌─────────▼────────┐
-    │  PostgreSQL 16   │ │   Redis 7     │ │    S3 Buckets    │
-    │  + PostGIS 3.4   │ │  Cache/Queue  │ │  (Images/Assets) │
+    │  PostgreSQL 17   │ │   Redis 8     │ │    S3 Buckets    │
+    │  + PostGIS 3.5   │ │  Cache/Queue  │ │  (Images/Assets) │
     └──────────────────┘ └───────────────┘ └──────────────────┘
               │
     ┌─────────▼──────────────────────────┐

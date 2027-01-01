@@ -79,9 +79,8 @@ Usa exclusivamente una copia local y datos de desarrollo. No es una receta de
 producción ni un despliegue. Desde la raíz, crea un archivo privado `.env.local`
 con `LUMES_DEV_DB_PASSWORD`, `LUMES_DEV_APP_SECRET` y
 `LUMES_DEV_JWT_PASSPHRASE`. Genera los secretos de aplicación y JWT con valores
-diferentes (`openssl rand -hex 32`). Si conservas un volumen local existente,
-conserva su contraseña de PostgreSQL y comprueba la frase de paso de las claves
-JWT locales; no borres volúmenes o claves para resolver un error.
+diferentes (`openssl rand -hex 32`). Conserva los secretos vigentes de cualquier
+volumen moderno existente; no borres volúmenes o claves para resolver un error.
 
 ```bash
 make up
@@ -105,13 +104,23 @@ regresión comprueba recepción posterior al reposo en las colas estándar y de
 revisión. No cambia la configuración de producción. El perfil `ml` es
 independiente y no configura inferencia externa ni requiere un modelo. No se monta ni transmite una imagen real en CI.
 
-Para conservar compatibilidad con los volúmenes previos, el Compose local mantiene
-PostgreSQL 16/PostGIS 3.4 y Redis 7. El entorno de calidad usa PostgreSQL 17 y Redis 8;
-actualizar un volumen existente requiere una migración probada y no forma parte de
-esta corrección. No uses `down --volumes` con tus datos de desarrollo.
+El entorno local utiliza ahora las mismas imágenes fijadas de PostgreSQL
+17/PostGIS 3.5 y Redis 8 que el CI. El proyecto `lume-modern-local`, volúmenes
+`postgres17_data` y `redis8_data` y la red moderna son independientes de la
+configuración anterior (PostgreSQL 16 y Redis 7). Si ejecutabas el entorno antiguo,
+detén sus contenedores con su configuración anterior antes de arrancar la nueva,
+sin eliminar ningún volumen; ambos usan los mismos puertos locales.
 
-El workflow `Local Docker Compose` comprueba la instalación real, salud, rutas
-HTTP, cola y sesión con datos efímeros y secretos sintéticos. No publica imágenes
+El nuevo proyecto comienza vacío: no importa automáticamente registros, claves
+JWT, imágenes ni sesiones del anterior. No es una migración de datos ni una
+actualización in situ. Para migrar datos existentes se requiere un respaldo y
+restauración probados ([PostgreSQL](https://www.postgresql.org/docs/17/upgrading.html),
+[Redis](https://redis.io/docs/latest/operate/oss_and_stack/install/upgrade/standalone/))
+y una revisión separada de consistencia. No uses `down --volumes` con tus datos
+de desarrollo.
+
+El workflow `Local Docker Compose` comprueba el entorno moderno: versiones reales
+del almacén de datos, instalación, salud, rutas HTTP, cola y sesión con datos efímeros y secretos sintéticos. No publica imágenes
 ni realiza despliegues. Si prefieres PHP y Node locales, prepara primero la
 configuración de desarrollo, las claves locales, PostgreSQL y Redis; después
 `npm run dev` inicia ambos servidores desde la raíz sin recrear bases ni cargar
