@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  transpilePackages: ["@lume-galicia/shared-types"],
   images: {
     remotePatterns: [
       {

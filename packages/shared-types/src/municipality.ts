@@ -1,11 +1,14 @@
 import { SeverityLevel, Coordinates, ValidationStatus } from "./report";
 
+// Historical internal data, not a verified official IRDI representation.
+export type LegacyMunicipalRiskLevel = "bajo" | "moderado" | "alto" | "muy_alto" | "critico";
+
 export interface MunicipalityRisk {
   id: string;
   municipality_name: string;
   province: string;
   irdi_score: number;
-  risk_level: SeverityLevel;
+  risk_level: LegacyMunicipalRiskLevel;
   total_reports: number;
   active_incidents: number;
   last_incident_at: string | null;

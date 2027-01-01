@@ -2,34 +2,26 @@
 
 import { useMemo } from "react";
 import Leaflet from "leaflet";
-import type { FrontendSeverity } from "@/lib/adapters";
+import type { SeverityLevel } from "@lume-galicia/shared-types";
+import { severityColors } from "@/lib/domain-presentation";
 
 interface FireMarkerProps {
   latitude: number;
   longitude: number;
-  severity: FrontendSeverity;
+  severity: SeverityLevel;
   isActive?: boolean;
   onClick?: () => void;
 }
 
-const severityColors: Record<FrontendSeverity, string> = {
-  bajo: "#22c55e",
-  moderado: "#eab308",
-  alto: "#f97316",
-  extremo: "#ef4444",
-  critico: "#7c0000",
-};
-
-const severityGlow: Record<FrontendSeverity, string> = {
-  bajo: "rgba(34,197,94,0.5)",
-  moderado: "rgba(234,179,8,0.5)",
-  alto: "rgba(249,115,22,0.5)",
-  extremo: "rgba(239,68,68,0.6)",
-  critico: "rgba(124,0,0,0.7)",
+const severityGlow: Record<SeverityLevel, string> = {
+  low: "rgba(34,197,94,0.5)",
+  medium: "rgba(234,179,8,0.5)",
+  high: "rgba(249,115,22,0.5)",
+  critical: "rgba(239,68,68,0.6)",
 };
 
 export function createFireIcon(
-  severity: FrontendSeverity,
+  severity: SeverityLevel,
   isActive = false
 ): Leaflet.DivIcon {
   const color = severityColors[severity];

@@ -3,9 +3,8 @@
 import type { ModerationSummary } from "@/lib/moderation-api";
 import SeverityBadge from "../ui/SeverityBadge";
 import Button from "../ui/Button";
+import { moderationStatusLabel } from "@/lib/domain-presentation";
 
-const severity = { low: "bajo", medium: "moderado", high: "alto", critical: "critico" } as const;
-const statusLabel = { pending: "Pendente", in_review: "En revisión", approved: "Aprobado", rejected: "Rexeitado" };
 
 interface ModerationCardProps {
   item: ModerationSummary;
@@ -19,8 +18,8 @@ export default function ModerationCard({ item, onClaim, onOpen, isLoading = fals
     <article className="glass-panel flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <SeverityBadge severity={severity[item.severity]} />
-          <span className="text-sm font-medium text-gray-200">{statusLabel[item.status]}</span>
+          <SeverityBadge severity={item.severity} />
+          <span className="text-sm font-medium text-gray-200">{moderationStatusLabel(item.status)}</span>
         </div>
         <p className="text-sm text-gray-400">
           Prioridade {item.priority} · {new Date(item.created_at).toLocaleString("gl-ES", { dateStyle: "medium", timeStyle: "short" })}

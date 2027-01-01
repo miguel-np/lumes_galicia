@@ -151,25 +151,32 @@ paths:
       summary: "Listar avisos publicados"
       description: >
         Solo informes validados por la plataforma; la validación no equivale
-        a confirmación oficial de incendios activos. Se muestra ubicación aproximada
-        y solo descripción revisada.
+        a confirmación oficial de incendios activos. El contrato 2 utiliza los
+        códigos de dominio canónicos. El contrato 1 conserva valores históricos.
       operationId: listPublishedReports
       security: []
       tags:
         - Notificaciones
       parameters:
+        - name: contract
+          in: query
+          schema:
+            type: string
+            enum: ["1", "2"]
+            default: "1"
+          description: "Versión de representación y filtros; los clientes nuevos usan 2."
         - name: severity
           in: query
           schema:
             type: string
-            enum: [bajo, moderado, alto, extremo, critico]
-          description: "Severidad histórica; extremo y critico seleccionan el mismo estado."
+            enum: [low, medium, high, critical, bajo, moderado, alto, extremo, critico]
+          description: "Contrato 2 solo acepta low, medium, high, critical. Contrato 1 acepta bajo, moderado, alto, extremo y critico; extremo y critico seleccionan el mismo estado."
         - name: status
           in: query
           schema:
             type: string
-            enum: [verificado]
-          description: "Solo avisos validados."
+            enum: [validated, verificado]
+          description: "Solo validated (contrato 2) o verificado (contrato 1)."
         - name: page
           in: query
           schema: { type: integer, minimum: 1, default: 1 }
@@ -182,6 +189,12 @@ paths:
         - name: province
           in: query
           schema: { type: string }
+        - name: startDate
+          in: query
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          schema: { type: string, format: date }
       responses:
         "200":
           description: "Página de avisos publicados; sin datos de identidad del informante ni originales privados."
@@ -209,7 +222,7 @@ paths:
                         severity:
                           type: string
                           enum: [low, medium, high, critical, bajo, moderado, alto, critico]
-                        status: { type: string, enum: [verificado] }
+                        status: { type: string, enum: [validated, verificado] }
                         description: { type: string, description: "Texto público expresamente revisado; vacío si no existe. Nunca contiene automáticamente el original." }
                         photoUrl: { type: string, nullable: true }
                         thumbnailUrl: { type: string, nullable: true }
@@ -221,7 +234,7 @@ paths:
                         locationSource: { type: string, nullable: true }
                         addressDescription: { type: string, nullable: true }
         "400":
-          description: "Filtro de severidad o estado desconocido/no público."
+          description: "Versión, filtro de severidad o estado desconocido/no público."
         "429":
           description: "Límite de solicitudes alcanzado."
     post:

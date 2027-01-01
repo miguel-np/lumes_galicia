@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { severityLevels } from "@lume-galicia/shared-types";
+import { severityLabel, severityColors } from "@/lib/domain-presentation";
 
 const integerCount = z.number().int().nonnegative();
 const schema = z.object({
@@ -11,13 +13,6 @@ const schema = z.object({
 }).refine((value) => Object.values(value.by_severity).reduce((sum, count) => sum + count, 0) === value.total && Date.parse(value.window_end) - Date.parse(value.window_start) === 86_400_000);
 
 type Stats = z.infer<typeof schema>;
-const severities = [
-  { key: "low", label: "Baixo", color: "bg-green-500" },
-  { key: "medium", label: "Moderado", color: "bg-yellow-500" },
-  { key: "high", label: "Alto", color: "bg-orange-500" },
-  { key: "critical", label: "Crítico", color: "bg-red-500" },
-] as const;
-
 export default function PublishedReportStats() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [failed, setFailed] = useState(false);
@@ -54,10 +49,10 @@ export default function PublishedReportStats() {
             <p className="mb-1 text-sm font-medium text-gray-100">Total: {stats.total}</p>
             <p className="mb-2 text-xs text-gray-300">Actualizado ás {new Intl.DateTimeFormat("gl-ES", { timeStyle: "short", timeZone: "Europe/Madrid" }).format(new Date(stats.window_end))}</p>
             <div className="flex flex-wrap gap-1.5">
-              {severities.map(({ key, label, color }) => (
+              {severityLevels.map((key) => (
                 <span key={key} className="flex items-center gap-1.5 rounded-full bg-gray-800 px-2 py-1 text-xs text-gray-200">
-                  <span className={`h-2 w-2 rounded-full ${color}`} aria-hidden="true" />
-                  {label}: {stats.by_severity[key]}
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: severityColors[key] }} aria-hidden="true" />
+                  {severityLabel(key)}: {stats.by_severity[key]}
                 </span>
               ))}
             </div>

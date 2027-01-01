@@ -90,6 +90,52 @@ class IncidentsEndpointTest extends IsolatedWebTestCase
         }
     }
 
+    public function testCanonicalContractFiltersEverySeverityWithoutExposingPrivateStates(): void
+    {
+        $client = static::createClient();
+        $em = static::entityManager();
+        foreach (SeverityLevel::cases() as $severity) {
+            $this->createReport($em, $severity, ValidationStatus::VALIDATED);
+            $this->createReport($em, $severity, ValidationStatus::PENDING);
+            $this->createReport($em, $severity, ValidationStatus::REJECTED);
+        }
+        foreach (SeverityLevel::cases() as $severity) {
+            $data = $this->getList($client, ['contract' => '2', 'severity' => $severity->value, 'status' => 'validated']);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame(1, $data['total']);
+            self::assertSame($severity->value, $data['items'][0]['severity']);
+            self::assertSame('validated', $data['items'][0]['status']);
+        }
+
+        foreach (['unknown', 'extremo', 'bajo'] as $severity) {
+            $data = $this->getList($client, ['contract' => '2', 'severity' => $severity]);
+            self::assertResponseStatusCodeSame(400);
+            self::assertArrayNotHasKey('items', $data);
+        }
+        foreach (['pending', 'rejected', 'verificado'] as $status) {
+            $data = $this->getList($client, ['contract' => '2', 'status' => $status]);
+            self::assertResponseStatusCodeSame(400);
+            self::assertArrayNotHasKey('items', $data);
+        }
+    }
+
+    public function testLegacyContractRetainsItsDocumentedAliases(): void
+    {
+        $client = static::createClient();
+        $em = static::entityManager();
+        $this->createReport($em, SeverityLevel::CRITICAL);
+        $this->createReport($em, SeverityLevel::HIGH);
+        foreach (['extremo', 'critico'] as $severity) {
+            $data = $this->getList($client, ['severity' => $severity, 'status' => 'verificado']);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame(1, $data['total']);
+            self::assertSame('critico', $data['items'][0]['severity']);
+            self::assertSame('verificado', $data['items'][0]['status']);
+        }
+        $this->getList($client, ['contract' => 'unexpected']);
+        self::assertResponseStatusCodeSame(400);
+    }
+
     public function testItFiltersByStatus(): void
     {
         $client = static::createClient();

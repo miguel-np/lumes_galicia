@@ -5,6 +5,7 @@ import type {
   ModerationStatus,
   ModerationQueueItem,
   MunicipalityRisk as SharedMunicipalityRisk,
+  LegacyMunicipalRiskLevel,
   FireIncident,
   Coordinates,
   PaginatedResponse,
@@ -24,26 +25,12 @@ export type {
   ApiResponse,
 };
 
-export type FrontendSeverity = "bajo" | "moderado" | "alto" | "extremo" | "critico";
-
-export type FrontendReportStatus =
-  | "pendiente"
-  | "verificado"
-  | "rechazado"
-  | "atendido";
-
-export type ModerationFrontendStatus =
-  | "pendiente"
-  | "en_revision"
-  | "aprobado"
-  | "rechazado";
-
 export interface FireReport {
   id: string;
   latitude: number;
   longitude: number;
-  severity: FrontendSeverity;
-  status: FrontendReportStatus;
+  severity: SeverityLevel;
+  status: ValidationStatus;
   description: string;
   photoUrl: string | null;
   thumbnailUrl: string | null;
@@ -66,8 +53,8 @@ export interface FireReportPaginated {
 export interface FireReportFilters {
   page?: number;
   limit?: number;
-  severity?: string;
-  status?: string;
+  severity?: SeverityLevel;
+  status?: "validated";
   municipality?: string;
   province?: string;
   startDate?: string;
@@ -81,7 +68,7 @@ export interface ModerationItem {
   reportId: string;
   photoUrl: string;
   thumbnailUrl: string;
-  status: ModerationFrontendStatus;
+  status: ModerationStatus;
   validationResults: ValidationResults;
   report: FireReport;
   moderatorId: string | null;
@@ -124,7 +111,7 @@ export interface MunicipalityRisk {
   municipalityId: string;
   name: string;
   province: string;
-  riskLevel: FrontendSeverity;
+  riskLevel: LegacyMunicipalRiskLevel;
   activeFires: number;
   fireDensity: number;
   coordinates: [number, number][];
@@ -146,36 +133,6 @@ export interface SubmitReportResponse {
   message: string;
 }
 
-const severityToFrontend: Record<string, FrontendSeverity> = {
-  bajo: "bajo",
-  moderado: "moderado",
-  alto: "alto",
-  muy_alto: "extremo",
-  extremo: "extremo",
-  critico: "critico",
-  BAJO: "bajo",
-  MODERADO: "moderado",
-  ALTO: "alto",
-  MUY_ALTO: "extremo",
-  CRITICO: "critico",
-};
-
-const statusToFrontend: Record<string, FrontendReportStatus> = {
-  pendiente: "pendiente",
-  en_validacion: "pendiente",
-  validado: "verificado",
-  publicado: "atendido",
-  rechazado: "rechazado",
-};
-
-export function mapSeverity(severity: string): FrontendSeverity {
-  return severityToFrontend[severity] ?? "moderado";
-}
-
-export function mapReportStatus(status: string): FrontendReportStatus {
-  return statusToFrontend[status] ?? "pendiente";
-}
-
 export function adaptCitizenReportToFireReport(
   report: CitizenReport
 ): FireReport {
@@ -183,8 +140,8 @@ export function adaptCitizenReportToFireReport(
     id: report.id,
     latitude: report.coordinates.lat,
     longitude: report.coordinates.lng,
-    severity: mapSeverity(report.severity),
-    status: mapReportStatus(report.status),
+    severity: report.severity,
+    status: report.status,
     description: report.description,
     photoUrl: report.images[0] ?? null,
     thumbnailUrl: report.images[0] ?? null,
@@ -200,13 +157,13 @@ export function adaptCitizenReportToFireReport(
 export function adaptModerationItem(
   item: ModerationQueueItem & { latitude: number; longitude: number; description: string; municipality: string; province: string; updated_at: string; address?: string; validationResults?: ValidationResults; notes?: string | null }
 ): ModerationItem {
-  const severity = mapSeverity(item.report_severity);
+  const severity = item.report_severity;
   const report: FireReport = {
     id: item.report_id,
     latitude: item.latitude,
     longitude: item.longitude,
     severity,
-    status: "pendiente",
+    status: "pending",
     description: item.description ?? "",
     photoUrl: item.report_images[0] ?? null,
     thumbnailUrl: item.report_images[0] ?? null,
@@ -223,7 +180,7 @@ export function adaptModerationItem(
     reportId: item.report_id,
     photoUrl: item.report_images[0] ?? "",
     thumbnailUrl: item.report_images[0] ?? "",
-    status: item.status as ModerationFrontendStatus,
+    status: item.status,
     validationResults: item.validationResults ?? {
       exifAnalysis: null,
       perceptualHash: null,
@@ -254,7 +211,7 @@ export function adaptMunicipalityRisk(
     municipalityId: risk.id,
     name: risk.municipality_name,
     province: risk.province,
-    riskLevel: mapSeverity(risk.risk_level),
+    riskLevel: risk.risk_level,
     activeFires: risk.active_incidents,
     fireDensity: risk.historical_data.incidents_last_30_days / 30,
     coordinates: polygonCoords,

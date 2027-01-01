@@ -85,6 +85,12 @@ final readonly class PublicIncidentController
             );
         }
 
+        $contract = $request->query->get('contract', '1');
+        if (!in_array($contract, ['1', '2'], true)) {
+            return new JsonResponse(['error' => 'Unsupported report contract'], Response::HTTP_BAD_REQUEST);
+        }
+        $canonical = '2' === $contract;
+
         $page = max(1, (int) $request->query->get('page', '1'));
         $limit = min(max(1, (int) $request->query->get('limit', '20')), 100);
         $severity = $request->query->get('severity');
@@ -98,18 +104,19 @@ final readonly class PublicIncidentController
 
         $qb = $this->entityManager->getRepository(CitizenReport::class)->createQueryBuilder('r');
 
-        if (null !== $status && '' !== $status && 'verificado' !== $status) {
+        if (null !== $status && '' !== $status && ($canonical ? ValidationStatus::VALIDATED->value : 'verificado') !== $status) {
             return new JsonResponse(['error' => 'Only published reports are available publicly'], Response::HTTP_BAD_REQUEST);
         }
         $qb->andWhere('r.validationStatus = :status')
             ->setParameter('status', ValidationStatus::VALIDATED);
 
         if (null !== $severity && '' !== $severity) {
-            $severityEnum = self::FRONTEND_SEVERITY_MAP[$severity] ?? null;
-            if (null !== $severityEnum) {
-                $qb->andWhere('r.severityLevel = :severity')
-                   ->setParameter('severity', $severityEnum);
+            $severityEnum = $canonical ? SeverityLevel::tryFrom($severity) : (self::FRONTEND_SEVERITY_MAP[$severity] ?? null);
+            if (null === $severityEnum) {
+                return new JsonResponse(['error' => 'Unknown report severity'], Response::HTTP_BAD_REQUEST);
             }
+            $qb->andWhere('r.severityLevel = :severity')
+                ->setParameter('severity', $severityEnum);
         }
 
         if (null !== $municipality && '' !== $municipality) {
@@ -145,8 +152,8 @@ final readonly class PublicIncidentController
         foreach ($reports as $report) {
             $items[] = PublicReportDto::fromEntity(
                 $report,
-                self::SEVERITY_TO_FRONTEND[$report->getSeverityLevel()->value],
-                self::STATUS_TO_FRONTEND[$report->getValidationStatus()->value],
+                $canonical ? $report->getSeverityLevel()->value : self::SEVERITY_TO_FRONTEND[$report->getSeverityLevel()->value],
+                $canonical ? $report->getValidationStatus()->value : self::STATUS_TO_FRONTEND[$report->getValidationStatus()->value],
             );
         }
 

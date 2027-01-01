@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { severityLevels, moderationStatuses } from "@lume-galicia/shared-types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const dateSchema = z.string().refine((value) => Number.isFinite(Date.parse(value)));
-const statusSchema = z.enum(["pending", "in_review", "approved", "rejected"]);
-const severitySchema = z.enum(["low", "medium", "high", "critical"]);
+const statusSchema = z.enum(moderationStatuses);
+const severitySchema = z.enum(severityLevels);
 const summarySchema = z.object({
   id: z.uuid(),
   status: statusSchema,

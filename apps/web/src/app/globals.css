@@ -12,11 +12,6 @@
   --color-danger-700: #bf1a1a;
   --color-heat-500: #ff6f0f;
   --color-heat-600: #f05305;
-  --severity-bajo: #22c55e;
-  --severity-moderado: #eab308;
-  --severity-alto: #f97316;
-  --severity-extremo: #ef4444;
-  --severity-critico: #7c0000;
 }
 
 @layer base {
@@ -59,28 +54,6 @@
 
   .severity-dot {
     @apply inline-block h-3 w-3 rounded-full;
-  }
-
-  .severity-dot-bajo {
-    background-color: var(--severity-bajo);
-  }
-
-  .severity-dot-moderado {
-    background-color: var(--severity-moderado);
-  }
-
-  .severity-dot-alto {
-    background-color: var(--severity-alto);
-  }
-
-  .severity-dot-extremo {
-    background-color: var(--severity-extremo);
-    animation: pulse 1.5s infinite;
-  }
-
-  .severity-dot-critico {
-    background-color: var(--severity-critico);
-    animation: pulse 1s infinite;
   }
 
   .glass-panel {
