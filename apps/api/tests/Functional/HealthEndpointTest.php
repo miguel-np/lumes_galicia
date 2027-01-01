@@ -41,7 +41,7 @@ class HealthEndpointTest extends IsolatedWebTestCase
         foreach ($data['services'] as $name => $service) {
             $this->assertIsArray($service, "Service '{$name}' should be an array");
             $this->assertArrayHasKey('status', $service, "Service '{$name}' should have a status key");
-            $this->assertContains($service['status'], ['healthy', 'degraded', 'unhealthy']);
+            $this->assertContains($service['status'], ['healthy', 'degraded', 'unhealthy', 'not_checked']);
         }
     }
 
@@ -104,5 +104,20 @@ class HealthEndpointTest extends IsolatedWebTestCase
             $data['timestamp'],
             'Timestamp should be in ISO 8601 format',
         );
+    }
+
+    public function testHealthClaimsOnlyCoreReadinessWithoutExternalProviderCalls(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/api/health');
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('core_readiness', $data['scope']);
+        self::assertSame('healthy', $data['services']['database']['status']);
+        self::assertSame('healthy', $data['services']['redis']['status']);
+        foreach (['google_vision', 'aws_rekognition', 'hive_moderation'] as $optional) {
+            self::assertSame('not_checked', $data['services'][$optional]['status']);
+            self::assertArrayNotHasKey('message', $data['services'][$optional]);
+        }
     }
 }
