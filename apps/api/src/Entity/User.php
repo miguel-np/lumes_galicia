@@ -13,7 +13,6 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'users')]
-#[ORM\Index(name: 'idx_users_email', columns: ['email'])]
 #[ORM\UniqueConstraint(name: 'uniq_users_email', columns: ['email'])]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
@@ -26,22 +25,22 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private string $email;
 
     /** @var list<string> */
-    #[ORM\Column(type: Types::JSON)]
+    #[ORM\Column(type: Types::JSONB)]
     private array $roles = [];
 
     #[ORM\Column(type: Types::STRING)]
     private string $password;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 1.0])]
     private float $reputationScore = 1.0;
 
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $totalReports = 0;
 
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $validatedReports = 0;
 
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $rejectedReports = 0;
 
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]

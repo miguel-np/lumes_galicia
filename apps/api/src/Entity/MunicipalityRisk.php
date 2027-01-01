@@ -11,6 +11,7 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity(repositoryClass: MunicipalityRiskRepository::class)]
 #[ORM\Table(name: 'municipality_risks')]
+#[ORM\Index(name: 'idx_municipality_risks_geometry', columns: ['geometry'], flags: ['spatial'])]
 #[ORM\UniqueConstraint(name: 'uniq_mr_code', columns: ['municipality_code'])]
 class MunicipalityRisk
 {
@@ -25,16 +26,16 @@ class MunicipalityRisk
     #[ORM\Column(type: Types::STRING, length: 150)]
     private string $municipalityName;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 0.0])]
     private float $irdiScore = 0.0;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 0.0])]
     private float $fireHistoryScore = 0.0;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 0.0])]
     private float $vegetationScore = 0.0;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 0.0])]
     private float $climateScore = 0.0;
 
     #[ORM\Column(type: 'geography', nullable: true)]
