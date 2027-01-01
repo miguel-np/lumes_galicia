@@ -7,6 +7,10 @@ parameters:
     env(AWS_REKOGNITION_REGION): 'eu-west-1'
     env(REDIS_URL): 'redis://127.0.0.1:6379'
     env(JWT_TOKEN_TTL): '3600'
+    env(CIRCUIT_BREAKER_THRESHOLD): '0.3'
+    env(CIRCUIT_BREAKER_WINDOW): '60'
+    env(CIRCUIT_BREAKER_COOLDOWN): '600'
+    env(CIRCUIT_BREAKER_MIN_REQUESTS): '5'
     env(REPORT_SIMILARITY_MAX_DISTANCE): '8'
     env(REPORT_SIMILARITY_RADIUS_METERS): '1000'
 
@@ -31,20 +35,46 @@ services:
     App\Service\FirmsService:
         arguments:
             $firmsApiKey: '%env(string:NASA_FIRMS_API_KEY)%'
+            $circuitBreaker: '@app.breaker.firms'
     App\Service\MeteoGaliciaService:
         arguments:
             $meteoGaliciaApiKey: '%env(string:METEOGALICIA_API_KEY)%'
+            $circuitBreaker: '@app.breaker.meteo'
 
     App\Service\MeteoGaliciaServiceInterface: '@App\Service\MeteoGaliciaService'
     App\Service\FirmsServiceInterface: '@App\Service\FirmsService'
 
     App\Service\CircuitBreakerService:
+        abstract: true
         arguments:
+            $redisUrl: '%env(string:REDIS_URL)%'
+            $environment: '%kernel.environment%'
             $failureThreshold: '%env(float:CIRCUIT_BREAKER_THRESHOLD)%'
             $windowSeconds: '%env(int:CIRCUIT_BREAKER_WINDOW)%'
             $cooldownSeconds: '%env(int:CIRCUIT_BREAKER_COOLDOWN)%'
-    App\Service\CircuitBreakerInterface: '@App\Service\CircuitBreakerService'
+            $minimumRequests: '%env(int:CIRCUIT_BREAKER_MIN_REQUESTS)%'
+    app.breaker.firms:
+        parent: App\Service\CircuitBreakerService
+        arguments: { $provider: 'firms' }
+    app.breaker.meteo:
+        parent: App\Service\CircuitBreakerService
+        arguments: { $provider: 'meteo' }
+    app.breaker.google:
+        parent: App\Service\CircuitBreakerService
+        arguments: { $provider: 'google-vision' }
+    app.breaker.aws:
+        parent: App\Service\CircuitBreakerService
+        arguments: { $provider: 'aws-rekognition' }
+    app.breaker.hive:
+        parent: App\Service\CircuitBreakerService
+        arguments: { $provider: 'hive-moderation' }
+
     App\Service\Reputation\ReputationServiceInterface: '@App\Service\Reputation\ReputationService'
+    App\Service\Scoring\ImageScoringService:
+        arguments:
+            $googleCircuitBreaker: '@app.breaker.google'
+            $awsCircuitBreaker: '@app.breaker.aws'
+            $hiveCircuitBreaker: '@app.breaker.hive'
     App\Service\Scoring\ImageScoringServiceInterface: '@App\Service\Scoring\ImageScoringService'
     App\Service\Validation\ExifValidationServiceInterface: '@App\Service\Validation\ExifValidationService'
     App\Service\Validation\PerceptualHashServiceInterface: '@App\Service\Validation\PerceptualHashService'

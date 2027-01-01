@@ -24,7 +24,7 @@ class MeteoGaliciaServiceTest extends TestCase
         $this->riskRepository = $this->createMock(MunicipalityRiskRepository::class);
     }
 
-    public function testItReturnsDefaultConditionsWhenNoApiKey(): void
+    public function testItReturnsUnknownWhenNoApiKey(): void
     {
         $this->circuitBreaker->expects($this->never())
             ->method('isAvailable');
@@ -38,13 +38,7 @@ class MeteoGaliciaServiceTest extends TestCase
 
         $result = $service->getCurrentConditions(42.88, -8.54);
 
-        $this->assertSame([
-            'temperature' => 20.0,
-            'humidity' => 60.0,
-            'windSpeed' => 10.0,
-            'windDirection' => 0.0,
-            'precipitation' => 0.0,
-        ], $result);
+        $this->assertNull($result);
     }
 
     public function testItCalculatesHighFireRiskForHotDryWindyWeather(): void
@@ -111,13 +105,7 @@ class MeteoGaliciaServiceTest extends TestCase
 
         $result = $service->getCurrentConditions(43.37, -8.40);
 
-        $this->assertSame([
-            'temperature' => 20.0,
-            'humidity' => 60.0,
-            'windSpeed' => 10.0,
-            'windDirection' => 0.0,
-            'precipitation' => 0.0,
-        ], $result);
+        $this->assertNull($result);
     }
 
     public function testItMapsMunicipalityCodesToCoordinates(): void
@@ -214,7 +202,7 @@ class MeteoGaliciaServiceTest extends TestCase
         $this->assertSame(0.0, $result['precipitation']);
     }
 
-    public function testItParsesForecastResponseWithDefaultsForMissingData(): void
+    public function testItRejectsForecastResponseWithMissingData(): void
     {
         $service = new MeteoGaliciaService(
             $this->httpClient,
@@ -227,11 +215,7 @@ class MeteoGaliciaServiceTest extends TestCase
 
         $result = $method->invoke($service, ['forecast' => ['day1' => []]]);
 
-        $this->assertSame(20.0, $result['temperature']);
-        $this->assertSame(60.0, $result['humidity']);
-        $this->assertSame(10.0, $result['windSpeed']);
-        $this->assertSame(0.0, $result['windDirection']);
-        $this->assertSame(0.0, $result['precipitation']);
+        $this->assertNull($result);
     }
 
     public function testCircuitBreakerPreventsApiCallWhenOpen(): void
@@ -251,13 +235,7 @@ class MeteoGaliciaServiceTest extends TestCase
 
         $result = $service->getCurrentConditions(42.23, -8.71);
 
-        $this->assertSame([
-            'temperature' => 20.0,
-            'humidity' => 60.0,
-            'windSpeed' => 10.0,
-            'windDirection' => 0.0,
-            'precipitation' => 0.0,
-        ], $result);
+        $this->assertNull($result);
     }
 
     public function testUpdateClimateScoresReturnsZeroWithEmptyRepository(): void
@@ -275,5 +253,22 @@ class MeteoGaliciaServiceTest extends TestCase
         $updated = $service->updateClimateScores();
 
         $this->assertSame(0, $updated);
+    }
+
+    public function testUnavailableWeatherDoesNotRefreshPersistedClimateRisk(): void
+    {
+        $risk = new \App\Entity\MunicipalityRisk();
+        $risk->setMunicipalityCode('15078');
+        $risk->setClimateScore(0.7);
+        $previous = new \DateTimeImmutable('-1 day');
+        $risk->setLastUpdated($previous);
+        $this->riskRepository->method('findAllOrderedByRisk')->willReturn([$risk]);
+        $this->riskRepository->expects(self::never())->method('save');
+        $this->riskRepository->expects(self::never())->method('flush');
+
+        $service = new MeteoGaliciaService($this->httpClient, $this->circuitBreaker, $this->riskRepository, '');
+        self::assertSame(0, $service->updateClimateScores());
+        self::assertSame(0.7, $risk->getClimateScore());
+        self::assertSame($previous->format('U.u'), $risk->getLastUpdated()->format('U.u'));
     }
 }

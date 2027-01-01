@@ -24,12 +24,12 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
     /**
      * Fetch current weather conditions for a specific location.
      *
-     * @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float}
+     * @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float}|null
      */
-    public function getCurrentConditions(float $lat, float $lng): array
+    public function getCurrentConditions(float $lat, float $lng): ?array
     {
-        if ('' === $this->meteoGaliciaApiKey || !$this->circuitBreaker->isAvailable()) {
-            return $this->getDefaultConditions();
+        if ('' === $this->meteoGaliciaApiKey || !is_finite($lat) || !is_finite($lng) || abs($lat) > 90 || abs($lng) > 180 || !$this->circuitBreaker->isAvailable()) {
+            return null;
         }
 
         try {
@@ -41,19 +41,22 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
                     'format' => 'json',
                 ],
                 'timeout' => 10,
+                'max_duration' => 15,
+                'max_redirects' => 0,
             ]);
 
-            $data = $response->toArray();
+            $weather = $this->parseForecastResponse($response->toArray());
+            if (null === $weather) {
+                throw new \UnexpectedValueException('Incomplete forecast.');
+            }
             $this->circuitBreaker->recordSuccess();
 
-            return $this->parseForecastResponse($data);
-        } catch (\Throwable $e) {
+            return $weather;
+        } catch (\Throwable) {
             $this->circuitBreaker->recordFailure();
-            $this->logger?->warning('MeteoGaliciaService: API failed: {message}', [
-                'message' => $e->getMessage(),
-            ]);
+            $this->logger?->warning('MeteoGalicia request or forecast validation failed.');
 
-            return $this->getDefaultConditions();
+            return null;
         }
     }
 
@@ -73,6 +76,9 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
             }
 
             $weather = $this->getCurrentConditions($coords['lat'], $coords['lng']);
+            if (null === $weather) {
+                continue;
+            }
             $climateScore = $this->calculateFireRiskFromWeather($weather);
 
             $risk->setClimateScore($climateScore);
@@ -113,18 +119,6 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
         return round(min(1.0, max(0.0, $score)), 4);
     }
 
-    /** @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float} */
-    private function getDefaultConditions(): array
-    {
-        return [
-            'temperature' => 20.0,
-            'humidity' => 60.0,
-            'windSpeed' => 10.0,
-            'windDirection' => 0.0,
-            'precipitation' => 0.0,
-        ];
-    }
-
     /**
      * @return array{lat: float, lng: float}|null
      */
@@ -144,19 +138,42 @@ final readonly class MeteoGaliciaService implements MeteoGaliciaServiceInterface
     /**
      * @param array<string, mixed> $data
      *
-     * @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float}
+     * @return array{temperature: float, humidity: float, windSpeed: float, windDirection: float, precipitation: float}|null
      */
-    private function parseForecastResponse(array $data): array
+    private function parseForecastResponse(array $data): ?array
     {
-        $forecast = $data['forecast'] ?? $data['prediction'] ?? [];
-        $today = $forecast['day1'] ?? $forecast[0] ?? [];
+        $forecast = $data['forecast'] ?? $data['prediction'] ?? null;
+        if (!is_array($forecast)) {
+            return null;
+        }
+        $today = $forecast['day1'] ?? $forecast[0] ?? null;
+        if (!is_array($today)) {
+            return null;
+        }
 
-        return [
-            'temperature' => (float) ($today['temperature'] ?? $today['temp'] ?? $today['t'] ?? 20.0),
-            'humidity' => (float) ($today['humidity'] ?? $today['hum'] ?? $today['h'] ?? 60.0),
-            'windSpeed' => (float) ($today['windSpeed'] ?? $today['wind'] ?? $today['w'] ?? 10.0),
-            'windDirection' => (float) ($today['windDirection'] ?? $today['dir'] ?? 0.0),
-            'precipitation' => (float) ($today['precipitation'] ?? $today['precip'] ?? $today['p'] ?? 0.0),
+        $values = [
+            'temperature' => $today['temperature'] ?? $today['temp'] ?? $today['t'] ?? null,
+            'humidity' => $today['humidity'] ?? $today['hum'] ?? $today['h'] ?? null,
+            'windSpeed' => $today['windSpeed'] ?? $today['wind'] ?? $today['w'] ?? null,
+            'windDirection' => $today['windDirection'] ?? $today['dir'] ?? null,
+            'precipitation' => $today['precipitation'] ?? $today['precip'] ?? $today['p'] ?? null,
         ];
+        foreach ($values as $value) {
+            if (!is_numeric($value) || !is_finite((float) $value)) {
+                return null;
+            }
+        }
+        $temperature = (float) $values['temperature'];
+        $humidity = (float) $values['humidity'];
+        $windSpeed = (float) $values['windSpeed'];
+        $windDirection = (float) $values['windDirection'];
+        $precipitation = (float) $values['precipitation'];
+        if ($temperature < -80 || $temperature > 70 || $humidity < 0 || $humidity > 100
+            || $windSpeed < 0 || $windSpeed > 300 || $windDirection < 0 || $windDirection > 360
+            || $precipitation < 0 || $precipitation > 1000) {
+            return null;
+        }
+
+        return ['temperature' => $temperature, 'humidity' => $humidity, 'windSpeed' => $windSpeed, 'windDirection' => $windDirection, 'precipitation' => $precipitation];
     }
 }
