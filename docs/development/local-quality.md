@@ -71,6 +71,13 @@ base existente. Si no hace falta purgar o cargar fixtures, utiliza la migración
 expresa de la sección anterior. Las pruebas de esta barrera simulan los
 comandos; no eliminan ninguna base ni cargan datos en un entorno real.
 
+## Diagnóstico local de fuentes y colas
+
+Para consultar metadatos de la instantánea térmica y las colas persistidas sin
+contactar proveedores ni procesar mensajes, consulta el [diagnóstico de
+ingesta](local-ingestion-diagnostics.md). Es una medición puntual, no una prueba
+de disponibilidad del sistema ni de fuentes oficiales de incendios.
+
 ## Qué está y qué no está validado
 
 Los workflows comprueban instalación limpia, migraciones, lint y análisis
