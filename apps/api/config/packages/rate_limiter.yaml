@@ -4,6 +4,12 @@ framework:
             policy: 'token_bucket'
             limit: 5
             rate: { interval: '60 minutes' }
+        registration:
+            policy: 'token_bucket'
+            limit: 5
+            rate: { interval: '60 minutes' }
+            cache_pool: cache.registration_throttling
+            lock_factory: lock.registration.factory
         authenticated_report:
             policy: 'token_bucket'
             limit: 30

@@ -2,3 +2,4 @@ framework:
     lock:
         resources:
             login: '%env(REDIS_RATE_LIMITER_URL)%'
+            registration: '%env(REDIS_RATE_LIMITER_URL)%'

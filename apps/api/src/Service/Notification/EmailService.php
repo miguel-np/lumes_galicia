@@ -20,48 +20,44 @@ final readonly class EmailService implements EmailServiceInterface
 
     public function sendRegistrationConfirmation(string $toEmail, string $userId): void
     {
-        $html = $this->twig->render('emails/registration_confirmation.html.twig', [
-            'email' => $toEmail,
-            'userId' => $userId,
-        ]);
-
-        $email = (new Email())
-            ->from('no-reply@lumegalicia.gal')
-            ->to($toEmail)
-            ->subject('Conta creada — Lume Galicia')
-            ->html($html);
-
         try {
-            $this->mailer->send($email);
-            $this->logger?->info('EmailService: registration confirmation sent to {email}', ['email' => $toEmail]);
-        } catch (\Throwable $e) {
-            $this->logger?->error('EmailService: failed to send registration email: {message}', [
-                'message' => $e->getMessage(),
+            $html = $this->twig->render('emails/registration_confirmation.html.twig', [
+                'email' => $toEmail,
+                'userId' => $userId,
             ]);
+
+            $email = (new Email())
+                ->from('no-reply@lumegalicia.gal')
+                ->to($toEmail)
+                ->subject('Conta creada — Lume Galicia')
+                ->html($html);
+
+            $this->mailer->send($email);
+            $this->logger?->info('Registration notification sent');
+        } catch (\Throwable) {
+            $this->logger?->warning('Registration notification unavailable');
         }
     }
 
     public function sendReportStatusUpdate(string $toEmail, string $reportId, string $status, ?string $notes = null): void
     {
-        $html = $this->twig->render('emails/report_status_update.html.twig', [
-            'reportId' => $reportId,
-            'status' => $status,
-            'notes' => $notes,
-        ]);
-
-        $email = (new Email())
-            ->from('no-reply@lumegalicia.gal')
-            ->to($toEmail)
-            ->subject('Actualización do teu reporte — Lume Galicia')
-            ->html($html);
-
         try {
-            $this->mailer->send($email);
-            $this->logger?->info('EmailService: status update sent for report {reportId}', ['reportId' => $reportId]);
-        } catch (\Throwable $e) {
-            $this->logger?->error('EmailService: failed to send status update: {message}', [
-                'message' => $e->getMessage(),
+            $html = $this->twig->render('emails/report_status_update.html.twig', [
+                'reportId' => $reportId,
+                'status' => $status,
+                'notes' => $notes,
             ]);
+
+            $email = (new Email())
+                ->from('no-reply@lumegalicia.gal')
+                ->to($toEmail)
+                ->subject('Actualización do teu reporte — Lume Galicia')
+                ->html($html);
+
+            $this->mailer->send($email);
+            $this->logger?->info('Report status notification sent');
+        } catch (\Throwable) {
+            $this->logger?->warning('Report status notification unavailable');
         }
     }
 }

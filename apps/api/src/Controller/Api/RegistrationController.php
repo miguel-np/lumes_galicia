@@ -8,6 +8,7 @@ use App\Dto\RegisterUserDto;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Notification\EmailServiceInterface;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -24,7 +25,7 @@ final readonly class RegistrationController
         private UserPasswordHasherInterface $passwordHasher,
         private UserRepository $userRepository,
         private ValidatorInterface $validator,
-        private RateLimiterFactory $anonymousReportLimiter,
+        private RateLimiterFactory $registrationLimiter,
         private EmailServiceInterface $emailService,
         private ?LoggerInterface $logger = null,
     ) {
@@ -32,20 +33,41 @@ final readonly class RegistrationController
 
     public function register(Request $request): JsonResponse
     {
-        $limiter = $this->anonymousReportLimiter->create($request->getClientIp());
-        $limit = $limiter->consume();
+        try {
+            $limit = $this->registrationLimiter->create($request->getClientIp())->consume();
+        } catch (\Throwable) {
+            $this->logger?->warning('Registration rate limiter unavailable');
+
+            return new JsonResponse(['error' => 'Registro temporalmente no disponible'], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
 
         if (!$limit->isAccepted()) {
             return new JsonResponse(
                 ['error' => 'Demasiadas solicitudes. Inténtalo más tarde.'],
                 Response::HTTP_TOO_MANY_REQUESTS,
+                ['Retry-After' => (string) max(1, $limit->getRetryAfter()->getTimestamp() - time())],
             );
         }
 
-        $data = json_decode($request->getContent(), true);
+        $content = $request->getContent();
+        if (\strlen($content) > 32768) {
+            return new JsonResponse(['error' => 'Solicitud demasiado grande'], Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        }
 
-        if (!\is_array($data)) {
+        try {
+            $data = json_decode($content, true, 16, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
             return new JsonResponse(['error' => 'Cuerpo JSON no válido'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!\is_array($data) || !is_string($data['email'] ?? null) || !is_string($data['password'] ?? null)) {
+            return new JsonResponse(['error' => 'Cuerpo JSON no válido'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (\strlen($data['password']) > \Symfony\Component\PasswordHasher\PasswordHasherInterface::MAX_PASSWORD_LENGTH) {
+            return new JsonResponse(['error' => 'Error de validación', 'violations' => [
+                ['property' => 'password', 'message' => 'La contraseña es demasiado larga'],
+            ]], Response::HTTP_BAD_REQUEST);
         }
 
         $dto = RegisterUserDto::fromRequest($data);
@@ -75,10 +97,22 @@ final readonly class RegistrationController
         $user->setPassword($this->passwordHasher->hashPassword($user, $dto->password));
         $user->setRoles(['ROLE_USER']);
 
-        $this->entityManager->persist($user);
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->persist($user);
+            $this->entityManager->flush();
+        } catch (UniqueConstraintViolationException) {
+            // The unique index is authoritative if another request inserted
+            // the same email between our lookup and flush.
+            return new JsonResponse(['error' => 'Este email ya está registrado'], Response::HTTP_CONFLICT);
+        }
 
-        $this->emailService->sendRegistrationConfirmation($user->getEmail(), $user->getId()->toRfc4122());
+        try {
+            $this->emailService->sendRegistrationConfirmation($user->getEmail(), $user->getId()->toRfc4122());
+        } catch (\Throwable) {
+            // A notification outage must not turn a committed registration
+            // into a misleading failure. Never log email or exception text.
+            $this->logger?->warning('Registration notification unavailable');
+        }
 
         $this->logger?->info('RegistrationController: user registered', [
             'userId' => $user->getId()->toRfc4122(),

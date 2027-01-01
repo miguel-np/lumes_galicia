@@ -104,6 +104,79 @@ class RegistrationEndpointTest extends IsolatedWebTestCase
         $this->assertArrayHasKey('violations', $data);
     }
 
+    public function testOversizedRegistrationIsRejectedBeforePasswordHashing(): void
+    {
+        $client = static::createClient();
+        $this->postRegistration($client, ['email' => 'example@example.invalid', 'password' => str_repeat('x', 40000)]);
+        self::assertResponseStatusCodeSame(413);
+        $this->postRegistration($client, ['email' => 'example@example.invalid', 'password' => str_repeat('x', 4097)]);
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(0, (int) static::entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM users'));
+    }
+
+    public function testMalformedAndOverlongRegistrationFieldsAreRejected(): void
+    {
+        $client = static::createClient();
+        $this->postRegistration($client, ['email' => ['x'], 'password' => ['y']]);
+        self::assertResponseStatusCodeSame(400);
+        $longEmail = str_repeat('a', 50).'@'.str_repeat('b', 60).'.'.str_repeat('c', 60).'.example.invalid';
+        $this->postRegistration($client, ['email' => $longEmail, 'password' => 'fixture-only-passphrase']);
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(0, (int) static::entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM users'));
+    }
+
+    public function testStaleDuplicateLookupStillReturnsConflictOnRealUniqueConstraint(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $payload = $this->validRegistrationPayload();
+        $user = new \App\Entity\User();
+        $user->setEmail($payload['email']);
+        $user->setPassword('unused-fixture-hash');
+        $em = static::entityManager();
+        $em->persist($user);
+        $em->flush();
+        $repo = $this->createMock(\App\Repository\UserRepository::class);
+        $repo->method('findOneByEmail')->willReturn(null); // deterministic stale read before competing insert
+        static::getContainer()->set(\App\Repository\UserRepository::class, $repo);
+        $mail = $this->createMock(\App\Service\Notification\EmailServiceInterface::class);
+        $mail->expects(self::never())->method('sendRegistrationConfirmation');
+        static::getContainer()->set(\App\Service\Notification\EmailServiceInterface::class, $mail);
+        $this->postRegistration($client, $payload);
+        self::assertResponseStatusCodeSame(409);
+    }
+
+    public function testCommittedRegistrationRemainsSuccessfulWhenNotificationFails(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $mail = $this->createMock(\App\Service\Notification\EmailServiceInterface::class);
+        $mail->expects(self::once())->method('sendRegistrationConfirmation')->willThrowException(new \RuntimeException('synthetic notification outage'));
+        static::getContainer()->set(\App\Service\Notification\EmailServiceInterface::class, $mail);
+
+        $this->postRegistration($client, $this->validRegistrationPayload());
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(1, (int) static::entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM users'));
+    }
+
+    public function testRegistrationLimitDoesNotConsumeAnonymousReportQuota(): void
+    {
+        $client = static::createClient();
+        for ($i = 0; $i < 5; ++$i) {
+            $this->postRegistration($client, $this->validRegistrationPayload());
+            self::assertResponseStatusCodeSame(201);
+        }
+        $this->postRegistration($client, $this->validRegistrationPayload());
+        self::assertResponseStatusCodeSame(429);
+
+        $client->jsonRequest('POST', '/api/reports', [
+            'latitude' => 42.88, 'longitude' => -8.54,
+            'phone_hash' => 'isolated-registration-report-fixture',
+            'severity' => 'medium', 'description' => 'Synthetic local report',
+        ]);
+        self::assertResponseStatusCodeSame(201);
+    }
+
     public function testItRateLimitsRegistrations(): void
     {
         $client = static::createClient();
