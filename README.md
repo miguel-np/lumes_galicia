@@ -3,7 +3,7 @@
 [![CI](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml/badge.svg)](https://github.com/miguel-np/lumes_galicia/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777bb4.svg)](https://php.net)
-[![Node 24](https://img.shields.io/badge/Node-24-339933.svg)](https://nodejs.org)
+[![Node 26 LTS](https://img.shields.io/badge/Node-26_LTS-339933.svg)](https://nodejs.org)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791.svg)](https://postgresql.org)
 
 **Lume Galicia** é un proxecto de información sobre incendios forestais en Galicia. O obxectivo principal é ofrecer datos actuais e históricos de fontes oficiais verificables, con análises propias transparentes, útiles aínda que non exista ningún aviso cidadán.

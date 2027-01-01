@@ -1,7 +1,7 @@
 # Calidad local y CI (sin despliegue)
 
 La rama principal se valida con PHP 8.5, Composer 2.11.4, Symfony 7.4 LTS,
-Node 24 LTS (>=24.15, <25), npm 11.21.3, Next.js 16, PostgreSQL 17/PostGIS 3.5
+Node 26 LTS (>=26.15.1, <27), npm 11.21.3, Next.js 16, PostgreSQL 17/PostGIS 3.5
 y Redis 8. La instalación Node se realiza desde la raíz del monorepo. Los
 Dockerfiles históricos de `infra/docker` y la guía Compose antigua no están
 certificados con estos runtimes. No utilizarlos para preparar un servidor.

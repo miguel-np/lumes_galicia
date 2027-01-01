@@ -139,7 +139,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Test local runtime smoke probe regressions
@@ -183,7 +183,7 @@ jobs:
           tools: composer:2.11.4
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Prepare local API with synthetic fixtures
