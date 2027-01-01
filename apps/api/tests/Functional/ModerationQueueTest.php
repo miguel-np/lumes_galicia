@@ -569,4 +569,54 @@ class ModerationQueueTest extends IsolatedWebTestCase
 
         self::assertResponseHeaderSame('content-type', 'application/json');
     }
+
+    public function testAssignedReviewShowsOnlyNonBindingImageSimilarityEvidence(): void
+    {
+        $client = static::createClient();
+        $item = $this->createAssignedQueueItem();
+        $hash = str_repeat('a', 64);
+        $item->getReport()->setPerceptualHash($hash);
+        $previous = new CitizenReport();
+        $previous->setReporterPhoneHash(hash('sha256', 'other-synthetic'));
+        $previous->setReportedLatitude(42.8779);
+        $previous->setReportedLongitude(-8.5472);
+        $previous->setPerceptualHash('b'.substr($hash, 1));
+        $previous->setCreatedAt(new \DateTimeImmutable('-2 hours'));
+        $em = static::entityManager();
+        $em->persist($previous);
+        $em->flush();
+        $id = $item->getId()->toRfc4122();
+
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$id);
+        self::assertResponseIsSuccessful();
+        $content = (string) $client->getResponse()->getContent();
+        $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame([
+            'status' => 'possible_match',
+            'nearest_distance' => 1,
+            'window_hours' => 72,
+            'radius_meters' => 1000,
+            'max_distance' => 8,
+        ], $data['similarity_assessment'] ?? null);
+        self::assertStringNotContainsString($previous->getId()->toRfc4122(), $content);
+        self::assertStringNotContainsString($previous->getPerceptualHash() ?? 'impossible', $content);
+
+        $this->requestWithToken($client, 'POST', '/api/moderator/queue/'.$id.'/review', ['action' => 'approve']);
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('approved', $data['status']);
+    }
+
+    public function testUninformativeImageHashIsNotPresentedAsUniqueOrDuplicate(): void
+    {
+        $client = static::createClient();
+        $item = $this->createAssignedQueueItem();
+        $item->getReport()->setPerceptualHash(str_repeat('f', 64));
+        static::entityManager()->flush();
+        $this->requestWithToken($client, 'GET', '/api/moderator/queue/'.$item->getId()->toRfc4122());
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('not_checked', $data['similarity_assessment']['status'] ?? null);
+        self::assertNull($data['similarity_assessment']['nearest_distance'] ?? null);
+    }
 }

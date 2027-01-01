@@ -111,6 +111,16 @@ export default function ModerationReview({ detail, token, onClose, onReview }: P
         </dl>
         <p className="text-sm text-gray-400">As puntuacións son sinais auxiliares, non unha confirmación do incendio.</p>
       </div>
+      <section className="space-y-1 rounded-lg border border-gray-700/60 p-3 text-sm text-gray-300" aria-label="Comparación de imaxes">
+        {detail.similarity_assessment?.status === "possible_match" ? (
+          <>
+            <h3 className="font-medium text-amber-200">Posible coincidencia de imaxes</h3>
+            <p>Detectouse unha imaxe similar entre avisos anteriores das últimas {detail.similarity_assessment.window_hours} h a menos de {detail.similarity_assessment.radius_meters} m. Non confirma que sexa un duplicado; a decisión require revisión humana.</p>
+          </>
+        ) : detail.similarity_assessment?.status === "no_match" ? (
+          <p>Non se atoparon coincidencias no intervalo de {detail.similarity_assessment.window_hours} h e {detail.similarity_assessment.radius_meters} m. Isto non garante que a imaxe sexa única.</p>
+        ) : <p>Comparación de imaxes non dispoñible ou insuficiente.</p>}
+      </section>
       <div className="space-y-3 border-t border-gray-700/50 pt-4">
         <h3 className="font-medium text-gray-100">Fotografía privada</h3>
         {!detail.report.has_photo ? <p className="text-sm text-gray-400">Este aviso non ten unha fotografía privada dispoñible.</p> : photoUrl ? (

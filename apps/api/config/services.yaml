@@ -7,6 +7,8 @@ parameters:
     env(AWS_REKOGNITION_REGION): 'eu-west-1'
     env(REDIS_URL): 'redis://127.0.0.1:6379'
     env(JWT_TOKEN_TTL): '3600'
+    env(REPORT_SIMILARITY_MAX_DISTANCE): '8'
+    env(REPORT_SIMILARITY_RADIUS_METERS): '1000'
 
 services:
     _defaults:
@@ -46,6 +48,10 @@ services:
     App\Service\Scoring\ImageScoringServiceInterface: '@App\Service\Scoring\ImageScoringService'
     App\Service\Validation\ExifValidationServiceInterface: '@App\Service\Validation\ExifValidationService'
     App\Service\Validation\PerceptualHashServiceInterface: '@App\Service\Validation\PerceptualHashService'
+    App\Service\Validation\ImageSimilarityAssessment:
+        arguments:
+            $maxDistance: '%env(int:REPORT_SIMILARITY_MAX_DISTANCE)%'
+            $radiusMeters: '%env(int:REPORT_SIMILARITY_RADIUS_METERS)%'
     App\Service\Validation\ResolutionValidationServiceInterface: '@App\Service\Validation\ResolutionValidationService'
     Aws\S3\S3Client:
         arguments:

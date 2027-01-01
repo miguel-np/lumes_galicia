@@ -36,6 +36,15 @@ const detailSchema = z.object({
     ai_score: z.number().nullable(),
     technical_score: z.number().nullable(),
   }),
+  similarity_assessment: z.object({
+    status: z.enum(["not_checked", "no_match", "possible_match"]),
+    nearest_distance: z.number().int().min(0).max(256).nullable(),
+    window_hours: z.literal(72),
+    radius_meters: z.number().int().min(1).max(10000),
+    max_distance: z.number().int().min(0).max(256),
+  }).refine((value) => value.status === "possible_match"
+    ? value.nearest_distance !== null && value.nearest_distance <= value.max_distance
+    : value.nearest_distance === null).optional(),
   created_at: dateSchema,
   can_review: z.boolean(),
   override: z.boolean(),

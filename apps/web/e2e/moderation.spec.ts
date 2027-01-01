@@ -86,6 +86,57 @@ test("administrator can enter the moderation supervision view", async ({ page })
   await expect(page.getByRole("heading", { name: "Cola de supervisión" })).toBeVisible();
 });
 
+test("similar synthetic images are accepted and only suggest review evidence", async ({ page, request }) => {
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Synthetic image unavailable");
+    context.fillStyle = "#214365";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#eeeedd";
+    context.fillRect(0, 0, 320, 480);
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  });
+  const first = await request.post(`${apiBase}/api/reports`, { data: {
+    latitude: 42.88, longitude: -8.54, phone_hash: "synthetic-first", severity: "low",
+    description: "Primeira imaxe sintética, non é un lume real", photo_base64: photo,
+  } });
+  expect(first.status()).toBe(201);
+  const secondDescription = "Segunda imaxe sintética, non é un lume real";
+  const second = await request.post(`${apiBase}/api/reports`, { data: {
+    latitude: 42.881, longitude: -8.54, phone_hash: "synthetic-second", severity: "high",
+    description: secondDescription, photo_base64: photo,
+  } });
+  expect(second.status()).toBe(201);
+  const { id } = await second.json();
+  await page.goto("/auth/login?callbackUrl=%2Fmoderacion");
+  await page.getByLabel("Correo electrónico").fill("moderador@test.com");
+  await page.getByLabel("Contrasinal", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "Acceder" }).click();
+  await expect(page).toHaveURL(/\/moderacion/);
+  const card = page.getByRole("article").filter({ hasText: "Alto" });
+  await expect(card).toHaveCount(1);
+  await expect(page.getByText("Posible coincidencia de imaxes")).toHaveCount(0);
+  await card.getByRole("button", { name: "Asumir revisión" }).click();
+  await expect(page.getByText(secondDescription)).toBeVisible();
+  await expect(page.getByText("Posible coincidencia de imaxes")).toBeVisible();
+  await expect(page.getByText(/Non confirma que sexa un duplicado/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aprobar reporte" })).toBeEnabled();
+  await page.getByRole("button", { name: "Aprobar reporte" }).click();
+  await page.getByRole("button", { name: "Confirmar aprobación" }).click();
+  await expect(page.getByRole("heading", { name: "Cola de revisión" })).toBeVisible();
+  const status = await request.get(`${apiBase}/api/reports/${id}/status`);
+  expect(status.ok()).toBeTruthy();
+  const reportedStatus = await status.json();
+  expect(reportedStatus).not.toHaveProperty("similarity_assessment");
+  expect(reportedStatus).not.toHaveProperty("scores");
+  expect(reportedStatus).not.toHaveProperty("ai_labels");
+  expect(reportedStatus.status).toBe("validated");
+});
+
 test("moderator publishes a reviewed summary without disclosing original text or exact coordinates", async ({ page, request }) => {
   const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
   const privateText = "Aviso sintético privado E2E, teléfono ficticio 600000000";
