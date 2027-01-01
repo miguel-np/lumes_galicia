@@ -57,6 +57,34 @@ class SecretScanTest(unittest.TestCase):
                 self.assertFalse(self.evaluate([record | {"Raw": "different"}]))
         self.assertFalse(self.evaluate([self.records[-1] | {"DecoderName": "UNRECOGNIZED"}]))
 
+    def test_squashed_draft_object_absent_does_not_allow_its_match(self):
+        # Squash + branch deletion makes the third historical Git object
+        # unreachable, but its exact DSN is still checked in current files.
+        old = {key: value for key, value in self.approved.items() if key != check.PG_TEST[:4]}
+        self.assertEqual((True, 2), check.evaluate([json.dumps(r) for r in self.records[:2]], 183, old))
+        self.assertFalse(check.evaluate([json.dumps(self.records[-1])], 183, old)[0])
+        with patch.object(check.subprocess, "run") as run:
+            run.return_value.returncode = 128
+            self.assertIsNone(check.optional_test_history())
+            run.return_value.returncode = 1
+            with self.assertRaises(ValueError):
+                check.optional_test_history()
+
+    def test_current_retired_dsn_is_detected_by_digest_without_draft_history(self):
+        import hashlib
+        fake = self.values[-1].encode()
+        digest = hashlib.sha256(fake).digest()
+        with patch.object(check.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"some-other-match\n" + fake + b"\n"
+            self.assertFalse(check.synthetic_dsn_absent(digest))
+            run.return_value.stdout = b"some-other-match\n"
+            self.assertTrue(check.synthetic_dsn_absent(digest))
+            run.return_value.returncode = 1
+            self.assertTrue(check.synthetic_dsn_absent(digest))
+            run.return_value.returncode = 128
+            self.assertFalse(check.synthetic_dsn_absent(digest))
+
     def test_current_reintroduction_or_git_failure_is_blocked(self):
         with patch.object(check.subprocess, "run") as run:
             for status, expected in [(0, False), (1, True), (2, False), (128, False)]:
