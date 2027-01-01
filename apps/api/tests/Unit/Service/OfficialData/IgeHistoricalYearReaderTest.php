@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\OfficialData;
 
 use App\Command\ReadIgeHistoricalYearCommand;
 use App\Service\OfficialData\IgeHistoricalTableValidator;
+use App\Service\OfficialData\IgeHistoricalYearContract;
 use App\Service\OfficialData\IgeHistoricalYearReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -40,6 +41,16 @@ final class IgeHistoricalYearReaderTest extends TestCase
         self::assertSame(96, $result['row_count']);
         self::assertSame(1, $http->getRequestsCount());
         self::assertStringContainsString('non está certificado', $result['attribution']);
+    }
+
+    public function testDocumentRetainsExactOriginalBytesForAuditableStorage(): void
+    {
+        $raw = self::encode(self::districtPayload());
+        $document = self::reader(new MockHttpClient(self::response($raw)))->readDocument(3726, 2025);
+        self::assertSame($raw, $document['raw']);
+        self::assertSame(hash('sha256', $raw), $document['result']['sha256']);
+        self::assertSame(self::districtPayload(), $document['result']['data']);
+        self::assertArrayNotHasKey('raw', $document['result']);
     }
 
     public function testReadsMixedTerritorialLevelsAndDistinguishesMissingFromZero(): void
@@ -141,7 +152,7 @@ final class IgeHistoricalYearReaderTest extends TestCase
 
     private static function reader(MockHttpClient $http, string $environment = 'test'): IgeHistoricalYearReader
     {
-        return new IgeHistoricalYearReader($http, new IgeHistoricalTableValidator(), $environment, new MockClock('2027-01-01T11:00:00+00:00'));
+        return new IgeHistoricalYearReader($http, new IgeHistoricalYearContract(new IgeHistoricalTableValidator()), $environment, new MockClock('2027-01-01T11:00:00+00:00'));
     }
 
     private static function response(string $raw): MockResponse

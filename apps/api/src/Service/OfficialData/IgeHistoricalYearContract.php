@@ -18,12 +18,46 @@ final readonly class IgeHistoricalYearContract
     {
     }
 
+    public const MAX_BYTES = 2_097_152;
+
+    public static function sourceUrl(int $table, int $year, \DateTimeImmutable $now): string
+    {
+        if (!((238 === $table && $year >= 2001 && $year <= 2006) || (3726 === $table && $year >= 2007 && $year < (int) $now->format('Y')))) {
+            throw new \InvalidArgumentException('Unsupported IGE table or completed year.');
+        }
+
+        return sprintf('https://www.ige.gal/igebdt/igeapi/json/datos/%d/1:%d', $table, $year);
+    }
+
+    /** @return array{variables:list<string>,datos:list<list<int|string>>} */
+    public function decode(string $body, int $table, int $year): array
+    {
+        if (!\in_array($table, [238, 3726], true) || '' === $body || \strlen($body) > self::MAX_BYTES) {
+            throw new \UnexpectedValueException('Invalid IGE document selection or size.');
+        }
+        $utf8 = iconv('ISO-8859-1', 'UTF-8', $body);
+        if (false === $utf8) {
+            throw new \UnexpectedValueException('Unexpected IGE document encoding.');
+        }
+
+        try {
+            $payload = json_decode($utf8, false, 8, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new \UnexpectedValueException('Invalid IGE JSON response.');
+        }
+        if (!$payload instanceof \stdClass) {
+            throw new \UnexpectedValueException('Invalid IGE JSON envelope.');
+        }
+
+        return $this->validate(get_object_vars($payload), $table, $year);
+    }
+
     /**
      * @param array<string,mixed> $payload
      *
      * @return array{variables:list<string>,datos:list<list<int|string>>}
      */
-    public function validate(array $payload, int $table, int $year): array
+    private function validate(array $payload, int $table, int $year): array
     {
         $district = 3726 === $table;
         $validated = $this->validator->validate($payload, $district ? self::DISTRICT_COLUMNS : self::MUNICIPAL_COLUMNS, [0, 1, 3], $district ? [3] : []);

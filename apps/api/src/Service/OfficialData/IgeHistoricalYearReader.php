@@ -10,37 +10,43 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-/** Explicit local, read-only retrieval; never invoked by a visitor or scheduler. */
+/**
+ * Explicit local, read-only retrieval; never invoked by a visitor or scheduler.
+ *
+ * @phpstan-type YearResult array{source_url:string,table:int,year:int,retrieved_at:string,sha256:string,row_count:int,attribution:string,data:array{variables:list<string>,datos:list<list<int|string>>}}
+ */
 final readonly class IgeHistoricalYearReader
 {
     public const ATTRIBUTION = 'Este produto emprega a API de datos do Instituto Galego de Estatística (IGE), pero non está certificado ou aprobado polo IGE';
-    private const BASE_URL = 'https://www.ige.gal/igebdt/igeapi/json/datos/';
-    private const MAX_BYTES = 2_097_152;
 
     public function __construct(
         private HttpClientInterface $httpClient,
-        private IgeHistoricalTableValidator $validator,
+        private IgeHistoricalYearContract $contract,
         #[Autowire('%kernel.environment%')]
         private string $environment,
         private ClockInterface $clock = new NativeClock('UTC'),
     ) {
     }
 
-    /** @return array{source_url:string,table:int,year:int,retrieved_at:string,sha256:string,row_count:int,attribution:string,data:array{variables:list<string>,datos:list<list<int|string>>}} */
+    /** @return YearResult */
     public function read(int $table, int $year): array
+    {
+        return $this->readDocument($table, $year)['result'];
+    }
+
+    /** @return array{result:YearResult,raw:string} */
+    public function readDocument(int $table, int $year): array
     {
         if (!\in_array($this->environment, ['dev', 'test'], true)) {
             throw new \LogicException('Official source validation is local only.');
         }
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-        if (!((238 === $table && $year >= 2001 && $year <= 2006) || (3726 === $table && $year >= 2007 && $year < (int) $now->format('Y')))) {
-            throw new \InvalidArgumentException('Unsupported IGE table or completed year.');
-        }
-        $url = self::BASE_URL.sprintf('%d/1:%d', $table, $year);
+        $url = IgeHistoricalYearContract::sourceUrl($table, $year, $now);
         $body = $this->fetch($url);
-        $data = (new IgeHistoricalYearContract($this->validator))->validate($this->decode($body), $table, $year);
+        $data = $this->contract->decode($body, $table, $year);
+        $result = ['source_url' => $url, 'table' => $table, 'year' => $year, 'retrieved_at' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM), 'sha256' => hash('sha256', $body), 'row_count' => \count($data['datos']), 'attribution' => self::ATTRIBUTION, 'data' => $data];
 
-        return ['source_url' => $url, 'table' => $table, 'year' => $year, 'retrieved_at' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM), 'sha256' => hash('sha256', $body), 'row_count' => \count($data['datos']), 'attribution' => self::ATTRIBUTION, 'data' => $data];
+        return ['result' => $result, 'raw' => $body];
     }
 
     private function fetch(string $url): string
@@ -53,7 +59,7 @@ final readonly class IgeHistoricalYearReader
                 'verify_peer' => true,
                 'verify_host' => true,
                 'on_progress' => static function (int $downloaded, int $size): void {
-                    if ($downloaded > self::MAX_BYTES || $size > self::MAX_BYTES) {
+                    if ($downloaded > IgeHistoricalYearContract::MAX_BYTES || $size > IgeHistoricalYearContract::MAX_BYTES) {
                         throw new \UnexpectedValueException('IGE response too large.');
                     }
                 },
@@ -66,7 +72,7 @@ final readonly class IgeHistoricalYearReader
                 throw new \UnexpectedValueException('Unexpected IGE document type or encoding.');
             }
             $body = $response->getContent(false);
-            if ('' === $body || \strlen($body) > self::MAX_BYTES) {
+            if ('' === $body || \strlen($body) > IgeHistoricalYearContract::MAX_BYTES) {
                 throw new \UnexpectedValueException('Invalid IGE document size.');
             }
 
@@ -74,25 +80,5 @@ final readonly class IgeHistoricalYearReader
         } catch (TransportExceptionInterface) {
             throw new \UnexpectedValueException('IGE source unavailable.');
         }
-    }
-
-    /** @return array<string,mixed> */
-    private function decode(string $body): array
-    {
-        $utf8 = iconv('ISO-8859-1', 'UTF-8', $body);
-        if (false === $utf8) {
-            throw new \UnexpectedValueException('Unexpected IGE document encoding.');
-        }
-
-        try {
-            $payload = json_decode($utf8, false, 8, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new \UnexpectedValueException('Invalid IGE JSON response.');
-        }
-        if (!$payload instanceof \stdClass) {
-            throw new \UnexpectedValueException('Invalid IGE JSON envelope.');
-        }
-
-        return get_object_vars($payload);
     }
 }
