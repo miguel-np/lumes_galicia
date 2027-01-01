@@ -1,6 +1,8 @@
 doctrine:
     dbal:
         url: '%env(DATABASE_URL)%'
+        # Native PostGIS snapshot/detection tables are owned by reviewed SQL migrations.
+        schema_filter: '~^(?!(?:fire_detections|firms_source_snapshots)$)~'
         use_savepoints: true
         types:
             geography:

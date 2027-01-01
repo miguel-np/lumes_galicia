@@ -4,27 +4,38 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Repository\FirmsSnapshotStore;
 use App\Service\CircuitBreakerInterface;
+use App\Service\FirmsIngestionService;
 use App\Service\FirmsService;
 
 class FirmsEndpointTest extends IsolatedWebTestCase
 {
-    private function mockFirmsService(): FirmsService
+    private function mockFirmsService(bool $available = true): FirmsService
     {
         $httpClient = $this->createMock(\Symfony\Contracts\HttpClient\HttpClientInterface::class);
         $circuitBreaker = $this->createMock(CircuitBreakerInterface::class);
-        $riskRepo = $this->createMock(\App\Repository\MunicipalityRiskRepository::class);
 
-        $circuitBreaker->method('isAvailable')->willReturn(false);
+        $circuitBreaker->method('isAvailable')->willReturn($available);
+        $response = $this->createMock(\Symfony\Contracts\HttpClient\ResponseInterface::class);
+        $response->method('getContent')->willReturn("latitude,longitude,acq_date,acq_time,satellite,confidence,frp\n");
+        $httpClient->method('request')->willReturn($response);
 
-        return new FirmsService($httpClient, $circuitBreaker, $riskRepo, $this->createMock(\Doctrine\ORM\EntityManagerInterface::class), '');
+        return new FirmsService($httpClient, $circuitBreaker, $available ? 'synthetic-only' : '');
+    }
+
+    private function ingest(bool $available = true): void
+    {
+        /** @var FirmsSnapshotStore $store */
+        $store = static::getContainer()->get(FirmsSnapshotStore::class);
+        (new FirmsIngestionService($this->mockFirmsService($available), $store))->ingest();
     }
 
     public function testItReturnsHotspotsStructure(): void
     {
         $client = static::createClient();
 
-        static::getContainer()->set(\App\Service\FirmsServiceInterface::class, $this->mockFirmsService());
+        $this->ingest();
 
         $client->request('GET', '/api/firms/hotspots');
 
@@ -44,7 +55,7 @@ class FirmsEndpointTest extends IsolatedWebTestCase
     {
         $client = static::createClient();
 
-        static::getContainer()->set(\App\Service\FirmsServiceInterface::class, $this->mockFirmsService());
+        $this->ingest();
 
         $client->request('GET', '/api/firms/statistics');
 
@@ -61,20 +72,21 @@ class FirmsEndpointTest extends IsolatedWebTestCase
         $this->assertIsArray($data['satellites']);
     }
 
-    public function testItWorksWithoutApiKey(): void
+    public function testItReportsUnavailableWithoutApiKey(): void
     {
         $client = static::createClient();
 
-        static::getContainer()->set(\App\Service\FirmsServiceInterface::class, $this->mockFirmsService());
+        $this->ingest(false);
 
         $client->request('GET', '/api/firms/hotspots');
 
-        self::assertResponseStatusCodeSame(200);
+        self::assertResponseStatusCodeSame(503);
 
         $content = (string) $client->getResponse()->getContent();
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertSame(0, $data['count']);
+        $this->assertNull($data['count']);
+        $this->assertSame('unavailable', $data['status']);
         $this->assertEmpty($data['fires']);
     }
 }
