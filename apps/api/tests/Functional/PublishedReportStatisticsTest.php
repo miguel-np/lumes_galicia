@@ -45,6 +45,22 @@ final class PublishedReportStatisticsTest extends IsolatedWebTestCase
         self::assertSame(86400, (new \DateTimeImmutable($data['window_end']))->getTimestamp() - (new \DateTimeImmutable($data['window_start']))->getTimestamp());
     }
 
+    public function testPublicationWindowDoesNotDependOnDatabaseSessionTimezone(): void
+    {
+        $client = static::createClient();
+        $connection = static::entityManager()->getConnection();
+        $connection->executeStatement("SET TIME ZONE 'Europe/Madrid'");
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->report(SeverityLevel::HIGH, ValidationStatus::VALIDATED, $now->modify('-30 minutes'));
+        $this->report(SeverityLevel::LOW, ValidationStatus::VALIDATED, $now->modify('-24 hours -30 minutes'));
+        static::entityManager()->flush();
+
+        $client->request('GET', '/api/reports/statistics');
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['low' => 0, 'medium' => 0, 'high' => 1, 'critical' => 0], $data['by_severity']);
+    }
+
     public function testZeroIsReturnedOnlyForSuccessfulEmptyPublishedWindow(): void
     {
         $client = static::createClient();
