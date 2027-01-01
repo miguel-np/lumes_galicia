@@ -47,7 +47,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - postgres19_data:/var/lib/postgresql
+      - postgres19_wolfi_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lume -d lume_galicia"]
       interval: 5s
@@ -59,12 +59,15 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    build:
+      context: ../..
+      dockerfile: .github/ci/redis.Dockerfile
+    image: lume-redis8:local
     container_name: lume-pg19-redis
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
-      - redis8_pg19_data:/data
+      - redis8_pg19_patched_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -164,9 +167,9 @@ volumes:
   web_workspace_node_modules:
   web_shared_types_node_modules:
   web_build:
-  postgres19_data:
+  postgres19_wolfi_data:
     driver: local
-  redis8_pg19_data:
+  redis8_pg19_patched_data:
     driver: local
 
 networks:

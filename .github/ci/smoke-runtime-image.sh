@@ -43,9 +43,9 @@ case "$kind" in
     # The runtime network itself is internal and has no egress.
     root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
     pg_image='lume-postgis19:smoke'
-    redis_image='redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2'
+    redis_image='lume-redis8:smoke'
     docker build --pull --file "$root/.github/ci/postgis.Dockerfile" --tag "$pg_image" "$root" >/dev/null
-    docker pull "$redis_image" >/dev/null
+    docker build --pull --file "$root/.github/ci/redis.Dockerfile" --tag "$redis_image" "$root" >/dev/null
     docker network create --internal "$network" >/dev/null
     db_password=$(openssl rand -hex 16)
     app_secret=$(openssl rand -hex 32)
@@ -125,6 +125,7 @@ VARS
     actual_version=$(docker exec -e "PGPASSWORD=$db_password" "$runtime" psql -h 127.0.0.1 -U lume -d lume_smoke_test -At -v ON_ERROR_STOP=1 -c "SELECT (current_setting('server_version_num')::integer / 10000)::text || '|' || postgis_lib_version()")
     printf 'Actual scanned PostGIS runtime: %s\n' "$actual_version"
     test "$actual_version" = '19|3.7.1'
+    docker exec "$runtime" id -u | grep -Fx 65532
     ;;
   redis)
     docker run -d --name "$runtime" --network none "$image" >/dev/null

@@ -105,11 +105,14 @@ revisión. No cambia la configuración de producción. El perfil `ml` es
 independiente y no configura inferencia externa ni requiere un modelo. No se monta ni transmite una imagen real en CI.
 
 El entorno local utiliza ahora la misma construcción fijada de PostgreSQL 19/PostGIS 3.7.1
-y la imagen Redis 8 que CI. El contenedor oficial de PostGIS 19-3.7 antecede el
-[parche de seguridad 3.7.1](https://postgis.net/2026/12/PostGIS-Patch-Releases/);
-se instala la versión exacta desde PGDG firmado sobre su digest oficial y se
-comprueba la versión real. No se publica la imagen. El proyecto `lume-pg19-local`, volúmenes
-`postgres19_data` y `redis8_pg19_data` y la red moderna son independientes de la
+y Redis 8 que CI. El contenedor Debian original reportó vulnerabilidades altas
+y críticas; los paquetes Wolfi firmados proporcionan PostgreSQL 19.0 y el
+[parche PostGIS 3.7.1](https://postgis.net/2026/12/PostGIS-Patch-Releases/)
+con el entrypoint oficial compatible y ejecución sin privilegios. Redis conserva
+el digest oficial e instala los paquetes BusyBox corregidos de Alpine v3.23.
+Las cinco imágenes se someten a escaneo, SBOM y pruebas reales; no se publica
+ninguna imagen. El proyecto `lume-pg19-local`, volúmenes
+`postgres19_wolfi_data` y `redis8_pg19_patched_data` y la red moderna son independientes de la
 configuración anterior (PostgreSQL 16/17 y Redis 7/8). Si ejecutabas el entorno antiguo,
 detén sus contenedores con su configuración anterior antes de arrancar la nueva,
 sin eliminar ningún volumen; ambos usan los mismos puertos locales.
