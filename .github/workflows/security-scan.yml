@@ -141,6 +141,21 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: '1'
           ignore-unfixed: false
+      - name: Generate and verify CycloneDX SBOM for the actual scanned image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          python3 .github/ci/test-verify-image-sbom.py
+          image_ref="lume-$IMAGE:scan"
+          image_id=$(docker image inspect --format '{{.Id}}' "$image_ref")
+          sbom="$RUNNER_TEMP/lume-$IMAGE.cdx.json"
+          # CycloneDX generation is inventory only; the preceding vulnerability
+          # scanner remains mandatory and fail-closed.
+          trivy image --timeout 4m --format cyclonedx --output "$sbom" "$image_ref"
+          result=$(python3 .github/ci/verify-image-sbom.py "$sbom" "$image_id")
+          printf '%s\n' "$result"
+          printf '### %s runtime SBOM\n%s\n' "$IMAGE" "$result" >> "$GITHUB_STEP_SUMMARY"
       - name: Smoke-test the actual scanned runtime image (isolated; no deploy)
         run: bash .github/ci/smoke-runtime-image.sh "${{ matrix.image }}"
 
