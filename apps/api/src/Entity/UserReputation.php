@@ -22,13 +22,13 @@ class UserReputation
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private User $user;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 1.0])]
     private float $score = 1.0;
 
-    #[ORM\Column(type: Types::FLOAT)]
+    #[ORM\Column(type: Types::FLOAT, options: ['default' => 0.0])]
     private float $totalWeight = 0.0;
 
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $reportCount = 0;
 
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
