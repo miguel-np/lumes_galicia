@@ -40,7 +40,8 @@
         <!-- ###+ lexik/jwt-authentication-bundle ### -->
         <env name="JWT_SECRET_KEY" value="%kernel.project_dir%/config/jwt/private.pem"/>
         <env name="JWT_PUBLIC_KEY" value="%kernel.project_dir%/config/jwt/public.pem"/>
-        <env name="JWT_PASSPHRASE" value="a4b1aa04d326163399e273b3d5ddeacb78d11316f8eb5aabf8095ab36525850e"/>
+
+        <!-- JWT_PASSPHRASE is supplied by the isolated test runner. -->
         <!-- ###- lexik/jwt-authentication-bundle ### -->
 
         <!-- ###+ nelmio/cors-bundle ### -->

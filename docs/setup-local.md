@@ -76,7 +76,40 @@ lume-galicia/
 cp apps/api/.env.example apps/api/.env
 ```
 
-Editar `apps/api/.env` con los valores para desarrollo local:
+Editar `apps/api/.env` con los valores para desarrollo local.
+
+Para el Docker de desarrollo, prepara una variable local privada y nunca la
+incluyas en Git. En una instalación **nueva**, desde la raíz del proyecto:
+
+```bash
+umask 077
+# No sobrescribir una configuración privada existente.
+if [ ! -e .env.local ]; then
+  (set -o noclobber; printf 'LUMES_DEV_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env.local)
+fi
+# Comprueba que el fichero contiene la variable antes de iniciar Docker.
+```
+
+Usa `docker compose --env-file .env.local -f infra/docker/docker-compose.yml`
+para la configuración y arranque local. Si ya existe un volumen PostgreSQL,
+**no generes otra contraseña ni elimines el volumen**: configura su contraseña
+local vigente en el fichero privado. Cambiar solo el entorno no cambia la
+contraseña de una base de datos existente. Una rotación de un entorno real
+requiere autorización y un procedimiento separado. No reutilices secretos
+locales en otros entornos.
+
+Sustituye `<LOCAL_DB_PASSWORD>` por ese valor privado en la URL de conexión
+local (si contiene caracteres reservados, codifícalos para URL). No copies
+este marcador como contraseña literal.
+
+Las claves JWT de PHPUnit deben ser desechables o suministrarse por el operador
+local. `phpunit.xml.dist` ya no proporciona una frase de paso fija. CI suministra
+su propia frase y genera claves sintéticas. Para una ejecución local aislada,
+crea un directorio temporal, exporta `JWT_SECRET_KEY`, `JWT_PUBLIC_KEY` y una
+frase aleatoria, genera el par de prueba en ese directorio y elimínalo al terminar.
+No reemplaces las claves JWT ya existentes de desarrollo o de un servidor real.
+
+Ejemplo de configuración local (sin secretos reales):
 
 ```env
 # apps/api/.env
@@ -84,7 +117,7 @@ APP_ENV=dev
 APP_SECRET=change_me_to_a_random_secret_key_32chars
 
 # Base de datos (valores del docker-compose)
-DATABASE_URL="postgresql://lume:lume_dev_password@127.0.0.1:5432/lume_galicia?serverVersion=16&charset=utf8"
+DATABASE_URL="postgresql://lume:<LOCAL_DB_PASSWORD>_password@127.0.0.1:5432/lume_galicia?serverVersion=16&charset=utf8"
 
 # Redis (valores del docker-compose)
 REDIS_URL="redis://127.0.0.1:6379"

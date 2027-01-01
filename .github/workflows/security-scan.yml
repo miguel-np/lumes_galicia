@@ -90,17 +90,15 @@ jobs:
       - name: Scan repository history without sending credentials to external validators
         run: |
           set -euo pipefail
+          umask 077
           report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
+          diagnostics=$(mktemp)
+          trap 'rm -f "$report" "$diagnostics"' EXIT
+          python3 .github/ci/test-secret-scan.py
           status=0
           docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/trufflesecurity/trufflehog:3.101.0@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf \
-            git file:///repo --no-update --no-verification --results=unverified,unknown --json --fail > "$report" || status=$?
-          if [ "$status" -ne 0 ]; then
-            # Report only the detector name, never raw credential values.
-            jq -r 'select(.DetectorName != null) | [.DetectorName, (.SourceMetadata.Data.Git.file // "unknown"), (.SourceMetadata.Data.Git.commit // "unknown"), (.SourceMetadata.Data.Git.line // 0)] | @tsv' "$report" | sort -u || true
-            echo 'Secret scan reported findings or could not complete.'
-            exit "$status"
-          fi
+            git file:///repo --no-update --no-verification --no-ignore-tag --results=verified,unverified,unknown --json --fail --fail-on-scan-errors > "$report" 2> "$diagnostics" || status=$?
+          python3 .github/ci/check-secret-scan.py "$report" "$status"
 
   container-image-scan:
     name: Local Runtime Image Scan (Trivy) ${{ matrix.image }}
