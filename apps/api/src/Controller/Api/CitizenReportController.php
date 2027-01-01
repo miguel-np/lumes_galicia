@@ -58,7 +58,7 @@ class CitizenReportController
             return new JsonResponse(
                 ['error' => 'Too many reports', 'retry_after' => $limit->getRetryAfter()->getTimestamp()],
                 Response::HTTP_TOO_MANY_REQUESTS,
-                ['Retry-After' => $limit->getRetryAfter()->getTimestamp(), 'X-RateLimit-RetryAfter' => $limit->getRetryAfter()->getTimestamp()],
+                ['Retry-After' => (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()), 'X-RateLimit-RetryAfter' => $limit->getRetryAfter()->getTimestamp()],
             );
         }
 
