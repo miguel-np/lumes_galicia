@@ -1,17 +1,20 @@
+COMPOSE_ENV = $(if $(wildcard .env.local),--env-file .env.local)
+COMPOSE = docker compose $(COMPOSE_ENV) -f infra/docker/docker-compose.yml
+
 .PHONY: up down install db-setup db-reset test test-api test-web test-coverage lint cs-fix phpstan build clean shell-api shell-db shell-web
 
 # ── Docker Environment ──────────────────────────────────────────────
 
 up:
-	docker compose up -d
+	$(COMPOSE) up -d --build
 
 down:
-	docker compose down
+	$(COMPOSE) down
 
 restart: down up
 
 logs:
-	docker compose logs -f
+	$(COMPOSE) logs -f
 
 # ── Dependencies ─────────────────────────────────────────────────────
 
@@ -90,13 +93,13 @@ build:
 # ── Shell Access ─────────────────────────────────────────────────────
 
 shell-api:
-	docker compose exec api sh
+	$(COMPOSE) exec api sh
 
 shell-db:
-	docker compose exec postgres psql -U lume -d lume_galicia
+	$(COMPOSE) exec postgres psql -U lume -d lume_galicia
 
 shell-web:
-	docker compose exec web sh
+	$(COMPOSE) exec web sh
 
 # ── Cache ────────────────────────────────────────────────────────────
 
@@ -106,7 +109,7 @@ cache-clear:
 # ── Queue ────────────────────────────────────────────────────────────
 
 queue-consume:
-	php apps/api/bin/console messenger:consume scoring_standard scoring_high_priority -vv
+	php apps/api/bin/console messenger:consume scoring_high_priority scoring_standard post_publication_watcher -vv
 
 # ── Clean ────────────────────────────────────────────────────────────
 

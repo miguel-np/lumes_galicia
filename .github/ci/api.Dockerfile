@@ -20,6 +20,10 @@ RUN apk upgrade --no-cache \
     && apk del .build-deps \
     && php -r 'foreach (["pdo_pgsql", "pgsql", "gd", "intl", "exif", "zip", "Zend OPcache", "redis"] as $extension) { if (!extension_loaded($extension)) { fwrite(STDERR, "Missing runtime extension: " . $extension . PHP_EOL); exit(1); } } exit((gd_info()["WebP Support"] ?? false) && phpversion("redis") === "6.4.0" ? 0 : 1);'
 
+FROM base AS development
+COPY --from=composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e /usr/bin/composer /usr/bin/composer
+WORKDIR /app
+
 FROM base AS build
 COPY --from=composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e /usr/bin/composer /usr/bin/composer
 WORKDIR /app
