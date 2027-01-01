@@ -31,6 +31,12 @@ final readonly class XuntaRuralFeedReader
     /** @return ReadResult */
     public function read(): array
     {
+        return $this->readDocument()['result'];
+    }
+
+    /** @return array{result:ReadResult,raw:string} */
+    public function readDocument(): array
+    {
         if (!\in_array($this->environment, ['dev', 'test'], true)) {
             throw new \LogicException('Official source validation is local only.');
         }
@@ -61,9 +67,12 @@ final readonly class XuntaRuralFeedReader
         }
         $retrievedAt = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
 
-        return $this->contract->decode($raw, $retrievedAt) + [
-            'source_url' => XuntaRuralFeedContract::SOURCE_URL,
-            'retrieved_at' => $retrievedAt->format(\DATE_ATOM),
+        return [
+            'result' => $this->contract->decode($raw, $retrievedAt) + [
+                'source_url' => XuntaRuralFeedContract::SOURCE_URL,
+                'retrieved_at' => $retrievedAt->format(\DATE_ATOM),
+            ],
+            'raw' => $raw,
         ];
     }
 }
