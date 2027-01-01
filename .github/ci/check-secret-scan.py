@@ -1,6 +1,7 @@
 """Evaluate TruffleHog's complete JSONL output without exposing credentials."""
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import re
@@ -56,8 +57,10 @@ def current_values_absent(values: list[str]) -> bool:
     return result.returncode == 1
 
 
-def evaluate(lines: list[str], status: int, approved: dict[tuple, str]) -> tuple[bool, int]:
+def evaluate(lines: list[str], status: int, approved: dict[tuple, str], diagnostics: bool = False) -> tuple[bool, int]:
     if status not in (0, 183):
+        if diagnostics:
+            print(f"Scanner exit status {status}; expected 0 or 183.", file=sys.stderr)
         return False, 0
     count = 0
     for line in lines:
@@ -76,13 +79,31 @@ def evaluate(lines: list[str], status: int, approved: dict[tuple, str]) -> tuple
                 or not isinstance(raw, str)
                 or not hmac.compare_digest(raw, matched)
             ):
-                # Do not print untrusted scanner fields that may contain a secret.
+                # Report only fixed diagnostic booleans and non-secret
+                # fingerprints. Never emit raw scanner text or credential data.
+                if diagnostics:
+                    detector, commit, file, line_number = key
+                    safe_commit = commit if isinstance(commit, str) and re.fullmatch(r"[a-f0-9]{40}", commit) else "unknown"
+                    safe_detector = detector if detector in ("PhraseAccessToken", "Postgres") else "other"
+                    path_fingerprint = hashlib.sha256(str(file).encode()).hexdigest()[:16]
+                    print(
+                        f"Unmatched record: detector={safe_detector} commit={safe_commit} "
+                        f"path_fingerprint={path_fingerprint} line={line_number if type(line_number) is int else 'unknown'} "
+                        f"exact_location={matched is not None} unverified={result.get('Verified') is False} "
+                        f"plain={result.get('DecoderName') == 'PLAIN'} raw_matches="
+                        f"{matched is not None and isinstance(raw, str) and hmac.compare_digest(raw.encode(), matched.encode())}",
+                        file=sys.stderr,
+                    )
                 return False, count
             raw_v2 = result.get("RawV2", "")
             if raw_v2 and (not isinstance(raw_v2, str) or not hmac.compare_digest(raw_v2, raw)):
+                if diagnostics:
+                    print("Unmatched secondary raw value.", file=sys.stderr)
                 return False, count
             count += 1
         except (ValueError, KeyError, TypeError):
+            if diagnostics:
+                print("Malformed scanner result.", file=sys.stderr)
             return False, count
     # Inconsistent exit code/output is a scanner failure, not a clean scan.
     return (status == 0 and count == 0 or status == 183 and count > 0), count
@@ -94,7 +115,7 @@ def main() -> int:
         if not current_values_absent(values):
             print("Current tracked tree still contains a retired local fixture or could not be checked.", file=sys.stderr)
             return 1
-        ok, count = evaluate(Path(sys.argv[1]).read_text().splitlines(), int(sys.argv[2]), approved)
+        ok, count = evaluate(Path(sys.argv[1]).read_text().splitlines(), int(sys.argv[2]), approved, diagnostics=True)
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         print("Secret scan could not be safely evaluated.", file=sys.stderr)
         return 1
