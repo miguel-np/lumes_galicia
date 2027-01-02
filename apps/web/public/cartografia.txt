@@ -1,0 +1,42 @@
+Lume Galicia · Cartografía de referencia
+=======================================
+
+Mapa xeralizado para orientación rexional. Non serve para navegar, delimitar
+propiedades, escoller rutas de evacuación nin avaliar a seguridade dun lugar.
+A rede de estradas é parcial. Os usos do solo non representan combustible actual.
+
+Límites e puntos municipais derivados do IGN (CC BY 4.0) a través de
+es-atlas de Martín González. Xeometrías simplificadas e puntos interiores
+de referencia. As etiquetas son orientativas.
+https://www.ign.es/
+https://github.com/civio/es-atlas
+https://creativecommons.org/licenses/by/4.0/
+
+Usos do solo de Galicia (2011, escala 1:250.000), Instituto de Estudos do
+Territorio, Xunta de Galicia. Adaptación da agrupación de Miguel Ferreiro García.
+https://visorgis.cmati.xunta.es/cdix/descargas/visor_basico/usos_solo.zip
+https://github.com/miguelferre/STORYMAP_INCENDIOS_GALICIA_2025
+
+Estradas, costa, hidrografía e límites exteriores de Natural Earth (dominio
+público) e ríos WDBII a través de GSHHG / Basemap. Composición local en
+Web Mercator, recortada e xeneralizada para a vista de Galicia.
+https://www.naturalearthdata.com/
+https://www.soest.hawaii.edu/pwessel/gshhg/
+https://github.com/matplotlib/basemap
+
+Histórico de áreas queimadas
+===========================
+
+Contén información modificada do European Forest Fire Information System
+(EFFIS), Copernicus Emergency Management Service, Comisión Europea, 2016–2025.
+Selección de perímetros de polo menos 20 ha da recompilación de Francisco
+Sanz, versión bf55fe91143687274aa64fa78a00b21bb83c2735. Non é un censo.
+https://forest-fire.emergency.copernicus.eu/about-effis/data-license
+https://github.com/frasanz/incendios-espana/tree/bf55fe91143687274aa64fa78a00b21bb83c2735
+
+Selección segundo o punto interior do polígono simplificado no mapa
+municipal do IGN. A etiqueta indica o concello dese punto, non o lugar de
+ignición. A superficie estimada é a do rexistro completo e pode abranguer
+outros concellos. Non sumar rexistros para calcular a superficie municipal.
+A data procede do campo FIREDATE. O arquivo non indica actividade actual
+nin se presenta como un produto oficial da Comisión.

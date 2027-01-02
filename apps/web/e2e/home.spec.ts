@@ -218,7 +218,7 @@ test("map clears prior filter results before it counts the new request", async (
 
 test("hides unlocated markers when the entire basemap is unavailable", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.route(/tile\.openstreetmap\.org/, (route) => route.abort());
+  await page.route("**/galicia.webp", (route) => route.abort());
   await page.goto("/");
   const map = page.getByRole("region", { name: "Mapa de avisos" });
   await expect(map.getByText("Cartografía non dispoñible. Proba outra capa ou consulta a lista de avisos.")).toBeVisible();

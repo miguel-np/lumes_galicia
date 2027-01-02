@@ -34,6 +34,47 @@ final readonly class FirmsController
         return new JsonResponse($view + $this->metadata(), null === $view['count'] ? Response::HTTP_SERVICE_UNAVAILABLE : Response::HTTP_OK, ['Cache-Control' => 'no-store']);
     }
 
+    public function history(Request $request): JsonResponse
+    {
+        if (null !== $response = $this->checkLimit($request)) {
+            return $response;
+        }
+
+        $headers = ['Cache-Control' => 'no-store'];
+        $query = $request->query->all();
+        $latitude = self::coordinate($query['lat'] ?? null, 41, 44);
+        $longitude = self::coordinate($query['lon'] ?? null, -9.5, -6.5);
+        if (null === $latitude || null === $longitude) {
+            return new JsonResponse(['status' => 'invalid_coordinates'], Response::HTTP_BAD_REQUEST, $headers);
+        }
+
+        $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        try {
+            $result = $this->store->nearbyHistory($latitude, $longitude, $now);
+        } catch (\Throwable) {
+            $this->logger?->warning('Nearby FIRMS history could not be read');
+
+            return new JsonResponse(['status' => 'unavailable'], Response::HTTP_SERVICE_UNAVAILABLE, $headers);
+        }
+
+        return new JsonResponse($result + [
+            'status' => 'available',
+            'window_end' => $now->format(\DATE_ATOM),
+            'window_hours' => 72,
+            'radius_m' => 15000,
+        ] + $this->metadata(), Response::HTTP_OK, $headers);
+    }
+
+    private static function coordinate(mixed $raw, float $min, float $max): ?float
+    {
+        if (!is_string($raw) || 1 !== preg_match('/\A-?[0-9]{1,2}\.[0-9]{2}\z/', $raw)) {
+            return null;
+        }
+        $value = (float) $raw;
+
+        return $value >= $min && $value <= $max ? $value : null;
+    }
+
     public function statistics(Request $request): JsonResponse
     {
         if (null !== $response = $this->checkLimit($request)) {

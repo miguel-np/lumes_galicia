@@ -42,6 +42,7 @@ security:
         - { path: ^/api/reports/.*/status, roles: PUBLIC_ACCESS }
         - { path: ^/api/municipalities, roles: PUBLIC_ACCESS }
         - { path: ^/api/firms, roles: PUBLIC_ACCESS }
+        - { path: ^/api/official/xunta/notices$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/api/official/history/ige(?:/series)?$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/api/moderator, roles: ROLE_MODERATOR }
         - { path: ^/api/admin, roles: ROLE_ADMIN }

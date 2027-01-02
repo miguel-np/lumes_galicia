@@ -3,6 +3,8 @@ framework:
         app: cache.adapter.redis
         default_redis_provider: '%env(REDIS_CACHE_URL)%'
         pools:
+            cache.official_feeds:
+                adapter: cache.adapter.redis
             cache.reputation:
                 adapter: cache.adapter.redis
             cache.irdi:

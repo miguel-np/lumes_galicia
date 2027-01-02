@@ -7,12 +7,16 @@ namespace App\Tests\Unit\Service\OfficialData;
 use App\Command\ReadXuntaRuralFeedCommand;
 use App\Service\OfficialData\XuntaRuralFeedContract;
 use App\Service\OfficialData\XuntaRuralFeedReader;
+use App\Service\OfficialData\XuntaRuralFeedSnapshot;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 final class XuntaRuralFeedReaderTest extends TestCase
 {
@@ -58,6 +62,44 @@ final class XuntaRuralFeedReaderTest extends TestCase
         try {
             self::reader($http, 'prod')->read();
             self::fail('Production request was allowed.');
+        } catch (\LogicException) {
+            self::assertSame(0, $http->getRequestsCount());
+        }
+    }
+
+    public function testScheduledSnapshotRetainsSuccessfulReadUntilExpiry(): void
+    {
+        $http = new MockHttpClient([self::response(), new MockResponse('Unavailable', ['http_code' => 503])]);
+        $clock = new MockClock('2027-01-01T19:00:00Z');
+        $reader = new XuntaRuralFeedReader($http, new XuntaRuralFeedContract(), 'prod', $clock, true);
+        $locks = new LockFactory(new InMemoryStore());
+        $snapshot = new XuntaRuralFeedSnapshot($reader, new ArrayAdapter(), $locks, $clock);
+
+        self::assertNull($snapshot->current());
+        $lock = $locks->createLock('xunta.rural.latest');
+        self::assertTrue($lock->acquire());
+        self::assertSame('busy', $snapshot->refresh());
+        $lock->release();
+        self::assertSame('refreshed', $snapshot->refresh());
+        self::assertSame('2027-01-01T19:00:00+00:00', $snapshot->current()['retrieved_at'] ?? null);
+        try {
+            $snapshot->refresh();
+            self::fail('The provider error should be reported.');
+        } catch (\UnexpectedValueException) {
+            self::assertNotNull($snapshot->current());
+        }
+
+        $clock->modify('+45 minutes');
+        self::assertNull($snapshot->current());
+        self::assertSame(2, $http->getRequestsCount());
+    }
+
+    public function testScheduledRefreshRequiresOptIn(): void
+    {
+        $http = new MockHttpClient(self::response());
+        try {
+            self::reader($http)->readScheduled();
+            self::fail('Scheduled access was allowed without configuration.');
         } catch (\LogicException) {
             self::assertSame(0, $http->getRequestsCount());
         }

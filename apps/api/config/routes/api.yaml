@@ -105,3 +105,13 @@ api_official_ige_history_series:
     path: /official/history/ige/series
     controller: App\Controller\Api\IgeHistoricalYearController::series
     methods: GET
+
+api_official_xunta_notices:
+    path: /official/xunta/notices
+    controller: App\Controller\Api\XuntaRuralFeedController::notices
+    methods: GET
+
+api_firms_history:
+    path: /firms/history
+    controller: App\Controller\Api\FirmsController::history
+    methods: GET

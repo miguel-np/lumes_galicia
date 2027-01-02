@@ -137,6 +137,24 @@ final readonly class FirmsSnapshotStore
         ];
     }
 
+    /** @return array{observations:list<Detection>,truncated:bool} */
+    public function nearbyHistory(float $latitude, float $longitude, \DateTimeImmutable $now): array
+    {
+        $rows = $this->connection->fetchAllAssociative(<<<'SQL'
+            SELECT detection_id, satellite, confidence, latitude, longitude, frp,
+                   to_char(observed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"') AS observed_at
+            FROM fire_detections
+            WHERE source = ? AND observed_at BETWEEN ? AND ?
+              AND ST_DWithin(position, ST_SetSRID(ST_MakePoint(?,?),4326)::geography, 15000)
+            ORDER BY observed_at DESC, detection_id ASC
+            LIMIT 101
+            SQL, [FirmsService::SOURCE, $this->timestamp($now->sub(new \DateInterval('PT72H'))), $this->timestamp($now), $longitude, $latitude]);
+        $observations = $this->normalize(array_slice($rows, 0, 100));
+        usort($observations, static fn (array $a, array $b): int => ($b['observed_at'] <=> $a['observed_at']) ?: ($a['detection_id'] <=> $b['detection_id']));
+
+        return ['observations' => $observations, 'truncated' => \count($rows) > 100];
+    }
+
     /**
      * Internal correlation of evidence only; this does not establish a confirmed incident.
      *

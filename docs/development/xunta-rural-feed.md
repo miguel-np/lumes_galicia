@@ -61,3 +61,10 @@ Local sandbox proof used verified archived public source bytes from two historic
 `app:official:xunta:archived-evidence-review <exact six-digit notice ID>` is a read-only sandbox command. It selects the latest retrieved semantic revision of one specific document, never an incident. The semantic fingerprint sorts object keys recursively while preserving list order and exact scalar values, allowing verification after PostgreSQL JSONB storage. Multiple raw hashes for one semantic revision at the latest timestamp are compatible; different revisions within the same latest recorded second require review and no revision is silently selected. Missing imports, future timestamps or inconsistent metadata/fingerprints do not return a reported observation. Earlier observations and retrievals remain stored.
 
 Local validation replayed the previously verified official source bytes for documents 029573, 029575 and 027559 in a disposable sandbox. All three returned available for document review with unresolved incident identity and no established current status. The read-only command added zero retrievals and the database schema validated; the sandbox was removed. Neither public publication nor active-fire inference is enabled.
+
+## Optional public notice links
+
+The separate refresh command `app:official:xunta:refresh-rural-feed` uses
+the same contract. With `XUNTA_RURAL_SYNC_ENABLED=1`, it stores a bounded
+Redis snapshot for the public notice-links view. The optional Compose service
+runs it every 15 minutes. See [public map and sources](mapa-publico.md).
