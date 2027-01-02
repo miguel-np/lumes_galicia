@@ -1,0 +1,13 @@
+affine==3.0.1
+attrs==26.2.0
+certifi==2026.11.20
+click==8.5.1
+click-plugins==1.1.1.2
+cligj==0.7.2
+Cython==3.0.12
+numpy==2.6.0
+pyparsing==3.3.4
+pyretechnics==2026.12.28
+rasterio==1.4.4
+scipy==1.18.1
+sortedcontainers==2.4.0
