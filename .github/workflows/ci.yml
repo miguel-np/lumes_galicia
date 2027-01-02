@@ -18,8 +18,8 @@ env:
   APP_ENV: test
   APP_DEBUG: '0'
   APP_SECRET: ci-synthetic-only
-  DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia?serverVersion=17&charset=utf8
-  DATABASE_TEST_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia?serverVersion=17&charset=utf8
+  DATABASE_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia?serverVersion=19&charset=utf8
+  DATABASE_TEST_URL: postgresql://lume:lume_test@127.0.0.1:5432/lume_galicia?serverVersion=19&charset=utf8
   REDIS_URL: redis://127.0.0.1:6379
   REDIS_CACHE_URL: redis://127.0.0.1:6379
   REDIS_RATE_LIMITER_URL: redis://127.0.0.1:6379
@@ -103,27 +103,13 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
-    services:
-      postgres:
-        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
-        env:
-          POSTGRES_DB: lume_galicia_test
-          POSTGRES_USER: lume
-          POSTGRES_PASSWORD: lume_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U lume -d lume_galicia_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build and verify patched PostGIS 19 and Redis 8 services
+        working-directory: .
+        run: bash .github/ci/ci-postgis.sh start
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.6'
@@ -141,6 +127,11 @@ jobs:
         run: php bin/console doctrine:schema:validate
       - name: All unit, integration and functional tests
         run: vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml --log-junit=test-results.xml
+      - name: Remove disposable data services and their volumes
+        if: always()
+        working-directory: .
+        run: bash .github/ci/ci-postgis.sh stop
+
 
   frontend-lint-and-build:
     name: 'Frontend: Lint & Build'
@@ -167,27 +158,13 @@ jobs:
     name: 'Browser E2E: local full stack'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
-    services:
-      postgres:
-        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
-        env:
-          POSTGRES_DB: lume_galicia_test
-          POSTGRES_USER: lume
-          POSTGRES_PASSWORD: lume_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U lume -d lume_galicia_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build and verify patched PostGIS 19 and Redis 8 services
+        working-directory: .
+        run: bash .github/ci/ci-postgis.sh start
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.6'
@@ -232,6 +209,11 @@ jobs:
             exit 1
           fi
           npm run test:e2e:expiry --workspace apps/web
+      - name: Remove disposable data services and their volumes
+        if: always()
+        working-directory: .
+        run: bash .github/ci/ci-postgis.sh stop
+
 
   quality-gate:
     name: Quality Gate

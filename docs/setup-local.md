@@ -123,7 +123,7 @@ APP_ENV=dev
 APP_SECRET=change_me_to_a_random_secret_key_32chars
 
 # Base de datos (valores del docker-compose)
-DATABASE_URL="postgresql://lume:<LOCAL_DB_PASSWORD>@127.0.0.1:5432/lume_galicia?serverVersion=17&charset=utf8"
+DATABASE_URL="postgresql://lume:<LOCAL_DB_PASSWORD>@127.0.0.1:5432/lume_galicia?serverVersion=19&charset=utf8"
 
 # Redis (valores del docker-compose)
 REDIS_URL="redis://127.0.0.1:6379"
@@ -193,7 +193,7 @@ make up
 # Verificar los contenedores del proyecto local.
 docker compose --env-file .env.local -f infra/docker/docker-compose.yml ps
 
-# PostgreSQL 17 + PostGIS 3.5 (5432), Redis 8 (6379),
+# PostgreSQL 19 + PostGIS 3.7.1 (5432), Redis 8 (6379),
 # API (8000), web (3000); todos en loopback.
 ```
 

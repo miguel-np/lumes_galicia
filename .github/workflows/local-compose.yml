@@ -5,6 +5,9 @@ on:
     branches: [main, develop]
     paths:
       - '.github/ci/api.Dockerfile'
+      - '.github/ci/postgis.Dockerfile'
+      - '.github/ci/postgis-init.sql'
+      - '.github/ci/redis.Dockerfile'
       - '.github/workflows/local-compose.yml'
       - 'apps/api/**'
       - 'apps/web/**'
@@ -16,6 +19,9 @@ on:
     branches: [main]
     paths:
       - '.github/ci/api.Dockerfile'
+      - '.github/ci/postgis.Dockerfile'
+      - '.github/ci/postgis-init.sql'
+      - '.github/ci/redis.Dockerfile'
       - '.github/workflows/local-compose.yml'
       - 'apps/api/**'
       - 'apps/web/**'
@@ -39,7 +45,7 @@ jobs:
     timeout-minutes: 18
     env:
       COMPOSE_FILE: infra/docker/docker-compose.yml
-      COMPOSE_PROJECT_NAME: lume-compose-smoke-modern
+      COMPOSE_PROJECT_NAME: lume-compose-smoke-pg19
       LUMES_DEV_DB_PASSWORD: synthetic-local-compose-db
       LUMES_DEV_APP_SECRET: synthetic-local-compose-session
       LUMES_DEV_JWT_PASSPHRASE: synthetic-local-compose-jwt
@@ -50,23 +56,26 @@ jobs:
       - name: Verify the modern configuration before starting services
         run: |
           docker compose --profile worker config --format json | jq -e '
-            .name == "lume-compose-smoke-modern" and
-            ([.volumes[].name] | all(startswith("lume-compose-smoke-modern_"))) and
-            .networks["lume-net"].name == "lume-modern-net" and
-            .services.postgres.image == "postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6" and
-            .services.redis.image == "redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2" and
-            ([.services.postgres.volumes[] | select(.target == "/var/lib/postgresql/data") | .source] == ["postgres17_data"]) and
-            ([.services.redis.volumes[] | select(.target == "/data") | .source] == ["redis8_data"]) and
-            (.services.api.environment.DATABASE_URL | contains("serverVersion=17&")) and
-            (.services.worker.environment.DATABASE_URL | contains("serverVersion=17&"))'
+            .name == "lume-compose-smoke-pg19" and
+            ([.volumes[].name] | all(startswith("lume-compose-smoke-pg19_"))) and
+            .networks["lume-net"].name == "lume-pg19-net" and
+            .services.postgres.image == "lume-postgis19:local" and
+            .services.postgres.build.dockerfile == ".github/ci/postgis.Dockerfile" and
+            .services.redis.image == "lume-redis8:local" and
+            .services.redis.build.dockerfile == ".github/ci/redis.Dockerfile" and
+            ([.services.postgres.volumes[] | select(.target == "/var/lib/postgresql") | .source] == ["postgres19_wolfi_data"]) and
+            ([.services.redis.volumes[] | select(.target == "/data") | .source] == ["redis8_pg19_patched_data"]) and
+            (.services.api.environment.DATABASE_URL | contains("serverVersion=19&")) and
+            (.services.worker.environment.DATABASE_URL | contains("serverVersion=19&"))'
       - name: Validate and start API, web and worker
         run: |
           docker compose --profile worker config --quiet
           docker compose --profile worker up --build --wait --wait-timeout 240
       - name: Verify the actual modern database versions
         run: |
-          test "$(docker compose exec -T postgres psql -U lume -d lume_galicia -At -c "SELECT current_setting('server_version_num')::integer / 10000")" = 17
-          docker compose exec -T postgres psql -U lume -d lume_galicia -At -c 'SELECT postgis_lib_version()' | grep -Eq '^3[.]5[.]'
+          test "$(docker compose exec -T postgres psql -U lume -d lume_galicia -At -c "SELECT current_setting('server_version_num')::integer / 10000")" = 19
+          docker compose exec -T postgres psql -U lume -d lume_galicia -At -c 'SELECT postgis_lib_version()' | grep -Fx '3.7.1'
+          docker compose exec -T postgres id -u | grep -Fx 65532
           docker compose exec -T redis redis-cli INFO server | tr -d '\r' | grep -Eq '^redis_version:8[.]'
       - name: Check health, submit a photo-free report and load the homepage
         run: |

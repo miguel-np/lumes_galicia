@@ -17,11 +17,22 @@ import subprocess
 import sys
 args = sys.argv[1:]
 state = Path(os.environ['SMOKE_TEST_STATE'])
+with (state / 'docker-commands').open('a') as log:
+    log.write(' '.join(args) + '\\n')
 if args[0] == 'exec' and args[2] == 'pg_isready':
     # Model the official image temporary socket-only server: the old probe
     # succeeds but the network migration is not yet possible.
     if '-h' in args and args[args.index('-h') + 1] == 'postgres' and '-p' in args and args[args.index('-p') + 1] == '5432':
         (state / 'tcp-ready').touch()
+    sys.exit(0)
+if args[0] == 'exec' and 'psql' in args:
+    print(os.environ.get('SMOKE_DATABASE_VERSION', '19|3.7.1'))
+    sys.exit(0)
+if args[0] == 'exec' and 'id' in args:
+    print(os.environ.get('SMOKE_DATABASE_UID', '65532'))
+    sys.exit(0)
+if args[0] == 'exec' and 'redis-cli' in args and 'INFO' in args:
+    print(os.environ.get('SMOKE_REDIS_VERSION', 'redis_version:8.8.0'))
     sys.exit(0)
 if args[0] == 'run' and '--rm' in args and 'doctrine:migrations:migrate' in args:
     sys.exit(0 if (state / 'tcp-ready').exists() else 7)
@@ -51,6 +62,22 @@ class RuntimeSmokeProbeTest(unittest.TestCase):
         result = self.run_smoke('api')
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertTrue((self.root / 'tcp-ready').exists())
+        commands = (self.root / 'docker-commands').read_text()
+        self.assertIn('.github/ci/redis.Dockerfile --tag lume-redis8:smoke', commands)
+        self.assertNotIn('pull redis:8-alpine', commands)
+
+    def test_postgis_requires_real_patched_version(self):
+        for version in ('17|3.5.8', '19|3.7.0', '19|3.7.1'):
+            with self.subTest(version=version):
+                result = self.run_smoke('postgres', SMOKE_DATABASE_VERSION=version)
+                self.assertEqual(version == '19|3.7.1', result.returncode == 0, result.stderr)
+
+    def test_postgis_scan_rejects_root(self):
+        self.assertNotEqual(0, self.run_smoke('postgres', SMOKE_DATABASE_UID='0').returncode)
+
+    def test_redis_scan_requires_actual_major_eight(self):
+        self.assertNotEqual(0, self.run_smoke('redis', SMOKE_REDIS_VERSION='redis_version:7.4.0').returncode)
+        self.assertEqual(0, self.run_smoke('redis', SMOKE_REDIS_VERSION='redis_version:8.8.0').returncode)
 
     def test_web_requires_rendered_page_and_not_an_error_document(self):
         class Handler(http.server.BaseHTTPRequestHandler):

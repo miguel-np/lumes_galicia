@@ -120,6 +120,14 @@ jobs:
             context: packages/ml-models
             file: packages/ml-models/Dockerfile
             target: ''
+          - image: postgres
+            context: .
+            file: .github/ci/postgis.Dockerfile
+            target: ''
+          - image: redis
+            context: .
+            file: .github/ci/redis.Dockerfile
+            target: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

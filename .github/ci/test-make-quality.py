@@ -75,7 +75,7 @@ class MakeQualityTest(unittest.TestCase):
                 self.assertNotIn(url, result.stderr)
 
     def test_explicit_disposable_database_preserves_fixture_setup_and_reset(self):
-        url = self.synthetic_db_url(query="?serverVersion=17&charset=utf8")
+        url = self.synthetic_db_url(query="?serverVersion=19&charset=utf8")
         for target in ("db-setup", "db-reset"):
             with self.subTest(target=target):
                 result = self.run_target(target, APP_ENV="test", DATABASE_URL=url, DATABASE_TEST_URL=url, LUMES_CONFIRM_DISPOSABLE_DB="YES")
@@ -89,7 +89,7 @@ class MakeQualityTest(unittest.TestCase):
 
     def test_default_stack_uses_the_modern_isolated_project(self):
         self.stub("docker", 'printf "docker|%s\n" "$*" >> "$CALL_LOG"')
-        expected = "docker|compose --project-name lume-modern-local -f infra/docker/docker-compose.yml"
+        expected = "docker|compose --project-name lume-pg19-local -f infra/docker/docker-compose.yml"
         for target, command in (("up", "up -d --build --wait"), ("down", "down"), ("logs", "logs -f")):
             with self.subTest(target=target):
                 result = self.run_target(target)

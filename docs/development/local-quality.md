@@ -1,7 +1,7 @@
 # Calidad local y CI (sin despliegue)
 
 La rama principal se valida con PHP 8.6, Composer 2.11.4, Symfony 7.4 LTS,
-Node 26 LTS (>=26.15.1, <27), npm 11.21.3, Next.js 16, PostgreSQL 17/PostGIS 3.5
+Node 26 LTS (>=26.15.1, <27), npm 11.21.3, Next.js 16, PostgreSQL 19/PostGIS 3.7.1
 y Redis 8. La instalación Node se realiza desde la raíz del monorepo.
 El control de estilo permanece obligatorio bajo PHP 8.5, que soporta la versión de PHP CS Fixer fijada; las pruebas y el análisis de ejecución usan 8.6. Los
 Dockerfiles históricos de producción de `infra/docker` no están certificados con
@@ -104,17 +104,25 @@ regresión comprueba recepción posterior al reposo en las colas estándar y de
 revisión. No cambia la configuración de producción. El perfil `ml` es
 independiente y no configura inferencia externa ni requiere un modelo. No se monta ni transmite una imagen real en CI.
 
-El entorno local utiliza ahora las mismas imágenes fijadas de PostgreSQL
-17/PostGIS 3.5 y Redis 8 que el CI. El proyecto `lume-modern-local`, volúmenes
-`postgres17_data` y `redis8_data` y la red moderna son independientes de la
-configuración anterior (PostgreSQL 16 y Redis 7). Si ejecutabas el entorno antiguo,
+El entorno local utiliza ahora la misma construcción fijada de PostgreSQL 19/PostGIS 3.7.1
+y Redis 8 que CI. El contenedor Debian original reportó vulnerabilidades altas
+y críticas; los paquetes Wolfi firmados proporcionan PostgreSQL 19.0 y el
+[parche PostGIS 3.7.1](https://postgis.net/2026/12/PostGIS-Patch-Releases/)
+con el entrypoint oficial compatible y ejecución sin privilegios. Redis conserva
+el digest oficial e instala los paquetes BusyBox corregidos de Alpine v3.23.
+Las cinco imágenes se someten a escaneo, SBOM y pruebas reales; no se publica
+ninguna imagen. El proyecto `lume-pg19-local`, volúmenes
+`postgres19_wolfi_data` y `redis8_pg19_patched_data` y la red moderna son independientes de la
+configuración anterior (PostgreSQL 16/17 y Redis 7/8). Si ejecutabas el entorno antiguo,
 detén sus contenedores con su configuración anterior antes de arrancar la nueva,
 sin eliminar ningún volumen; ambos usan los mismos puertos locales.
 
 El nuevo proyecto comienza vacío: no importa automáticamente registros, claves
 JWT, imágenes ni sesiones del anterior. No es una migración de datos ni una
-actualización in situ. Para migrar datos existentes se requiere un respaldo y
-restauración probados ([PostgreSQL](https://www.postgresql.org/docs/17/upgrading.html),
+actualización in situ. PostgreSQL 18+ utiliza `/var/lib/postgresql` como nuevo
+punto de montaje; nunca conectes los volúmenes anteriores a esta imagen. Para
+migrar datos existentes se requiere un respaldo y restauración probados
+([PostgreSQL](https://www.postgresql.org/docs/19/upgrading.html),
 [Redis](https://redis.io/docs/latest/operate/oss_and_stack/install/upgrade/standalone/))
 y una revisión separada de consistencia. No uses `down --volumes` con tus datos
 de desarrollo.
