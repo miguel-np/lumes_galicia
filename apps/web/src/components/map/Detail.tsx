@@ -515,7 +515,9 @@ export function Detail({
                   className="max-h-56 rounded-lg"
                 />
               )}
-              <p>Localización aproximada (arredor de 1 km)</p>
+              <p>
+                Localización do aviso · <span>Aproximada (arredor de 1 km)</span>
+              </p>
             </>
           )}
           <div className="border-t pt-3 text-xs text-slate-600">
