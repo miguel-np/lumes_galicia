@@ -129,12 +129,14 @@ export const api = {
   async getBulletins(signal: AbortSignal) {
     if (process.env.NEXT_PUBLIC_OFFICIAL_BULLETINS !== "true") return null;
     const { readBulletins } = await import("./bulletins");
-    const response = await fetch("/partes.json", {
+    const options: RequestInit = {
       signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]),
       redirect: "error",
       cache: "no-store",
       credentials: "omit",
-    });
+    };
+    let response = await fetch("/api/official-bulletins", options);
+    if (response.status === 404) response = await fetch("/partes.json", options);
     if (!response.ok) throw new ApiError("Partes non dispoñibles", response.status);
     return readBulletins(await response.json());
   },
