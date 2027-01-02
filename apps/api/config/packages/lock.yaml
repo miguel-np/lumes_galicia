@@ -1,5 +1,6 @@
 framework:
     lock:
         resources:
+            official_feeds: '%env(REDIS_CACHE_URL)%'
             login: '%env(REDIS_RATE_LIMITER_URL)%'
             registration: '%env(REDIS_RATE_LIMITER_URL)%'

@@ -81,6 +81,28 @@ final class FirmsPersistenceTest extends IsolatedWebTestCase
         self::assertSame(2, $body['count']);
     }
 
+    public function testNearbyHistoryUsesAcquisitionTimeAndRoundedCoordinates(): void
+    {
+        $client = static::createClient();
+        $now = new \DateTimeImmutable('-2 minutes', new \DateTimeZone('UTC'));
+        $recent = $this->detection($now->modify('-20 minutes'));
+        $older = $this->detection($now->modify('-2 days'));
+        $expired = $this->detection($now->modify('-4 days'));
+        $far = $this->detection($now->modify('-10 minutes'), 43.1, -8.5);
+        $this->store()->recordSuccess(5, $now, $now, [$recent, $older, $expired, $far]);
+
+        $client->request('GET', '/api/firms/history?lat=42.80&lon=-8.50');
+        self::assertResponseIsSuccessful();
+        $body = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame([$recent['detection_id'], $older['detection_id']], array_column($body['observations'], 'detection_id'));
+        self::assertSame(72, $body['window_hours']);
+        self::assertSame(15000, $body['radius_m']);
+        self::assertFalse($body['truncated']);
+
+        $client->request('GET', '/api/firms/history?lat=42.8001&lon=-8.50');
+        self::assertResponseStatusCodeSame(400);
+    }
+
     public function testFailureRetainsLastSuccessfulSnapshotWithoutReportingStaleCountAsCurrent(): void
     {
         $client = static::createClient();

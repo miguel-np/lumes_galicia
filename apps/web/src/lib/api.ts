@@ -123,7 +123,92 @@ const canonicalReportStatus = z.object({
   updated_at: reportDate,
 });
 
+const weatherCalls: { at: number; failed: boolean }[] = [];
+
 export const api = {
+  async getBulletins(signal: AbortSignal) {
+    if (process.env.NEXT_PUBLIC_OFFICIAL_BULLETINS !== "true") return null;
+    const { readBulletins } = await import("./bulletins");
+    const response = await fetch("/partes.json", {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]),
+      redirect: "error",
+      cache: "no-store",
+      credentials: "omit",
+    });
+    if (!response.ok) throw new ApiError("Partes non dispoñibles", response.status);
+    return readBulletins(await response.json());
+  },
+  async getXuntaNotices(signal: AbortSignal) {
+    const { xuntaNotices } = await import("./fire-data");
+    return xuntaNotices.parse(await fetchApi<unknown>("/official/xunta/notices", {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    }));
+  },
+  async getThermalHistory(latitude: number, longitude: number, signal: AbortSignal) {
+    const { thermalHistory } = await import("./fire-data");
+    const params = new URLSearchParams({lat: latitude.toFixed(2), lon: longitude.toFixed(2)});
+    return thermalHistory.parse(await fetchApi<unknown>("/firms/history?" + params, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    }));
+  },
+  async getHotspots(signal: AbortSignal) {
+    const { snapshot } = await import("./fire-data");
+    const result = snapshot.parse(
+      await fetchApi<unknown>("/firms/hotspots", {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      })
+    );
+    const age = Date.now() - Date.parse(result.fetched_at);
+    if (age < -60000 || age > 1800000) throw new ApiError("Datos caducados", 503);
+    return result;
+  },
+  async getSeries(region: string, signal: AbortSignal) {
+    const { series } = await import("./fire-data");
+    const result = series.parse(
+      await fetchApi<unknown>(
+        "/official/history/ige/series?from=2001&to=2025&region=" +
+          encodeURIComponent(region),
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) }
+      )
+    );
+    if (result.region_code !== region) throw new ApiError("Rexión incorrecta", 502);
+    return result;
+  },
+  async getWeather(latitude: number, longitude: number, signal: AbortSignal) {
+    const { parseForecast } = await import("./forecast");
+    // Keep requests anonymous and limited to the public map grid.
+    const fields =
+      "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m";
+    const params = new URLSearchParams({
+      latitude: latitude.toFixed(2),
+      longitude: longitude.toFixed(2),
+      current: fields,
+      hourly: fields,
+      forecast_days: "2",
+      timeformat: "unixtime",
+      wind_speed_unit: "kmh",
+      timezone: "UTC",
+    });
+    while (weatherCalls.length && weatherCalls[0].at <= Date.now() - 60000)
+      weatherCalls.shift();
+    if (weatherCalls.filter((c) => c.failed).length > weatherCalls.length * 0.3)
+      throw new ApiError("Servizo temporalmente non dispoñible", 503);
+    let failed = true;
+    try {
+      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]),
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+      });
+      if (!response.ok) throw new ApiError("Tempo non dispoñible", response.status);
+      const data = parseForecast(await response.json());
+      failed = false;
+      return data;
+    } finally {
+      if (!signal.aborted) weatherCalls.push({ at: Date.now(), failed });
+    }
+  },
   async submitReport(
     payload: SubmitReportPayload
   ): Promise<SubmitReportResponse> {

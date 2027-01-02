@@ -4,6 +4,7 @@ parameters:
     env(SENTRY_DSN): ''
     env(NASA_FIRMS_API_KEY): ''
     env(METEOGALICIA_API_KEY): ''
+    env(XUNTA_RURAL_SYNC_ENABLED): '0'
     env(AWS_REKOGNITION_REGION): 'eu-west-1'
     env(REDIS_URL): 'redis://127.0.0.1:6379'
     env(JWT_TOKEN_TTL): '3600'
@@ -40,8 +41,14 @@ services:
             $minWidth: '%env(int:IMAGE_MIN_WIDTH)%'
             $minHeight: '%env(int:IMAGE_MIN_HEIGHT)%'
             $maxSizeBytes: '%env(int:IMAGE_MAX_SIZE_BYTES)%'
+    # NASA embeds the key in the URL. Keep the transport out of HTTP request logging.
+    app.firms_http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', create]
+
     App\Service\FirmsService:
         arguments:
+            $httpClient: '@app.firms_http_client'
             $firmsApiKey: '%env(string:NASA_FIRMS_API_KEY)%'
             $circuitBreaker: '@app.breaker.firms'
     App\Service\MeteoGaliciaService:
@@ -137,3 +144,8 @@ services:
     App\Security\Authentication\LoginFailureHandler:
         arguments:
             $delegate: '@lexik_jwt_authentication.handler.authentication_failure'
+
+when@test:
+    services:
+        app.firms_http_client:
+            alias: http_client

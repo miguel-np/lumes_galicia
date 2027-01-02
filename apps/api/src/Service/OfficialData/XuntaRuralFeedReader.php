@@ -11,7 +11,7 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Fixed-source local retrieval. No writes, article downloads, or public incident claims.
+ * Fixed-source retrieval. No article downloads or incident claims.
  *
  * @phpstan-import-type Candidate from XuntaRuralFeedContract
  *
@@ -25,6 +25,8 @@ final readonly class XuntaRuralFeedReader
         #[Autowire('%kernel.environment%')]
         private string $environment,
         private ClockInterface $clock = new NativeClock('UTC'),
+        #[Autowire('%env(bool:XUNTA_RURAL_SYNC_ENABLED)%')]
+        private bool $scheduledEnabled = false,
     ) {
     }
 
@@ -41,6 +43,22 @@ final readonly class XuntaRuralFeedReader
             throw new \LogicException('Official source validation is local only.');
         }
 
+        return $this->fetch();
+    }
+
+    /** @return ReadResult */
+    public function readScheduled(): array
+    {
+        if (!$this->scheduledEnabled) {
+            throw new \LogicException('Scheduled Xunta refresh is disabled.');
+        }
+
+        return $this->fetch()['result'];
+    }
+
+    /** @return array{result:ReadResult,raw:string} */
+    private function fetch(): array
+    {
         try {
             $response = $this->httpClient->request('GET', XuntaRuralFeedContract::SOURCE_URL, [
                 'timeout' => 10,

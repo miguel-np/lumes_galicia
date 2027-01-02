@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 10_000 },
   workers: process.env.CI ? 1 : undefined,
-  reporter: process.env.CI ? "line" : "html",
+  reporter: process.env.CI ? [["line"], ["github"]] : "html",
   use: {
     baseURL: "http://127.0.0.1:3000",
     trace: "on-first-retry",

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    firms)
+        : "${NASA_FIRMS_API_KEY:?Configure the NASA FIRMS key to enable polling}"
+        set -- app:firms:ingest --days=1
+        interval=600
+        ;;
+    xunta)
+        set -- app:official:xunta:refresh-rural-feed
+        interval=900
+        ;;
+    *)
+        printf '%s\n' 'Usage: refresh-source firms|xunta' >&2
+        exit 2
+        ;;
+esac
+
+# Wait after each bounded request. A failing source does not loop rapidly.
+trap 'exit 0' TERM INT
+while :; do
+    php bin/console "$@" --no-interaction || printf '%s\n' 'Source refresh failed; retrying at the next interval' >&2
+    sleep "$interval" &
+    wait "$!"
+done
