@@ -22,7 +22,7 @@ LIMITS = {
 }
 
 
-def read_grid(path, names):
+def read_grid(path, names, *, required_tags=("incident", "source", "at")):
     with rasterio.open(path, driver="GTiff") as src:
         t = src.transform
         if (src.crs != rasterio.crs.CRS.from_epsg(25829) or t.b or t.d
@@ -31,7 +31,7 @@ def read_grid(path, names):
                 or src.descriptions != tuple(names)):
             raise ValueError("Invalid grid or band names")
         tags = src.tags()
-        if not all(tags.get(k, "").strip() for k in ("incident", "source", "at")):
+        if not all(tags.get(k, "").strip() for k in required_tags):
             raise ValueError("Missing provenance")
         data = src.read(masked=True, out_dtype="float32")
         if np.ma.is_masked(data) or not np.isfinite(data.data).all():
@@ -59,7 +59,7 @@ def footprint(values):
     return mask
 
 
-def simulate(layers, initial, metres, minutes):
+def validate_layers(layers):
     for name, upper in LIMITS.items():
         if layers[name].min() < 0 or layers[name].max() > upper:
             raise ValueError(f"Outside import range: {name}")
@@ -67,6 +67,10 @@ def simulate(layers, initial, metres, minutes):
         raise ValueError("Unknown fuel model")
     if np.any(layers["canopy_base_height"] > layers["canopy_height"]):
         raise ValueError("Invalid canopy")
+
+
+def simulate(layers, initial, metres, minutes):
+    validate_layers(layers)
     # Raster rows increase southwards. The solver uses a lower-left origin.
     shape = (1, *initial.shape)
     cubes = {k: SpaceTimeCube(shape, np.flipud(v).copy()) for k, v in layers.items()}
@@ -117,6 +121,7 @@ def replay(inputs, observation):
         "experimental": True, "pyretechnics": version("pyretechnics"),
         "incident": start["incident"], "at": start["at"], "minutes": minutes,
         "sources": [start["source"], end["source"]],
+        **({"inputs_source": start["inputs_source"]} if "inputs_source" in start else {}),
         "model": scores(predicted, observed, grid.a),
         "persistence": scores(initial, observed, grid.a),
         "model_extent_kmh": advance(initial, predicted, grid.a, minutes),

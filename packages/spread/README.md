@@ -67,3 +67,81 @@ descartados y sus motivos. Comparar por horizonte, combustible, relieve y viento
 estudiar los peores errores de omisión y revisar con especialistas. Evaluar
 una corrección con IA solo si reduce errores en esos mismos casos reservados.
 El mapa debe seguir limitado a previsiones revisadas con fuente y vigencia.
+
+## Preparar un caso a partir de perímetros observados
+
+`prepare_case.py` convierte dos colecciones GeoJSON WGS84 (RFC 7946) de
+polígonos de superficie quemada y un GeoTIFF de entradas en los archivos del
+ensayo. El GeoTIFF debe traer las 15 bandas de entradas (puntos 1 a 5), con los
+nombres y el orden indicados arriba, sin la banda `burned`. El conversor usa
+la cuadrícula del GeoTIFF, reproyecta los polígonos y rasteriza por centro de
+píxel. Verifica los límites espaciales, el intervalo, el orden temporal y la
+inclusión de la huella inicial en la observada. Revisa antes la validez
+topológica de las geometrías y que los productos describan el mismo incendio.
+
+El manifiesto es local. Las rutas relativas se resuelven desde su directorio.
+Las referencias de fuente deben identificar productos concretos y sus versiones.
+Este ejemplo contiene referencias ficticias para ilustrar el formato.
+
+```json
+{
+  "incident": "ID-DEL-INCENDIO",
+  "inputs": {
+    "file": "capas.tif",
+    "source": "Referencias y versiones de relieve, combustible, humedad y meteorología",
+    "available_by": "2025-08-01T09:55:00Z"
+  },
+  "start": {
+    "file": "inicio.geojson",
+    "source": "ID y versión de la observación inicial",
+    "at": "2025-08-01T10:00:00Z",
+    "available_by": "2025-08-01T10:00:00Z"
+  },
+  "end": {
+    "file": "observado.geojson",
+    "source": "ID y versión de la observación posterior",
+    "at": "2025-08-01T10:30:00Z"
+  }
+}
+```
+
+```bash
+python prepare_case.py /datos/incendio/caso.json /datos/incendio/preparado
+python replay.py /datos/incendio/preparado/inicio.tif /datos/incendio/preparado/observado.tif
+```
+
+El directorio padre debe existir y el directorio de salida debe ser nuevo.
+`at` es la hora de observación de la huella. En el caso inicial,
+`available_by` es la hora en que la geometría podía usarse. El diseño actual
+arranca en `start.at`. Si el producto inicial se publicó después de la
+observación, registra el desfase y descarta el caso para este protocolo.
+La fecha de publicación de la huella posterior puede ser posterior a su
+observación. Registra ambas fechas en la ficha de cada producto.
+
+## Localizar casos en Galicia
+
+| Fuente | Qué revisar |
+| --- | --- |
+| [Copernicus EMS Rapid Mapping](https://mapping.emergency.copernicus.eu/) | Productos de delimitación y seguimiento por área de interés. Anotar la hora de adquisición de la imagen, la hora de disponibilidad de cada perímetro y el identificador de producto. |
+| [EFFIS](https://effis.jrc.ec.europa.eu/) y [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) | Localizar incendios candidatos. Revisar la resolución y la naturaleza de cada producto. Los focos térmicos carecen de un contorno de superficie quemada. |
+| [MeteoGalicia](https://www.meteogalicia.gal/) | Guardar la hora de emisión y vigencia del viento y la meteorología. Documentar aparte el método y la procedencia de la humedad de combustible. |
+| [IGN y CNIG](https://centrodedescargas.cnig.es/) y [MITECO](https://www.miteco.gob.es/) | Relieve y cartografía forestal. Conservar versión y fecha de la cobertura y documentar la equivalencia entre las clases locales y los modelos de combustible. |
+
+Priorizar pares independientes del mismo incendio y registrar los descartes
+por desfase, intervalo, cobertura o falta de trazabilidad. Si solo se consiguen
+pares separados por más de una hora, usar el inventario para evaluar otro
+horizonte con meteorología adecuada y un protocolo propio.
+
+## Presentación en el mapa tras la validación
+
+- Abrir la evolución desde el detalle del incendio. Mostrar junto al mapa
+  la hora de observación, la hora de emisión y la vigencia de la previsión.
+- Ofrecer selección manual de instante y reproducción iniciada por la persona.
+  Diferenciar el perímetro observado, el previsto y la incertidumbre mediante
+  texto y patrones de línea además del color. Mantener el control de pausa y
+  navegación por teclado también en móvil.
+- Mostrar dirección, avance medio en km/h y zonas potencialmente afectadas
+  para el instante seleccionado según las métricas que hayan sido validadas.
+  Expresar la incertidumbre con el horizonte y el conjunto de casos evaluado.
+- Usar un estado explícito de previsión no disponible o caducada. Mantener
+  visible la última observación con su fecha y su fuente.
