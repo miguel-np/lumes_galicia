@@ -1,0 +1,49 @@
+name: Independent Grype runtime comparison (audit only)
+'on':
+  push:
+    branches:
+    - audit/grype-runtime-proof-20270102
+permissions:
+  contents: read
+jobs:
+  compare-runtime:
+    name: 'Audit Lumes image: ${{ matrix.image }}'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - image: api
+          context: .
+          file: .github/ci/api.Dockerfile
+        - image: web
+          context: .
+          file: .github/ci/web.Dockerfile
+        - image: ml
+          context: packages/ml-models
+          file: packages/ml-models/Dockerfile
+        - image: postgres
+          context: .
+          file: .github/ci/postgis.Dockerfile
+        - image: redis
+          context: .
+          file: .github/ci/redis.Dockerfile
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Build exact CI runtime image locally
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      with:
+        context: ${{ matrix.context }}
+        file: ${{ matrix.file }}
+        load: true
+        push: false
+        tags: lume-${{ matrix.image }}:scan
+    - name: Install and verify isolated comparison tools
+      run: bash .github/ci/audit-grype-compare.sh install
+    - name: Compare catalogues, fresh vulnerability scan, secret scan
+      env:
+        IMAGE: ${{ matrix.image }}
+      run: bash .github/ci/audit-grype-compare.sh scan "lume-$IMAGE:scan" high "$IMAGE"
