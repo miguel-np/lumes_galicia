@@ -1,6 +1,5 @@
 "use client";
 import { useCallback, useState, useEffect, useMemo, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
   ChevronRight,
@@ -117,8 +116,13 @@ function watchMobile(notify: () => void) {
 function isMobile() {
   return window.matchMedia("(max-width: 767px)").matches;
 }
-export default function Explorer({ reportsPage = false }: { reportsPage?: boolean }) {
-  const showReport = useSearchParams().get("report") === "true";
+export default function Explorer({
+  reportsPage = false,
+  showReport = false,
+}: {
+  reportsPage?: boolean;
+  showReport?: boolean;
+}) {
   const [report, setReport] = useState(showReport);
   const [previousReport, setPreviousReport] = useState(showReport);
   if (previousReport !== showReport) {

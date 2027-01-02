@@ -53,10 +53,10 @@ final readonly class XuntaRuralFeedReader
             throw new \LogicException('Scheduled Xunta refresh is disabled.');
         }
 
-        return $this->fetch();
+        return $this->fetch()['result'];
     }
 
-    /** @return ReadResult */
+    /** @return array{result:ReadResult,raw:string} */
     private function fetch(): array
     {
         try {

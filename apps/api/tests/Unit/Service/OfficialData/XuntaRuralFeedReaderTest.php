@@ -82,6 +82,7 @@ final class XuntaRuralFeedReaderTest extends TestCase
         $lock->release();
         self::assertSame('refreshed', $snapshot->refresh());
         self::assertSame('2027-01-01T19:00:00+00:00', $snapshot->current()['retrieved_at'] ?? null);
+
         try {
             $snapshot->refresh();
             self::fail('The provider error should be reported.');
@@ -97,6 +98,7 @@ final class XuntaRuralFeedReaderTest extends TestCase
     public function testScheduledRefreshRequiresOptIn(): void
     {
         $http = new MockHttpClient(self::response());
+
         try {
             self::reader($http)->readScheduled();
             self::fail('Scheduled access was allowed without configuration.');

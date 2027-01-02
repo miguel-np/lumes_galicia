@@ -137,16 +137,16 @@ export function SafetyBar() {
   return (
     <section
       aria-label="Información de seguridade"
-      className="order-last flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-200 bg-white px-2 py-2 text-[11px] text-slate-600 sm:text-xs lg:justify-between lg:px-6 lg:py-3"
+      className="order-last flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-amber-700/40 bg-gray-900 px-2 py-2 text-[11px] text-gray-200 sm:text-xs lg:justify-between lg:px-6 lg:py-3"
     >
-      <div className="flex items-center gap-1.5 font-semibold text-[#163832] sm:gap-3 sm:text-sm">
-        <Phone size={15} className="text-[#d94123]" />
+      <div className="flex items-center gap-1.5 font-semibold text-gray-100 sm:gap-3 sm:text-sm">
+        <Phone size={15} className="text-amber-200" />
         Incendios{" "}
-        <a className="text-[#bf331a] underline" href="tel:085">
+        <a className="text-amber-200 underline" href="tel:085">
           085
         </a>
-        <span className="text-slate-300">|</span> Emerxencias{" "}
-        <a className="text-[#bf331a] underline" href="tel:112">
+        <span className="text-gray-500">|</span> Emerxencias{" "}
+        <a className="text-amber-200 underline" href="tel:112">
           112
         </a>
       </div>
@@ -158,7 +158,7 @@ export function SafetyBar() {
         </span>
       </p>
       <a
-        className="flex items-center gap-1 font-semibold text-[#146551] hover:underline"
+        className="flex items-center gap-1 font-semibold text-amber-200 hover:underline"
         href="https://mediorural.xunta.gal/gl/temas/defensa-monte/irdi"
         target="_blank"
         rel="noreferrer"

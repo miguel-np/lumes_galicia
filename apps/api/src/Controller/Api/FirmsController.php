@@ -49,6 +49,7 @@ final readonly class FirmsController
         }
 
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+
         try {
             $result = $this->store->nearbyHistory($latitude, $longitude, $now);
         } catch (\Throwable) {
