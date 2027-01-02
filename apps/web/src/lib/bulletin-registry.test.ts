@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { latestBulletins, publishBulletins } from "./bulletin-registry";
+import { latestBulletins, publishBulletins, publishForecast } from "./bulletin-registry";
 
 const review = "2025-08-03T11:00:00Z";
 const incident = {
@@ -83,4 +83,56 @@ describe("Reviewed bulletin registry", () => {
     expect(publishBulletins(registry, conflict, Date.parse(conflict.asOf))).toBe(true);
     expect(latestBulletins(registry, Date.parse(conflict.asOf))).toEqual(conflict);
   });
+});
+
+it("publishes model output for the exact current part without renewing the reviewed roster", () => {
+  publishBulletins(registry, first, now);
+  const issuedAt = "2025-08-03T11:02:00Z";
+  const importAt = Date.parse(issuedAt);
+  const forecast = {
+    model: "Synthetic model",
+    source: incident.updates[0].source,
+    issuedAt,
+    validUntil: "2025-08-03T14:00:00Z",
+    uncertainty: "Synthetic fixture",
+    frames: [
+      {
+        latitude: 42.88,
+        longitude: -8.55,
+        bearing: 12,
+        speedKmh: 1.2,
+        time: "2025-08-03T12:00:00Z",
+      },
+      {
+        latitude: 42.89,
+        longitude: -8.54,
+        bearing: 15,
+        speedKmh: 1.6,
+        time: "2025-08-03T13:00:00Z",
+      },
+    ],
+  };
+  const artifact = {
+    forecast,
+    incidentId: incident.id,
+    partTime: incident.updates[0].time,
+    partSource: incident.updates[0].source,
+  };
+  expect(() =>
+    publishForecast(registry, { ...artifact, partTime: review }, importAt)
+  ).toThrow(/current/);
+  expect(publishForecast(registry, artifact, importAt)).toBe(true);
+  expect(publishBulletins(registry, first, importAt)).toBe(false);
+  expect(publishForecast(registry, artifact, importAt)).toBe(false);
+  expect(() =>
+    publishForecast(
+      registry,
+      { ...artifact, forecast: { ...forecast, uncertainty: "Conflicting output" } },
+      importAt
+    )
+  ).toThrow(/conflicts/);
+  const snapshot = latestBulletins(registry, importAt);
+  expect(snapshot?.asOf).toBe(review);
+  expect(snapshot?.incidents[0].forecast).toEqual(forecast);
+  expect(() => latestBulletins(registry, now + 1800001)).toThrow();
 });

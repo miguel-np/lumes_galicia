@@ -1,8 +1,10 @@
 import { openSync, readSync, closeSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { publishBulletins } from "../src/lib/bulletin-registry.ts";
+import { publishBulletins, publishForecast } from "../src/lib/bulletin-registry.ts";
 
-const [, , file, ...extra] = process.argv;
+const args = process.argv.slice(2);
+const forecast = args[0] === "--forecast";
+const [file, ...extra] = forecast ? args.slice(1) : args;
 const registry = process.env.OFFICIAL_BULLETIN_DB;
 
 try {
@@ -22,13 +24,11 @@ try {
       size += read;
     }
     if (size === bytes.length) throw new Error("Snapshot exceeds 2 MiB");
-    const result = publishBulletins(
-      registry,
-      JSON.parse(bytes.toString("utf8", 0, size))
-    );
-    console.log(
-      result ? "Reviewed snapshot published" : "Reviewed snapshot already published"
-    );
+    const raw: unknown = JSON.parse(bytes.toString("utf8", 0, size));
+    const result = forecast
+      ? publishForecast(registry, raw)
+      : publishBulletins(registry, raw);
+    console.log(result ? "Reviewed data published" : "Reviewed data already published");
   } finally {
     closeSync(fd);
   }

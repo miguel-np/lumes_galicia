@@ -78,3 +78,22 @@ Si un modelo oficial publica un perímetro, el paso de previsión puede incluir
 `[longitud, latitud]`, con hasta 2.000 posiciones. Se anima la geometría
 publicada de cada paso. Si falta, se muestra la posición publicada. El visor
 retira la previsión al vencer `validUntil`, incluso si permanece abierta la ficha.
+
+### Previsión vinculada a un parte vigente
+
+Para publicar la salida revisada de un modelo sin volver a publicar los
+partes, preparar un JSON con `incidentId`, `partTime`, `partSource` y
+`forecast` con los campos de la tabla anterior. Los tres primeros campos
+identifican el incendio, la fecha y el enlace del último parte activo.
+
+```bash
+OFFICIAL_BULLETIN_DB=/ruta/privada/partes.sqlite node apps/web/bin/publish-bulletins.mts --forecast /ruta/privada/prevision.json
+```
+
+El comando rechaza modelos caducados, entregas antiguas o asociadas a un parte
+que ha cambiado, y resultados sin al menos dos pasos vigentes. No cambia la
+hora de revisión `asOf`. Si caduca el conjunto de partes, caduca su exposición
+pública aunque el modelo todavía tenga pasos previstos. La siguiente revisión
+del conjunto puede volver a incluir la previsión si sigue asociada al parte
+vigente. El comando admite resultados publicados tras el último parte. La
+generación y validación científica siguen a cargo del proveedor del modelo.

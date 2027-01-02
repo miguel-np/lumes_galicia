@@ -129,6 +129,28 @@ export function readBulletins(raw: unknown, now = Date.now()) {
 }
 export type Bulletin = ReturnType<typeof readBulletins>["incidents"][number];
 
+type Part = z.infer<typeof update>;
+
+function reviewForecast(model: Projection, latest: Part, reviewedAt: number) {
+  const issued = Date.parse(model.issuedAt);
+  const end = Date.parse(model.validUntil);
+  if (
+    latest.state !== "activo" ||
+    issued < Date.parse(latest.time) ||
+    issued > reviewedAt ||
+    end <= issued ||
+    end - issued > 86400000 ||
+    !ordered(model.frames) ||
+    model.frames.some((frame) => {
+      const time = Date.parse(frame.time);
+      return time < issued || time > end;
+    })
+  ) {
+    throw new Error("Forecast chronology or incident state is inconsistent");
+  }
+  return model;
+}
+
 export function parseReviewedBulletins(raw: unknown, now: number) {
   const { asOf, incidents } = parseBulletinSnapshot(raw, now);
   return {
@@ -136,24 +158,48 @@ export function parseReviewedBulletins(raw: unknown, now: number) {
     incidents: incidents.map(({ forecast, ...incident }) => {
       if (forecast === undefined || forecast === null) return incident;
       const latest = incident.updates[incident.updates.length - 1];
-      const model = projection.parse(forecast);
-      const issued = Date.parse(model.issuedAt);
-      const end = Date.parse(model.validUntil);
-      if (
-        latest.state !== "activo" ||
-        issued < Date.parse(latest.time) ||
-        issued > Date.parse(asOf) ||
-        end <= issued ||
-        end - issued > 86400000 ||
-        !ordered(model.frames) ||
-        model.frames.some((frame) => {
-          const time = Date.parse(frame.time);
-          return time < issued || time > end;
-        })
-      ) {
-        throw new Error("Forecast chronology or incident state is inconsistent");
-      }
-      return { ...incident, forecast: model };
+      return {
+        ...incident,
+        forecast: reviewForecast(projection.parse(forecast), latest, Date.parse(asOf)),
+      };
     }),
   };
+}
+
+export function applyForecastArtifact(raw: unknown, published: unknown, now: number) {
+  const artifact = z
+    .object({
+      incidentId: bulletin.shape.id,
+      partTime: time,
+      partSource: source,
+      forecast: projection,
+    })
+    .parse(raw);
+  const snapshot = parseBulletinSnapshot(published, now);
+  const incident = snapshot.incidents.find((i) => i.id === artifact.incidentId);
+  const latest = incident?.updates.at(-1);
+  if (
+    !incident ||
+    !latest ||
+    Date.parse(latest.time) !== Date.parse(artifact.partTime) ||
+    latest.source !== artifact.partSource
+  ) {
+    throw new Error("The referenced incident and part are no longer current");
+  }
+
+  const model = reviewForecast(artifact.forecast, latest, now);
+  const usable = validForecast(model, latest, now);
+  if (!usable) throw new Error("Forecast has fewer than two current frames");
+  const previous = projection.safeParse(incident.forecast);
+  if (
+    previous.success &&
+    Date.parse(previous.data.issuedAt) >= Date.parse(model.issuedAt)
+  ) {
+    if (JSON.stringify(previous.data) === JSON.stringify(model)) return null;
+    throw new Error(
+      "Forecast is older than or conflicts with the model already published"
+    );
+  }
+  incident.forecast = model;
+  return snapshot;
 }

@@ -1,11 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
-import { parseReviewedBulletins } from "./bulletins.ts";
+import {
+  applyForecastArtifact,
+  parseBulletinSnapshot,
+  parseReviewedBulletins,
+} from "./bulletins.ts";
 
 type ReviewedSnapshot = ReturnType<typeof parseReviewedBulletins>;
 const schema = `
   CREATE TABLE IF NOT EXISTS published_bulletins (
     slot INTEGER PRIMARY KEY CHECK (slot = 1),
     verified_at INTEGER NOT NULL,
+    reviewed_payload TEXT NOT NULL,
     payload TEXT NOT NULL
   ) STRICT;
   CREATE TABLE IF NOT EXISTS bulletin_histories (
@@ -39,10 +44,10 @@ export function publishBulletins(path: string, raw: unknown, now = Date.now()) {
       const time = Date.parse(asOf);
       const latest = db
         .prepare(
-          "SELECT verified_at, payload FROM published_bulletins WHERE slot = 1"
+          "SELECT verified_at, reviewed_payload FROM published_bulletins WHERE slot = 1"
         )
         .get();
-      if (latest?.verified_at === time && latest.payload === payload) {
+      if (latest?.verified_at === time && latest.reviewed_payload === payload) {
         db.exec("COMMIT");
         return false;
       }
@@ -62,9 +67,9 @@ export function publishBulletins(path: string, raw: unknown, now = Date.now()) {
         store.run(incident.id, JSON.stringify(incident.updates));
       }
       db.prepare(
-        `INSERT INTO published_bulletins (slot, verified_at, payload) VALUES (1, ?, ?)
-         ON CONFLICT(slot) DO UPDATE SET verified_at = excluded.verified_at, payload = excluded.payload`
-      ).run(time, payload);
+        `INSERT INTO published_bulletins (slot, verified_at, reviewed_payload, payload) VALUES (1, ?, ?, ?)
+         ON CONFLICT(slot) DO UPDATE SET verified_at = excluded.verified_at, reviewed_payload = excluded.reviewed_payload, payload = excluded.payload`
+      ).run(time, payload, payload);
       db.exec("COMMIT");
       return true;
     } catch (error) {
@@ -76,14 +81,45 @@ export function publishBulletins(path: string, raw: unknown, now = Date.now()) {
   }
 }
 
-export function latestBulletins(path: string, now = Date.now()): ReviewedSnapshot | null {
+export function publishForecast(path: string, raw: unknown, now = Date.now()) {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = db
+        .prepare("SELECT payload FROM published_bulletins WHERE slot = 1")
+        .get();
+      if (typeof row?.payload !== "string")
+        throw new Error("Publish a reviewed bulletin snapshot first");
+      const next = applyForecastArtifact(raw, JSON.parse(row.payload), now);
+      if (next) {
+        const payload = JSON.stringify(next);
+        if (Buffer.byteLength(payload) > 2097152)
+          throw new Error("Snapshot exceeds 2 MiB");
+        db.prepare("UPDATE published_bulletins SET payload = ? WHERE slot = 1").run(
+          payload
+        );
+      }
+      db.exec("COMMIT");
+      return next !== null;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  } finally {
+    db.close();
+  }
+}
+
+export function latestBulletins(path: string, now = Date.now()) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const latest = db
       .prepare("SELECT payload FROM published_bulletins WHERE slot = 1")
       .get();
     if (typeof latest?.payload !== "string") return null;
-    return parseReviewedBulletins(JSON.parse(latest.payload), now);
+    return parseBulletinSnapshot(JSON.parse(latest.payload), now);
   } finally {
     db.close();
   }
